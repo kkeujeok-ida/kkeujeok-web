@@ -20,10 +20,10 @@ describe('penLean (spec/brush.md)', () => {
 
 describe('smoothPoints keeps tilt', () => {
   it('6-number rows stay 6, azimuth uses the shorter arc, mixed rows do not NaN', () => {
-    const six = smoothPoints([[0, 0, 1, 0, 10, 350], [1, 0, 1, 1, 20, 10], [2, 0, 1, 2, 30, 20]], 2)
+    const six = smoothPoints([[0, 0, 1, 0, 10, 350], [1, 0, 1, 1, 20, 10], [2, 0, 1, 2, 30, 20]], 1)
     for (const p of six) expect(p.length).toBe(6)
     expect(six[1]![5]).toBeCloseTo(0, 5)
-    const mixed = smoothPoints([[0, 0, 1, 0], [1, 0, 1, 1, 20, 10], [2, 0, 1, 2]], 2)
+    const mixed = smoothPoints([[0, 0, 1, 0], [1, 0, 1, 1, 20, 10], [2, 0, 1, 2]], 1)
     for (const p of mixed) expect(p.every(Number.isFinite)).toBe(true)
   })
 })

@@ -85,7 +85,7 @@ describe('live freeze', () => {
   }
 
   test('live shape (kept pieces + open piece) equals the pen-up shape within 0.5 px', () => {
-    for (const level of [0, 4]) {
+    for (const level of [0, 2, 5, 10]) {
       setSmooth(level)
       for (const tool of ['pen', 'fountain', 'highlighter']) {
         const s = mk(tool, curvy())

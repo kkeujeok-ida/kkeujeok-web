@@ -1,7 +1,9 @@
 // Stroke smoothing level: a device setting (localStorage), default off; not in the note, not synced.
 import { SMOOTH_MAX } from '../model/smooth'
 
-export const SMOOTH_KEY = 'kkeujeok.smooth'
+// `kkeujeok.smooth` held the old scale (one step = half a pass); `kkeujeok.smooth2` holds passes.
+export const SMOOTH_KEY = 'kkeujeok.smooth2'
+const OLD_KEY = 'kkeujeok.smooth'
 
 function browserStorage(): Pick<Storage, 'getItem' | 'setItem'> | undefined {
   try {
@@ -15,10 +17,14 @@ function browserStorage(): Pick<Storage, 'getItem' | 'setItem'> | undefined {
 export function readSmooth(storage = browserStorage()): number {
   try {
     const v = storage?.getItem(SMOOTH_KEY)
-    const old: Record<string, number> = { light: 3, normal: 5, strong: 8 }
-    if (v != null && v in old) return old[v]!
     const n = Number(v)
-    return v != null && Number.isInteger(n) ? Math.min(SMOOTH_MAX, Math.max(0, n)) : 0
+    if (v != null && Number.isInteger(n)) return Math.min(SMOOTH_MAX, Math.max(0, n))
+    // Not saved on the new scale yet: carry the old setting over to the same smoothing.
+    const o = storage?.getItem(OLD_KEY)
+    const old: Record<string, number> = { light: 2, normal: 3, strong: 4 }
+    if (o != null && o in old) return old[o]!
+    const m = Number(o)
+    return o != null && Number.isInteger(m) ? Math.ceil(Math.min(10, Math.max(0, m)) / 2) : 0
   } catch {
     return 0
   }

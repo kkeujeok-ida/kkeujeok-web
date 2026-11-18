@@ -21,7 +21,7 @@ export function smoothPoints<P extends readonly number[]>(points: readonly P[], 
       cur.push([...m, (at(i, 3) + at(i + 1, 3)) / 2, ...(tilted(a, b) ? [(a[4]! + b[4]!) / 2, arc(a[5]!, b[5]!, 0.5)] : [])])
     }
   }
-  for (let pass = 0; pass < Math.ceil(level / 2); pass++) {
+  for (let pass = 0; pass < level; pass++) {
     const old = cur
     cur = old.map((p, i) => {
       if (i === 0 || i === old.length - 1) return p

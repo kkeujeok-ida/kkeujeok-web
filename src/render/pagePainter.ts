@@ -291,7 +291,10 @@ export function keptPoints(points: Pts): (readonly number[])[] {
  */
 export class LiveCache {
   static readonly CHUNK = 8
-  static readonly MARGIN = 6
+  /** Points a piece is built beyond its own: Catmull-Rom 2, one per two averaging passes (level = passes), 1 for the sample smoothing; never under 6. */
+  static get MARGIN() {
+    return Math.max(6, 4 + Math.ceil(getSmooth() / 2))
+  }
   /** The polygons of the closed pieces, in order, and of the open piece built by the last `pathOf`. */
   polygons: Polys = []
   openPolygons: Polys = []
@@ -349,7 +352,8 @@ export class LiveCache {
     this.kept = kept.length
     if (kept.length) this.first ??= kept[0]!
     const frozen = Math.max(0, kept.length - 3)
-    const { CHUNK, MARGIN } = LiveCache
+    const { CHUNK } = LiveCache
+    const MARGIN = LiveCache.MARGIN
     const pp = perPointAlpha(s)
     // Built from a window around the piece and cut back to its own points: its ends then match what the whole stroke gives at pen up.
     for (;;) {
