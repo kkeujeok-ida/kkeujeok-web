@@ -24,6 +24,7 @@
   "canvas.size": "Size",
   "canvas.width": "Width",
   "canvas.height": "Height",
+  "canvas.rotateReset": "Reset rotation",
   "canvas.swap": "Swap width and height",
   "canvas.sizeInvalid": "Enter a whole number.",
   "canvas.sizeTooSmall": "At least {n}.",

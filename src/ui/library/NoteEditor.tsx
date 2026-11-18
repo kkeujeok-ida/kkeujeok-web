@@ -1461,6 +1461,13 @@ export function NoteEditor({
                   <path d="M10 3L5 8l5 5" stroke="currentColor" strokeWidth="1.75" fill="none" />
                 </svg>
               </button>
+              {isCanvas && view && view.rot !== 0 && (
+                <button type="button" className="btn editor-back" aria-label={t('canvas.rotateReset')} onClick={() => loaded?.writer.resetRotation()}>
+                  <svg className="icon" viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="M13 8a5 5 0 1 1-1.8-3.8M13 2v3h-3" stroke="currentColor" strokeWidth="1.5" fill="none" />
+                  </svg>
+                </button>
+              )}
             </div>
             <PenToolbar
               ref={toolbar}

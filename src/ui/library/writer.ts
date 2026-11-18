@@ -155,7 +155,7 @@ export function hitSelection(l: number, t: number, r: number, b: number, x: numb
 }
 /** `page`: index of the current page (the one in view, or the one a page key moved to); `pages`: how many there are. */
 export type TapeNode = { id: string; left: number; top: number; width: number; height: number; open: boolean }
-export type ViewInfo = { scale: number; x: Thumb | null; y: Thumb | null; page: number; pages: number }
+export type ViewInfo = { scale: number; x: Thumb | null; y: Thumb | null; page: number; pages: number; /** Canvas view rotation in radians (display only). */ rot: number }
 /** A page and where it starts in the document (see `layoutSlots`); `unit` is the group it is shown with. */
 type Slot = { page: Page; x: number; y: number; unit: number }
 export type ResolveApplied = Extract<ResolveResult, { result: 'resolved' }> & { used: string }
@@ -533,7 +533,7 @@ export class Writer {
     const d = this.slots()
     const v = this.anim?.to ?? this.viewport
     const m = d.list.length > 0 ? scrollMetrics(v, this.cssW, this.cssH, d.w, d.h, this.ins) : { x: null, y: null }
-    return { scale: v.scale, ...m, page: this.currentIndex(d.list, d.units), pages: d.list.length }
+    return { scale: v.scale, ...m, page: this.currentIndex(d.list, d.units), pages: d.list.length, rot: this.rot }
   }
 
   /** The size of the document changed (a page came or went): the view is fitted or clamped again. */
@@ -723,7 +723,10 @@ export class Writer {
   }
 
   /** A finger or pen drag of the view; in a turned view it remembers the start unit and the speed for the snap. */
-  private drag(dx: number, dy: number): void {
+  private drag(sx: number, sy: number): void {
+    const c = Math.cos(-this.rot), s = Math.sin(-this.rot)
+    const dx = sx * c - sy * s, dy = sx * s + sy * c
+
     if (this.viewMode.pagination === 'turn') {
       const now = globalThis.performance?.now() ?? 0
       const along = this.viewMode.direction === 'vertical' ? dy : dx
@@ -810,6 +813,11 @@ export class Writer {
     if (!ctx) return
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0)
     ctx.clearRect(0, 0, this.cssW, this.cssH)
+    if (this.rot !== 0) {
+      ctx.translate(this.cssW / 2, this.cssH / 2)
+      ctx.rotate(this.rot)
+      ctx.translate(-this.cssW / 2, -this.cssH / 2)
+    }
     // ponytail: the stroke in progress is rebuilt from all its points on every
     // event (O(n)), and wheel/pinch repaint per event; make both incremental /
     // rAF-coalesced if 2.15 measures them slow.
@@ -1800,7 +1808,44 @@ export class Writer {
 
   private local(x: number, y: number): [number, number] {
     const r = this.canvas!.getBoundingClientRect()
-    return [x - r.left, y - r.top]
+    const lx = x - r.left, ly = y - r.top
+    if (this.rot === 0) return [lx, ly]
+    // The view is turned by `rot` about its center: turn the point back.
+    const cx = this.cssW / 2, cy = this.cssH / 2
+    const c = Math.cos(-this.rot), s = Math.sin(-this.rot)
+    return [cx + (lx - cx) * c - (ly - cy) * s, cy + (lx - cx) * s + (ly - cy) * c]
+  }
+
+  /** Canvas view rotation (Story 40.2): display only, never saved or exported; the page layer is drawn turned and input is turned back by `local`. */
+  private rot = 0
+  private twist: { prev: number; acc: number; rot0: number; locked: boolean } | null = null
+
+  /** Puts a turned canvas view upright. */
+  resetRotation(): void {
+    if (this.rot === 0) return
+    this.rot = 0
+    this.redraw()
+    this.onView(this.info())
+  }
+
+  /** Two fingers turning a canvas: the angle between them moves `rot` (past a small dead zone). */
+  private twistView(): void {
+    const g = this.gesture
+    const pa = g && this.touches.get(g.a)
+    const pb = g && this.touches.get(g.b)
+    if (!g || !pa || !pb || this.history.note.meta.kind !== 'canvas') return
+    const ang = Math.atan2(pb.y - pa.y, pb.x - pa.x)
+    const t = (this.twist ??= { prev: ang, acc: 0, rot0: this.rot, locked: false })
+    let d = ang - t.prev
+    if (d > Math.PI) d -= 2 * Math.PI
+    if (d < -Math.PI) d += 2 * Math.PI
+    t.prev = ang
+    t.acc += d
+    if (!t.locked && Math.abs(t.acc) < 0.1) return
+    t.locked = true
+    this.rot = t.rot0 + t.acc
+    this.redraw()
+    this.onView(this.info())
   }
 
   /** `[x, y, pressure, t]` of an event in the coordinates of the page that starts at `o`, or null when its position is not a number. */
@@ -1950,6 +1995,7 @@ export class Writer {
     this.pointer = { x: e.clientX, y: e.clientY }
     if (this.leaving || !this.page) return
     if (!POINTER_TYPES.includes(e.pointerType)) return
+    if (this.mode === 'gesture' && e.pointerType !== 'touch') return // no ink while the canvas is being turned
     if (this.drawing && e.pointerId !== this.drawing.id) this.holdCancel(this.drawing)
     this.snap() // a running zoom ends at its target before new input
     this.layout() // the canvas may have moved or resized; the view stays unless its size changed
@@ -2105,6 +2151,7 @@ export class Writer {
   }
 
   private startGesture(a: number, b: number): void {
+    this.twist = null
     this.discardStroke()
     this.mode = 'gesture'
     const pa = this.touches.get(a)!
@@ -2126,6 +2173,7 @@ export class Writer {
     if (!g || !pa || !pb) return
     this.forced = null
     if (this.viewMode.pagination === 'turn') this.dragged ??= { unit: this.turnAt(), v: 0, t: 0 }
+    this.twistView()
     const [fx, fy] = this.local((pa.x + pb.x) / 2, (pa.y + pb.y) / 2)
     const s = snapScale((g.s0 * Math.hypot(pa.x - pb.x, pa.y - pb.y)) / g.d0, this.fitFor('width').scale, this.minZoom)
     this.changeView(this.clamp({ scale: s, offsetX: fx - g.p0[0] * s, offsetY: fy - g.p0[1] * s }))

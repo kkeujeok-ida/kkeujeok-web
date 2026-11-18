@@ -85,3 +85,29 @@ test('an unknown kind is view only: a stroke is not saved', async () => {
   s.close()
   expect(r!.note!.pages[0]!.elements).toHaveLength(0)
 })
+
+test('two-finger twist turns a canvas and Reset rotation puts it upright', async () => {
+  await mount(canvasNote())
+  expect(label('Reset rotation')).toBeNull()
+  const cv = m!.q('canvas.editor-canvas')!
+  let clock = 1000
+  const fire = (name: string, id: number, x: number, y: number) => {
+    const e = new PointerEvent(name, { bubbles: true, cancelable: true, pointerId: id, pointerType: 'touch', clientX: x, clientY: y, button: 0, buttons: name === 'pointerup' ? 0 : 1 })
+    Object.defineProperty(e, 'timeStamp', { value: (clock += 10) })
+    act(() => void cv.dispatchEvent(e))
+  }
+  fire('pointerdown', 1, 340, 300)
+  fire('pointerdown', 2, 460, 300)
+  for (let k = 1; k <= 10; k++) {
+    const a = k * 0.15
+    fire('pointermove', 1, 400 - 60 * Math.cos(a), 300 - 60 * Math.sin(a))
+    fire('pointermove', 2, 400 + 60 * Math.cos(a), 300 + 60 * Math.sin(a))
+  }
+  fire('pointerup', 1, 340, 300)
+  fire('pointerup', 2, 460, 300)
+  await settle()
+  expect(label('Reset rotation')).not.toBeNull()
+  act(() => void (label('Reset rotation') as HTMLElement).click())
+  await settle()
+  expect(label('Reset rotation')).toBeNull()
+})

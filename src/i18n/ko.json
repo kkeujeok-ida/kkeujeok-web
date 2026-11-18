@@ -24,6 +24,7 @@
   "canvas.size": "크기",
   "canvas.width": "너비",
   "canvas.height": "높이",
+  "canvas.rotateReset": "회전 초기화",
   "canvas.swap": "가로·세로 바꾸기",
   "canvas.sizeInvalid": "정수를 입력해 주세요.",
   "canvas.sizeTooSmall": "{n} 이상이어야 해요.",
