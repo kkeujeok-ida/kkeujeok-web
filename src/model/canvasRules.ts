@@ -4,6 +4,8 @@ import type { Note } from './note'
 export const CANVAS_MIN_SIDE = 64
 export const CANVAS_MAX_SIDE = 4096 // draft until Story 33.8
 export const CANVAS_PRESETS: readonly (readonly [number, number])[] = [[1080, 1080], [1920, 1080], [595, 842]]
+/** Short names of CANVAS_PRESETS, same order (shown beside the size). */
+export const CANVAS_PRESET_NAMES = ['insta', 'fhd', 'a4'] as const
 export const CANVAS_MAX_EXPORT_PIXELS = 33554432 // 2^25, draft
 export type CanvasMode = 'note' | 'canvas' | 'readOnly'
 export type CanvasSizeOut = { ok: true } | { ok: false; side: 'width' | 'height'; reason: 'invalid' | 'notInteger' | 'tooSmall' | 'tooLarge' }
@@ -42,3 +44,6 @@ export function canvasModeOf(kind: unknown, pages: readonly { width?: unknown; h
 }
 
 export const canvasMode = (n: Note): CanvasMode => canvasModeOf(n.meta.kind, n.pages)
+
+/** The page as a PNG export draws it: a white ground, or none (`ground` false). The file's background is not used. */
+export const canvasGround = <P extends { background?: unknown }>(page: P, ground: boolean): P => ({ ...page, background: ground ? { type: 'color', value: '#ffffff' } : 'transparent' })

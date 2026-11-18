@@ -68,7 +68,7 @@ test('a canvas has no page buttons; the menu offers Export PNG and no Print', as
   expect(items).not.toContain('Print')
   act(() => void [...m!.qa('[role=menuitem]')].find((x) => x.textContent === 'Export PNG')!.dispatchEvent(new MouseEvent('click', { bubbles: true })))
   await settle()
-  expect(m!.q('[role=dialog]')?.textContent).toContain('2x')
+  expect(m!.q('[role=dialog]')?.textContent).toContain('Include background')
 })
 
 test('an unknown kind is view only: a stroke is not saved', async () => {

@@ -567,8 +567,8 @@ export function paintPage(
   openTapes?: ReadonlySet<string>,
   /** A selection being dragged: these elements are drawn through `m` (page coordinates) instead of in place. Display only. */
   selPreview?: { ids: ReadonlySet<string>; m: Affine } | null,
-  /** Display only: a transparent canvas shows a checkerboard (never in an export or thumbnail). */
-  checker = false,
+  /** A canvas page (transparent or color ground) draws a white ground whatever the file says; false keeps the file's ground (PNG export). */
+  canvasWhite = false,
 ): void {
   const { width: w, height: h } = page
   const { scale, offsetX, offsetY } = viewport
@@ -583,7 +583,9 @@ export function paintPage(
     ctx.clip()
 
     // A PDF page inverts nothing, so one rule decides for every layer.
-    const bgv = page.background as unknown
+    const raw = page.background as unknown
+    const isCanvasGround = raw === 'transparent' || (typeof raw === 'object' && raw !== null && (raw as { type?: unknown }).type === 'color')
+    const bgv: unknown = canvasWhite && isCanvasGround ? { type: 'color', value: '#ffffff' } : raw
     const canvasBg = bgv === 'transparent' || (typeof bgv === 'object' && bgv !== null && (bgv as { type?: unknown }).type === 'color')
     const dark = !canvasBg && allDark && invertLayers({ page, layer: 'paper' }).invert
     const name = patternOf(page.background)
@@ -591,15 +593,7 @@ export function paintPage(
     const count = name === 'dot' ? (w / 28) * (h / 28) : name === 'grid' ? (w + h) / 28 : name === 'grid-s' ? (w + h) / 14 : h / 28
     const custom = isCustomBackground(page.background) // no paper, no pattern: the image is the ground
     const bg = custom || count > MAX_BACKGROUND_ITEMS ? pageBackground('plain', w, h, custom ? 'white' : page.paper) : pageBackground(name, w, h, page.paper)
-    if (bgv === 'transparent') {
-      if (checker) {
-        const s = 16
-        ctx.fillStyle = '#ffffff'
-        ctx.fillRect(0, 0, w, h)
-        ctx.fillStyle = '#d9d9d9'
-        for (let y = 0; y * s < h; y++) for (let x = y % 2; x * s < w; x += 2) ctx.fillRect(x * s, y * s, s, s)
-      }
-    } else {
+    if (bgv !== 'transparent') {
       ctx.fillStyle = dark ? paperHex() : canvasBg ? ((bgv as { value: string }).value) : bg.paper
       ctx.fillRect(0, 0, w, h)
     }

@@ -1,4 +1,4 @@
-// Story 33.7: the 1x/2x chooser of the canvas PNG export; the file goes out as a download.
+// Story 33.7: the canvas PNG export dialog (1x only; the ground is included by default); the file goes out as a download.
 import { useEffect, useState } from 'react'
 import { useI18n } from '../../i18n'
 import type { Note } from '../../model/note'
@@ -6,7 +6,7 @@ import type { WriterMessage } from './writer'
 
 export function CanvasPngDialog({ note, onMessage, onClose }: { note: Note; onMessage: (k: WriterMessage) => void; onClose: () => void }) {
   const { t } = useI18n()
-  const [scale, setScale] = useState(1)
+  const [withBg, setWithBg] = useState(true)
   const [busy, setBusy] = useState(false)
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === 'Escape' && !busy && onClose()
@@ -19,7 +19,7 @@ export function CanvasPngDialog({ note, onMessage, onClose }: { note: Note; onMe
     try {
       const { exportCanvasPng, CanvasExportTooLarge } = await import('../../export/canvasPng')
       try {
-        await exportCanvasPng(note, scale)
+        await exportCanvasPng(note, withBg)
       } catch (e) {
         onMessage(e instanceof CanvasExportTooLarge ? 'exportPngTooLarge' : 'exportPngFailed')
       }
@@ -33,12 +33,10 @@ export function CanvasPngDialog({ note, onMessage, onClose }: { note: Note; onMe
       <div className="dialog" role="dialog" aria-modal="true" aria-label={t('export.png.title')}>
         <h2 className="dialog-title">{t('export.png.title')}</h2>
         <fieldset className="settings-group">
-          {[1, 2].map((s) => (
-            <label key={s} className="option">
-              <input type="radio" name="png-scale" autoFocus={s === 1} checked={scale === s} onChange={() => setScale(s)} />
-              {t(s === 1 ? 'export.png.scale1' : 'export.png.scale2')}
-            </label>
-          ))}
+          <label className="option">
+            <input type="checkbox" role="switch" autoFocus checked={withBg} onChange={(e) => setWithBg(e.target.checked)} />
+            {t('export.png.background')}
+          </label>
         </fieldset>
         <div className="dialog-actions">
           <button type="button" className="btn" disabled={busy} onClick={onClose}>
