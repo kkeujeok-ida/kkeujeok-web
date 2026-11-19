@@ -20,6 +20,9 @@ function pressure(usePressure: boolean, p: readonly number[], curve: PressureCur
   return curve ? pressureCurve(curve, v) : Math.min(1, Math.max(0, v))
 }
 
+/** Where a piece of a live stroke sits on the stroke's arc-length grid (spec/stroke-geometry.md step 4): `base` is the arc length from the stroke's start to the piece's first point (in); `jointCum` returns the arc length from the piece's first point to point `jointAt` of the piece's points (out). A whole stroke needs none. */
+export type StrokeGrid = { base: number; jointAt?: number; jointCum: number }
+
 /** Steps 1-4: the resampled `(x, y, q)` of a stroke (one sample for one kept point, none for no points). The pencil texture reads the same samples. */
 export function strokeSamples(
   usePressure: boolean,
@@ -28,7 +31,8 @@ export function strokeSamples(
   sizeOf?: (p: readonly number[]) => number,
   from?: number,
   to?: number,
-): { x: number[]; y: number[]; q: number[]; m: number[]; length: number } {
+  grid?: StrokeGrid,
+): { x: number[]; y: number[]; q: number[]; m: number[]; s: number[]; length: number } {
   const useCurve = usePressure && points.some((p) => p[2] !== 0.5) ? curve : null
   // 1. Prepare: dedupe against the last kept point.
   const xs: number[] = []
@@ -48,7 +52,7 @@ export function strokeSamples(
     qs.push(pressure(usePressure, p, useCurve))
     ms.push(sizeOf ? sizeOf(p) : 1)
   }
-  if (xs.length < 2) return { x: xs, y: ys, q: qs, m: ms, length: 0 }
+  if (xs.length < 2) return { x: xs, y: ys, q: qs, m: ms, s: xs.map(() => 0), length: 0 }
 
   // 3. Smooth x, y and q; the ends stay.
   for (let pass = 0; pass < SMOOTHING_PASSES; pass++) {
@@ -65,32 +69,33 @@ export function strokeSamples(
     const a = from === undefined ? 0 : src.findIndex((i) => i >= from)
     let b = to === undefined ? xs.length - 1 : -1
     if (to !== undefined) for (let i = src.length - 1; i >= 0; i--) if (src[i]! <= to) { b = i; break }
-    if (a < 0 || b < a) return { x: [], y: [], q: [], m: [], length: 0 }
-    for (const l of [xs, ys, qs, ms]) l.splice(b + 1), l.splice(0, a)
-    if (xs.length < 2) return { x: xs, y: ys, q: qs, m: ms, length: 0 }
+    if (a < 0 || b < a) return { x: [], y: [], q: [], m: [], s: [], length: 0 }
+    for (const l of [xs, ys, qs, ms, src]) l.splice(b + 1), l.splice(0, a)
+    if (xs.length < 2) return { x: xs, y: ys, q: qs, m: ms, s: xs.map(() => 0), length: 0 }
   }
 
-  // 4. Resample at equal arc length.
+  // 4. Resample on the stroke's arc-length grid (spacing from its start), so a piece of a live stroke gets the samples the whole stroke gets.
   const cum: number[] = [0]
   for (let i = 1; i < xs.length; i++) {
     cum.push(cum[i - 1]! + Math.hypot(xs[i]! - xs[i - 1]!, ys[i]! - ys[i - 1]!))
   }
   const total = cum[cum.length - 1]!
-  const n = Math.max(1, Math.floor(total / SPACING + 0.5))
-  const sx: number[] = []
-  const sy: number[] = []
-  const sq: number[] = []
-  const sm: number[] = []
+  if (grid && grid.jointAt !== undefined) {
+    let k = -1
+    for (let i = src.length - 1; i >= 0; i--) if (src[i]! <= grid.jointAt) { k = i; break }
+    grid.jointCum = k < 0 ? 0 : cum[k]!
+  }
+  const base = grid?.base ?? 0
+  const sx: number[] = [xs[0]!]
+  const sy: number[] = [ys[0]!]
+  const sq: number[] = [qs[0]!]
+  const sm: number[] = [ms[0]!]
+  const ss: number[] = [0]
   let seg = 1
-  for (let i = 0; i <= n; i++) {
-    if (i === n) {
-      sx.push(xs[xs.length - 1]!)
-      sy.push(ys[ys.length - 1]!)
-      sq.push(qs[qs.length - 1]!)
-      sm.push(ms[ms.length - 1]!)
-      break
-    }
-    const target = (total * i) / n
+  for (let g = Math.floor(base / SPACING + 1e-9) + 1; ; g++) {
+    const target = g * SPACING - base
+    if (target >= total - 1e-9) break
+    if (target <= 1e-9) continue
     while (seg < cum.length - 1 && cum[seg]! < target) seg++
     const len = cum[seg]! - cum[seg - 1]!
     const t = len <= 0 ? 0 : Math.min(1, Math.max(0, (target - cum[seg - 1]!) / len))
@@ -98,8 +103,16 @@ export function strokeSamples(
     sy.push(ys[seg - 1]! + (ys[seg]! - ys[seg - 1]!) * t)
     sq.push(qs[seg - 1]! + (qs[seg]! - qs[seg - 1]!) * t)
     sm.push(ms[seg - 1]! + (ms[seg]! - ms[seg - 1]!) * t)
+    ss.push(target)
   }
-  return { x: sx, y: sy, q: sq, m: sm, length: total }
+  // A grid sample a hair before the end would make a tiny last segment.
+  if (ss.length > 1 && total - ss[ss.length - 1]! < SPACING / 4) for (const l of [sx, sy, sq, sm, ss]) l.pop()
+  sx.push(xs[xs.length - 1]!)
+  sy.push(ys[ys.length - 1]!)
+  sq.push(qs[qs.length - 1]!)
+  sm.push(ms[ms.length - 1]!)
+  ss.push(total)
+  return { x: sx, y: sy, q: sq, m: sm, s: ss, length: total }
 }
 
 /** Mean drawing pressure of `points`: the flat alpha of a pencil polygon fallback. */
@@ -128,9 +141,10 @@ export function strokeOutline(
   taperTail = true,
   from?: number,
   to?: number,
+  grid?: StrokeGrid,
 ): number[][] {
-  const smp = strokeSamples(usePressure, points, curve, sizeOf, from, to)
-  const { x: sx, y: sy, q: sq, m: sm, length: total } = smp
+  const smp = strokeSamples(usePressure, points, curve, sizeOf, from, to, grid)
+  const { x: sx, y: sy, q: sq, m: sm, s: ps, length: total } = smp
   if (sx.length === 0) return []
 
   const radius = (q: number) => flat ? width / 2 : (width / 2) * (q < 0.5 ? minRatio + (1 - minRatio) * (q / 0.5) : 1 + (maxRatio - 1) * ((q - 0.5) / 0.5))
@@ -148,13 +162,14 @@ export function strokeOutline(
 
   // Fountain taper: the radius narrows toward both ends (pen-kinds.md).
   const g: number[] = new Array(n + 1).fill(1)
-  // taperHead/taperTail false: a piece of a live stroke tapers only the end that is the stroke's own end.
+  // The head taper counts from the stroke's own start (grid base), so a piece that is not the first still tapers when the stroke is short; the tail taper only on the piece that holds the stroke's end.
   const both = taperHead && taperTail
   const taperLength = both ? Math.min(3 * width, total / 2) : 3 * width
-  if (taper && (taperHead || taperTail) && taperLength >= 1e-9) {
+  if (taper && taperLength >= 1e-9) {
+    const base = grid?.base ?? 0
     for (let i = 0; i <= n; i++) {
-      const s = (total * i) / n
-      const d = both ? Math.min(s, total - s) : taperHead ? s : total - s
+      const s = ps[i]!
+      const d = taperTail ? Math.min(base + s, total - s) : base + s
       g[i] = TAPER_MIN + (1 - TAPER_MIN) * Math.min(1, d / taperLength)
     }
   }
@@ -218,14 +233,15 @@ export const strokeOutlineFor = (
   taperTail = true,
   from?: number,
   to?: number,
+  grid?: StrokeGrid,
 ): number[][] =>
   tool === 'fountain'
-    ? strokeOutline(width, usePressure, points, curve, 0.2, 1.6, true, false, sizeOf, taperHead, taperTail, from, to)
+    ? strokeOutline(width, usePressure, points, curve, 0.2, 1.6, true, false, sizeOf, taperHead, taperTail, from, to, grid)
     : tool === 'pencil'
-      ? strokeOutline(width, usePressure, points, curve, 0.6, 1.3, false, false, sizeOf, true, true, from, to)
+      ? strokeOutline(width, usePressure, points, curve, 0.6, 1.3, false, false, sizeOf, true, true, from, to, grid)
       : tool === 'tape'
-        ? strokeOutline(width, usePressure, points, curve, 0.5, 1, false, true, undefined, true, true, from, to)
-        : strokeOutline(width, usePressure, points, curve, MIN_RATIO, MAX_RATIO, false, false, sizeOf, true, true, from, to)
+        ? strokeOutline(width, usePressure, points, curve, 0.5, 1, false, true, undefined, true, true, from, to, grid)
+        : strokeOutline(width, usePressure, points, curve, MIN_RATIO, MAX_RATIO, false, false, sizeOf, true, true, from, to, grid)
 
 /** The polygon as a path (fill non-zero). Long outlines go through the edge midpoints as quadratic curves, so no corner shows; a 4-point tape square stays square. */
 export function outlinePath(polygon: readonly (readonly number[])[]): Path2D {

@@ -5,7 +5,7 @@ import { isPdfBackground, patternOf } from '../model/pdfRules'
 import { isCustomBackground, isValidStroke, type Page, type Stroke } from '../model/note'
 import { shapeRings } from '../model/shape'
 import { pageBackground } from './pageBackground'
-import { outlinePath, strokeOutlineFor, strokeSamples } from './strokeOutline'
+import { outlinePath, strokeOutlineFor, strokeSamples, type StrokeGrid } from './strokeOutline'
 import { brushAlpha, brushAlphaFactor, brushCurves, brushResolve, tiltSizeFactor } from '../model/brush'
 import { getPressureCurve } from '../storage/pressureCurve'
 import { smoothPoints } from '../model/smooth'
@@ -160,18 +160,26 @@ const polygonsPath = (tool: unknown, polys: Polys): Path2D => (tool === 'highlig
  * The polygons of `points` of stroke `s` (all its points, or a piece of a live stroke). `head`/`tail`: the piece starts/ends at the stroke's own
  * start/end (only the fountain taper cares). `cutFrom`/`cutTo` are indices in `points`. Smoothing is screen only: export and print call the outlines directly.
  */
-function piecePolygons(s: Pick<Stroke, 'tool' | 'width' | 'usePressure'> & { brush?: unknown }, points: readonly (readonly number[])[], head = true, tail = true, cutFrom?: number, cutTo?: number): Polys {
+function piecePolygons(s: Pick<Stroke, 'tool' | 'width' | 'usePressure'> & { brush?: unknown }, points: readonly (readonly number[])[], head = true, tail = true, cutFrom?: number, cutTo?: number, grid?: StrokeGrid): Polys {
   const level = getSmooth()
   const pts = smoothPoints(points, level)
   const dense = level > 0 && points.length >= 3 ? 2 : 1 // smoothing doubles the indices
   const from = cutFrom === undefined ? undefined : cutFrom * dense
   const to = cutTo === undefined ? undefined : cutTo * dense
+  // The grid's joint index is in `points`; the outline counts smoothed points.
+  const g: StrokeGrid | undefined = grid && { base: grid.base, jointAt: grid.jointAt === undefined ? undefined : grid.jointAt * dense, jointCum: 0 }
   if (s.tool === 'highlighter') return highlighterOutline(s.width, pts.slice(from ?? 0, to === undefined ? undefined : to + 1))
-  if (s.brush === undefined) return [strokeOutlineFor(s.tool, s.width, s.usePressure, pts, undefined, undefined, head, tail, from, to)]
+  if (s.brush === undefined) {
+    const out = strokeOutlineFor(s.tool, s.width, s.usePressure, pts, undefined, undefined, head, tail, from, to, g)
+    if (grid && g) grid.jointCum = g.jointCum
+    return [out]
+  }
   const b = brushResolve(s.tool, s.brush)
   const tc = brushCurves(s.brush).sizeTiltCurve // the new field, or the old tiltTarget/tiltCurve (brush.legacyTilt)
   const size = tc ? (p: readonly number[]) => tiltSizeFactor(p, tc as number[]) : undefined
-  return [strokeOutlineFor(s.tool, s.width, s.usePressure, pts, b.pressureCurve ?? undefined, size, head, tail, from, to)]
+  const out = strokeOutlineFor(s.tool, s.width, s.usePressure, pts, b.pressureCurve ?? undefined, size, head, tail, from, to, g)
+  if (grid && g) grid.jointCum = g.jointCum
+  return [out]
 }
 
 /** True when stroke `s` is drawn with an alpha per point: a pen or fountain stroke (no stamps, no shape) with an opacity pressure or tilt curve (spec/brush.md "Drawing per-point alpha"). */
@@ -188,8 +196,8 @@ export type AlphaPiece = { poly: number[][]; alpha: number }
  * The pieces of a `perPointAlpha` stroke: one quad per gap between outline samples, each starting half a gap early so neighbours overlap, plus the
  * two round caps. Draw them in order with `fillAlphaPieces`. Arguments as `piecePolygons`.
  */
-export function alphaPieces(s: Stroke, points: readonly (readonly number[])[], head = true, tail = true, cutFrom?: number, cutTo?: number): AlphaPiece[] {
-  const poly = piecePolygons(s, points, head, tail, cutFrom, cutTo)[0] ?? []
+export function alphaPieces(s: Stroke, points: readonly (readonly number[])[], head = true, tail = true, cutFrom?: number, cutTo?: number, grid?: StrokeGrid): AlphaPiece[] {
+  const poly = piecePolygons(s, points, head, tail, cutFrom, cutTo, grid)[0] ?? []
   const level = getSmooth()
   const pts = smoothPoints(points, level)
   const dense = level > 0 && points.length >= 3 ? 2 : 1
@@ -199,7 +207,7 @@ export function alphaPieces(s: Stroke, points: readonly (readonly number[])[], h
   const num = (p: readonly number[], i: number) => (p.length > i && typeof p[i] === 'number' ? p[i]! : null)
   const alphaOf = (p: readonly number[]) => brushAlpha({ opacity: b.opacity, opacityPressureCurve: oc, opacityTiltCurve: b.opacityTiltCurve, pressure: num(p, 2), tilt: num(p, 4), usePressure: up })
   // Same samples as the outline; the size channel carries the alpha instead.
-  const a = strokeSamples(up, pts, (b.pressureCurve ?? undefined) as never, alphaOf, cutFrom === undefined ? undefined : cutFrom * dense, cutTo === undefined ? undefined : cutTo * dense).m
+  const a = strokeSamples(up, pts, (b.pressureCurve ?? undefined) as never, alphaOf, cutFrom === undefined ? undefined : cutFrom * dense, cutTo === undefined ? undefined : cutTo * dense, grid && { base: grid.base, jointAt: undefined, jointCum: 0 }).m
   if (poly.length === 0 || a.length === 0) return []
   if (a.length === 1) return [{ poly, alpha: a[0]! }]
   // polygon = left(n), end cap(7), right reversed(n), start cap(7)
@@ -284,6 +292,13 @@ export function keptPoints(points: Pts): (readonly number[])[] {
   return out
 }
 
+/** Length of the raw polyline from kept point `i` to the tip. */
+function tailLength(kept: readonly (readonly number[])[], i: number): number {
+  let len = 0
+  for (let k = kept.length - 1; k > i; k--) len += Math.hypot(kept[k]![0]! - kept[k - 1]![0]!, kept[k]![1]! - kept[k - 1]![1]!)
+  return len
+}
+
 /**
  * What is kept of the stroke being drawn (spec rule `stroke.liveFreeze`). Pens: the kept points are cut into pieces of `CHUNK` points sharing
  * their joint; a piece that ends inside the frozen part (all but the last three) is built once and kept. Smoothing and resampling look at the
@@ -305,6 +320,8 @@ export class LiveCache {
   private key: string | null = null
   private frozen: Path2D | null = null // made on first use: a cache can exist where Path2D does not
   private start = 0
+  /** Arc length of the smoothed stroke up to point `start`: the grid anchor of the next piece (spec/stroke-geometry.md step 4). */
+  private cum = 0
   private kept = 0
   private first: readonly number[] | null = null
   private joint: readonly number[] | null = null
@@ -320,6 +337,7 @@ export class LiveCache {
     this.frozenAlpha = []
     this.openAlpha = []
     this.start = this.kept = this.stampKept = 0
+    this.cum = 0
     this.first = this.joint = this.stampLast = null
     this.walk = new PencilWalk()
   }
@@ -359,22 +377,27 @@ export class LiveCache {
     for (;;) {
       const e = this.start + CHUNK - 1
       if (e > frozen - 1 || e + MARGIN > kept.length - 1) break
+      // The fountain taper reaches back from the tip: keep that part open.
+      if (s.tool === 'fountain' && (tailLength(kept, Math.min(e + 2, kept.length - 1)) < 4 * s.width || (this.start === 0 && tailLength(kept, 0) < 6 * s.width))) break
       const ws = Math.max(0, this.start - MARGIN)
-      if (pp) this.frozenAlpha.push(...alphaPieces(s, kept.slice(ws, e + MARGIN + 1), this.start === 0, false, this.start - ws, e - ws))
+      // The next piece starts at point `e`: its arc length is the new anchor.
+      const grid: StrokeGrid = { base: this.cum, jointAt: e - ws, jointCum: 0 }
+      if (pp) this.frozenAlpha.push(...alphaPieces(s, kept.slice(ws, e + MARGIN + 1), this.start === 0, false, this.start - ws, e - ws, grid))
       else {
-        const polys = piecePolygons(s, kept.slice(ws, e + MARGIN + 1), this.start === 0, false, this.start - ws, e - ws)
+        const polys = piecePolygons(s, kept.slice(ws, e + MARGIN + 1), this.start === 0, false, this.start - ws, e - ws, grid)
         this.polygons.push(...polys)
         ;(this.frozen ??= new Path2D()).addPath(polygonsPath(s.tool, polys))
       }
+      this.cum += grid.jointCum
       this.start = e
       this.joint = kept[this.start]!
     }
     const ws = Math.max(0, this.start - MARGIN)
     if (pp) {
-      this.openAlpha = alphaPieces(s, kept.slice(ws), this.start === 0, true, this.start - ws)
+      this.openAlpha = alphaPieces(s, kept.slice(ws), this.start === 0, true, this.start - ws, undefined, { base: this.cum, jointCum: 0 })
       return { frozen: this.frozen ?? new Path2D(), open: new Path2D() }
     }
-    this.openPolygons = piecePolygons(s, kept.slice(ws), this.start === 0, true, this.start - ws)
+    this.openPolygons = piecePolygons(s, kept.slice(ws), this.start === 0, true, this.start - ws, undefined, { base: this.cum, jointCum: 0 })
     return { frozen: this.frozen ?? new Path2D(), open: polygonsPath(s.tool, this.openPolygons) }
   }
 
