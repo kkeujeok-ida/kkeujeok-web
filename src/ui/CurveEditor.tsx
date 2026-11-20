@@ -51,6 +51,10 @@ export function CurveEditor({ value, onChange, mode = 'pressure', fixedCount, i1
   const graphLabel = label ?? k('graph')
   const points = isPointList(value)
   const p = points ? (value as Pt[]) : toPts(value as number[])
+  // The points the pointer edits now: a tap that adds a point drags it before the parent hands the new curve back,
+  // so the move handler must not read the old list (its last index is the end point).
+  const live = useRef<Pt[]>(p)
+  live.current = p
   const [sel, setSel] = useState(-1)
   const drag = useRef(-1)
   const [dropping, setDropping] = useState(false) // the dragged point is past the edge: it will be deleted
@@ -60,7 +64,10 @@ export function CurveEditor({ value, onChange, mode = 'pressure', fixedCount, i1
   const selected = sel >= 0 && sel < p.length ? sel : -1
   const fixed = fixedCount !== undefined
 
-  const save = (next: Pt[]) => onChange(points ? next : next.flat())
+  const save = (next: Pt[]) => {
+    live.current = next
+    onChange(points ? next : next.flat())
+  }
   const remove = (i: number) => {
     if (fixed || i < 0 || (points && (i === 0 || i === p.length - 1))) return
     setSel(-1)
@@ -145,6 +152,7 @@ export function CurveEditor({ value, onChange, mode = 'pressure', fixedCount, i1
     setSel(i)
   }
   const graphMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    const p = live.current
     if (drag.current < 0 || drag.current >= p.length) return
     const [x, y] = at(e)
     const [bx, by] = box(e)
@@ -156,6 +164,7 @@ export function CurveEditor({ value, onChange, mode = 'pressure', fixedCount, i1
   }
   // Letting go beyond the graph box deletes an inner point (brush.curveEdit `release`; a legacy curve uses the same distance).
   const graphUp = (e: React.PointerEvent<SVGSVGElement>) => {
+    const p = live.current
     const i = drag.current
     drag.current = -1
     setDropping(false)
