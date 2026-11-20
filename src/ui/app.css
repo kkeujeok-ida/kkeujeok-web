@@ -3476,6 +3476,20 @@ input[type='range'] {
   gap: var(--spacing-1);
 }
 
+.view-options-row .toolbar-action {
+  flex-direction: column;
+  height: auto;
+  min-width: 56px;
+  padding-block: var(--spacing-1);
+}
+
+.view-option-label {
+  font-size: 11px;
+  line-height: 1.2;
+  text-align: center;
+  white-space: nowrap;
+}
+
 /* Story 33.3: canvas note badge on a library card (tokens only). */
 .canvas-badge {
   position: absolute;

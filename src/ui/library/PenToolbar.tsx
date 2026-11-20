@@ -18,10 +18,10 @@ const DRAG_PX = 6
 
 /**
  * The floating toolbar: grip (inert, hidden from the a11y tree) | pen slots |
- * divider | undo, redo. Slots are one radiogroup; activating the selected one
+ * divider | tools (undo/redo live in the editor corner). Slots are one radiogroup; activating the selected one
  * opens the pen popover (onEdit). The slot buttons carry data-slot for the owner.
  */
-export function PenToolbar({ onShapeEdit, pens, selected, onSelect, onEdit, onAdd, onMove, tool, onToolChange, eraserMode, onEraserEdit, onImage, dock = STATIC_DOCK, onDocked, canUndo, canRedo, onUndo, onRedo, readOnly = false, ref }: {
+export function PenToolbar({ onShapeEdit, pens, selected, onSelect, onEdit, onAdd, onMove, tool, onToolChange, eraserMode, onEraserEdit, onImage, dock = STATIC_DOCK, onDocked, readOnly = false, ref }: {
   pens: readonly Pen[]
   selected: number
   onSelect: (i: number) => void
@@ -44,10 +44,6 @@ export function PenToolbar({ onShapeEdit, pens, selected, onSelect, onEdit, onAd
   dock?: ToolbarDock
   /** The position menu docked the toolbar at a side. */
   onDocked?: (d: Dock) => void
-  canUndo: boolean
-  canRedo: boolean
-  onUndo: () => void
-  onRedo: () => void
   /** Another tab is editing: slots and history are shown but off. */
   readOnly?: boolean
   ref?: Ref<HTMLDivElement>
@@ -55,7 +51,7 @@ export function PenToolbar({ onShapeEdit, pens, selected, onSelect, onEdit, onAd
   const { t } = useI18n()
   // Roving tab index: one toolbar item is a tab stop, the arrows move between items.
   const [stop, setStop] = useState('')
-  const keys = ['handle', ...pens.map((_, i) => `slot-${i}`), 'add', 'undo', 'redo', 'eraser', 'lasso', 'text', 'shape', 'image']
+  const keys = ['handle', ...pens.map((_, i) => `slot-${i}`), 'add', 'eraser', 'lasso', 'text', 'shape', 'image']
   const tabKey = keys.includes(stop) ? stop : `slot-${selected}`
   const rv = (key: string) => ({ 'data-roving': key, tabIndex: key === tabKey ? 0 : -1 })
   const slotsEl = useRef<HTMLDivElement>(null)
@@ -286,28 +282,6 @@ export function PenToolbar({ onShapeEdit, pens, selected, onSelect, onEdit, onAd
         </svg>
       </button>
       <span className="toolbar-divider" aria-hidden="true" />
-      {(
-        [
-          ['undo', canUndo, onUndo, 'M12.5 8c-2.65 0-5.05.99-6.9 2.6L2 7v9h9l-3.62-3.62c1.39-1.16 3.16-1.88 5.12-1.88 3.54 0 6.55 2.31 7.6 5.5l2.37-.78C21.08 11.03 17.15 8 12.5 8z'],
-          ['redo', canRedo, onRedo, 'M18.4 10.6C16.55 8.99 14.15 8 11.5 8c-4.65 0-8.58 3.03-9.96 7.22L3.9 16c1.05-3.19 4.05-5.5 7.6-5.5 1.95 0 3.73.72 5.12 1.88L13 16h9V7l-3.6 3.6z'],
-        ] as const
-      ).map(([name, enabled, run, d]) => (
-        <button
-          key={name}
-          type="button"
-          // aria-disabled, not disabled: focus stays on the button.
-          aria-disabled={!enabled}
-          aria-label={t(`editor.${name}`)}
-          title={readOnly ? t('editor.readOnlyTip') : t(`editor.${name}Tip`)}
-          className={enabled ? 'toolbar-action' : 'toolbar-action toolbar-action-disabled'}
-          {...rv(name)}
-          onClick={() => enabled && run()}
-        >
-          <svg className="icon" viewBox="0 0 24 24" aria-hidden="true">
-            <path d={d} fill="currentColor" />
-          </svg>
-        </button>
-      ))}
       <button
         type="button"
         aria-pressed={tool === 'eraser'}

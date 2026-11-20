@@ -1461,6 +1461,27 @@ export function NoteEditor({
                   <path d="M10 3L5 8l5 5" stroke="currentColor" strokeWidth="1.75" fill="none" />
                 </svg>
               </button>
+              {loaded && (
+                [
+                  ['undo', loaded.writer.canUndo, () => loaded.writer.undo(), 'M12.5 8c-2.65 0-5.05.99-6.9 2.6L2 7v9h9l-3.62-3.62c1.39-1.16 3.16-1.88 5.12-1.88 3.54 0 6.55 2.31 7.6 5.5l2.37-.78C21.08 11.03 17.15 8 12.5 8z'],
+                  ['redo', loaded.writer.canRedo, () => loaded.writer.redo(), 'M18.4 10.6C16.55 8.99 14.15 8 11.5 8c-4.65 0-8.58 3.03-9.96 7.22L3.9 16c1.05-3.19 4.05-5.5 7.6-5.5 1.95 0 3.73.72 5.12 1.88L13 16h9V7l-3.6 3.6z'],
+                ] as const
+              ).map(([name, enabled, run, d]) => (
+                <button
+                  key={name}
+                  type="button"
+                  // aria-disabled, not disabled: focus stays on the button.
+                  aria-disabled={!enabled}
+                  aria-label={t(`editor.${name}`)}
+                  title={readOnly ? t('editor.readOnlyTip') : t(`editor.${name}Tip`)}
+                  className={enabled ? 'btn editor-back' : 'btn editor-back toolbar-action-disabled'}
+                  onClick={() => enabled && run()}
+                >
+                  <svg className="icon" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d={d} fill="currentColor" />
+                  </svg>
+                </button>
+              ))}
               {isCanvas && view && view.rot !== 0 && (
                 <button type="button" className="btn editor-back" aria-label={t('canvas.rotateReset')} onClick={() => loaded?.writer.resetRotation()}>
                   <svg className="icon" viewBox="0 0 16 16" aria-hidden="true">
@@ -1489,10 +1510,6 @@ export function NoteEditor({
                 setPenHint(false)
                 setPopover(i)
               }}
-              canUndo={loaded.writer.canUndo}
-              canRedo={loaded.writer.canRedo}
-              onUndo={() => loaded.writer.undo()}
-              onRedo={() => loaded.writer.redo()}
               tool={tool}
               onToolChange={setTool}
               onShapeEdit={() => !readOnly && !loaded.writer.busy() && setShapePop(true)}

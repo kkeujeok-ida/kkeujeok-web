@@ -727,15 +727,16 @@ describe('undo and redo (story 2.11)', () => {
     return e
   }
 
-  test('buttons: after the grip and slot, divider, names, tooltips, disabled without focus loss', async () => {
+  test('buttons: in the editor corner after back, names, tooltips, disabled without focus loss', async () => {
     await mountEditor()
     const tb = q('[role="toolbar"]')!
     const kids = [...tb.children]
     expect(kids[2]!.className).toBe('pen-add')
     expect(kids[3]!.className).toBe('toolbar-divider')
     expect(kids[3]!.getAttribute('aria-hidden')).toBe('true')
-    expect(kids[4]).toBe(undoBtn())
-    expect(kids[5]).toBe(redoBtn())
+    expect(tb.contains(undoBtn())).toBe(false)
+    const corner = q('.editor-corner')!
+    expect([...corner.children].slice(1, 3)).toEqual([undoBtn(), redoBtn()]) // right of back
     expect(undoBtn().title).toBe('실행 취소 (Ctrl+Z)')
     expect(redoBtn().title).toBe('다시 실행 (Ctrl+Y)')
     expect(off(undoBtn()) && off(redoBtn())).toBe(true)

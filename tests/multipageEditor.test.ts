@@ -292,10 +292,11 @@ describe('pages off screen are not painted', () => {
     focusCanvas()
     calls.length = 0
     key('PageDown')
-    expect(papers()).toBe(1)
+    // The top margin (16) is more than PAGE_GAP (12): the first page's last 4px still show.
+    expect(papers()).toBe(2)
     const translates = calls.filter((c) => c.startsWith('translate:')).map((c) => Number(c.split(',')[1]))
-    expect(translates).toHaveLength(1)
-    expect(translates[0]!).toBeGreaterThanOrEqual(0) // the page that is painted starts inside the view
+    expect(translates).toHaveLength(2)
+    expect(translates[1]!).toBeGreaterThanOrEqual(0) // the second page starts inside the view
   })
 
   test('every page in view is painted', async () => {

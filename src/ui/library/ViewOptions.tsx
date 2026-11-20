@@ -28,7 +28,7 @@ export function ViewComboIcon({ mode }: { mode: PageViewMode }) {
 
 type Row = { label: Key; items: { d: string; key: Key; on: boolean; patch: Partial<PageViewMode> }[] }
 
-/** Popover of three icon-only segmented rows; [mode] is the stored one, [phone] hides the pages row. */
+/** Popover of three segmented rows (icon over a short noun label); [mode] is the stored one, [phone] hides the pages row. */
 export function ViewOptionsPopover({ mode, phone, onChange, onClose }: { mode: PageViewMode; phone: boolean; onChange: (p: Partial<PageViewMode>) => void; onClose: () => void }) {
   const { t } = useI18n()
   const rows: Row[] = [
@@ -65,6 +65,7 @@ export function ViewOptionsPopover({ mode, phone, onChange, onClose }: { mode: P
               <svg className="icon" viewBox="0 0 24 24" aria-hidden="true" {...STROKE}>
                 <path d={i.d} />
               </svg>
+              <span className="view-option-label">{t(i.key)}</span>
             </button>
           ))}
         </div>

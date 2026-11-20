@@ -2,7 +2,7 @@
 import type { PageViewMode } from '../storage/viewMode'
 
 /** Space between two units (page points). */
-export const PAGE_GAP = 24
+export const PAGE_GAP = 12
 /** Space between the two pages of a pair. */
 export const SPINE_GAP = 4
 
