@@ -67,12 +67,13 @@ export type PlanInput = {
 
 /** A page with an answer tape is exported as one raster (spec/export.md "Answer tape"). */
 const RASTER_TOOLS = new Set(['tape', 'airbrush', 'marker', 'paintbrush', 'watercolor', 'crayon', 'charcoal', 'spray']) // the Epic 35 kinds too (brush-kinds.md)
-export const hasTape = (p: { elements: ReadonlyArray<Record<string, any>> }): boolean => p.elements.some((e) => e?.type === 'stroke' && RASTER_TOOLS.has(e.tool))
+export const hasTape = (p: { elements: ReadonlyArray<Record<string, any>> }): boolean => p.elements.some((e) => e?.type === 'fill' || (e?.type === 'stroke' && RASTER_TOOLS.has(e.tool)))
 
 const byCodeUnit = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
 const isWs = (c: string) => trimTitle(c) === ''
 
 function visible(e: El, w: number, h: number): boolean {
+  if (e.type === 'fill') return true // a fill is part of the page raster (fill.md); its box rule arrives with 35.10
   const b = selectionBounds([e])
   if (!b) return false
   let [x0, y0, x1, y1] = [b.left, b.top, b.right, b.bottom].map(round2) as [number, number, number, number]
