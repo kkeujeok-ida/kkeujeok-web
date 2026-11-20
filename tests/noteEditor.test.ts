@@ -640,7 +640,7 @@ describe('render', () => {
       7,
       { id: 'x', type: 'text' },
       stroke('nan', [[Number.NaN, 0, 0.5, 0]]),
-      { ...stroke('eraser', [[1, 1, 0.5, 0]]), tool: 'eraser' },
+      { ...stroke('eraser', [[1, 1, 0.5, 0]]), tool: 5 as never },
       stroke('ok', [[10, 10, 0.5, 0]], { color: 'not a color' }),
     ])
     expect(() => paintPage(fakeCtx as CanvasRenderingContext2D, page, vp, cache)).not.toThrow()

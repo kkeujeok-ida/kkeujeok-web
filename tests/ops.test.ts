@@ -28,7 +28,7 @@ describe('addStroke error order', () => {
   })
   test('invalidStroke beats duplicateId', () => {
     const n = withEls([stroke('s1')])
-    expect(add(n, { stroke: { ...stroke('s1'), tool: 'brush' } })).toEqual({ error: 'invalidStroke' })
+    expect(add(n, { stroke: { ...stroke('s1'), tool: 5 as never } })).toEqual({ error: 'invalidStroke' })
   })
   test('duplicateId beats indexOutOfRange', () => {
     expect(add(withEls([stroke('s1')]), { index: 9 })).toEqual({ error: 'duplicateId' })

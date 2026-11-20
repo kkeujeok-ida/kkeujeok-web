@@ -5,7 +5,7 @@ import { PEN_TOOLS, type PenTool } from './pen'
 import { isKnownBackground } from './pdfRules'
 import { validCanvasBackground } from './canvasRules'
 
-export const SUPPORTED_FORMAT_VERSION = 3
+export const SUPPORTED_FORMAT_VERSION = 4
 export const BACKGROUNDS = ['plain', 'lined', 'grid', 'dot', 'grid-s', 'dot-s', 'cornell', 'lined-wide'] as const
 export const PAPERS = ['white', 'cream', 'black'] as const
 export type Paper = (typeof PAPERS)[number]
@@ -60,11 +60,12 @@ const isStr = (v: unknown): v is string => typeof v === 'string'
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v)
 
-function validElement(e: unknown): boolean {
+// version >= 4: any string tool is kept (spec/brush-kinds.md); drawing the new kinds is Story 35.3.
+function validElement(e: unknown, version: number = SUPPORTED_FORMAT_VERSION): boolean {
   if (!isObj(e) || !isStr(e.id) || !isStr(e.type)) return false
   if (e.type !== 'stroke') return true
   return (
-    PEN_TOOLS.includes(e.tool as PenTool) &&
+    (version >= 4 ? isStr(e.tool) : PEN_TOOLS.includes(e.tool as PenTool)) &&
     isStr(e.color) &&
     isNum(e.width) &&
     typeof e.usePressure === 'boolean' &&
@@ -75,7 +76,7 @@ function validElement(e: unknown): boolean {
 
 export const isValidStroke = (e: unknown): e is Stroke => isObj(e) && e.type === 'stroke' && validElement(e)
 
-function validPage(p: unknown): boolean {
+function validPage(p: unknown, version: number): boolean {
   return (
     isObj(p) &&
     isStr(p.id) &&
@@ -87,7 +88,7 @@ function validPage(p: unknown): boolean {
     isStr(p.editedAt) &&
     isStr(p.editedBy) &&
     Array.isArray(p.elements) &&
-    p.elements.every(validElement)
+    p.elements.every((e) => validElement(e, version))
   )
 }
 
@@ -103,7 +104,7 @@ function validNote(m: Extra): boolean {
     isStr(m.orderRev) &&
     isInt(m.orderSeq) &&
     Array.isArray(m.pages) &&
-    m.pages.every(validPage)
+    m.pages.every((p) => validPage(p, m.formatVersion as number))
   )
 }
 
