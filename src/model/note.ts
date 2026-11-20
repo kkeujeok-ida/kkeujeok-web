@@ -64,6 +64,16 @@ const V3_TOOLS: readonly string[] = ['pen', 'highlighter', 'fountain', 'pencil',
 // version >= 4: any string tool is kept (spec/brush-kinds.md); drawing the new kinds is Story 35.3.
 function validElement(e: unknown, version: number = SUPPORTED_FORMAT_VERSION): boolean {
   if (!isObj(e) || !isStr(e.id) || !isStr(e.type)) return false
+  if (e.type === 'fill') {
+    // A fill is a note-format 4 element: in an older file it is unreadable (spec/fill.md).
+    return (
+      version >= 4 &&
+      isStr(e.color) &&
+      isInt(e.tolerance) &&
+      Array.isArray(e.path) &&
+      e.path.every((l) => Array.isArray(l) && l.length >= 3 && l.every((p) => Array.isArray(p) && p.length === 2 && p.every(isNum)))
+    )
+  }
   if (e.type !== 'stroke') return true
   return (
     (version >= 4 ? isStr(e.tool) : V3_TOOLS.includes(e.tool as string)) &&
@@ -74,6 +84,9 @@ function validElement(e: unknown, version: number = SUPPORTED_FORMAT_VERSION): b
     e.points.every((p) => Array.isArray(p) && (p.length === 4 || p.length === 6) && p.every(isNum))
   )
 }
+
+export type Fill = Extra & { id: string; type: 'fill'; color: string; path: number[][][]; tolerance: number }
+export const isValidFill = (e: unknown): e is Fill => isObj(e) && e.type === 'fill' && validElement(e)
 
 export const isValidStroke = (e: unknown): e is Stroke => isObj(e) && e.type === 'stroke' && validElement(e)
 
@@ -124,6 +137,11 @@ export function roundStroke(s: Stroke): void {
   s.points = s.points.map((p) => p.map(round2))
 }
 
+/** Rounds every point of a fill's `path` in place. */
+export function roundFill(f: Fill): void {
+  f.path = f.path.map((l) => l.map((p) => p.map(round2)))
+}
+
 /** What gets written: a deep copy with every defined number through round2. */
 export function toWritableJson(note: Note): Note {
   const j = structuredClone(note)
@@ -139,7 +157,10 @@ export function toWritableJson(note: Note): Note {
       if (Array.isArray(bg.box) && bg.box.every((n) => typeof n === 'number' && Number.isFinite(n))) bg.box = bg.box.map(round2)
       if (typeof bg.userUnit === 'number' && Number.isFinite(bg.userUnit)) bg.userUnit = round2(bg.userUnit)
     }
-    for (const e of p.elements) if (isValidStroke(e)) roundStroke(e)
+    for (const e of p.elements) {
+      if (isValidStroke(e)) roundStroke(e)
+      else if (isValidFill(e)) roundFill(e)
+    }
   }
   return j
 }

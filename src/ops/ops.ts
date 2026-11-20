@@ -1,5 +1,5 @@
 // Edit operations (spec ops.md). Never mutate the input note.
-import { type Note, type Page, type Stroke, SUPPORTED_FORMAT_VERSION, isValidStroke, roundStroke } from '../model/note'
+import { type Fill, type Note, type Page, type Stroke, SUPPORTED_FORMAT_VERSION, isValidFill, isValidStroke, roundFill, roundStroke } from '../model/note'
 import { addPage, deletePage, duplicatePage, insertPages, movePages, setPageBackground, setPageOrder, setPageOrientation, setPaper } from './pageOps'
 import { canvasMode, canvasSize, validCanvasBackground } from '../model/canvasRules'
 import { normalizeTitle } from '../model/noteTitle'
@@ -7,7 +7,7 @@ import { round2 } from '../model/number'
 import { isKnownShape, shapeCorners, shapePoints, transformShape } from '../model/shape'
 import { PEN_WIDTH, type PenTool } from '../model/pen'
 import { IMAGE_SIZE_MIN, isAssetHash } from '../model/imageRules'
-import { isTextBox, selectionBounds, type El } from '../model/select'
+import { fillHit, isTextBox, selectionBounds, type El } from '../model/select'
 import { COLOR_DEFAULT, SIZE_DEFAULT, SIZE_MAX, SIZE_MIN, WIDTH_MIN, cpLen, isBlankText, normalizeNewlines, normalizeRuns, textHeight, validRuns } from '../model/textLayout'
 
 export type Ctx = { rev: string; now: string; editedBy: string; lastSeenRemoteSeq: number; /** New element ids for `paste`, one per pasted element. */ ids?: string[]
@@ -101,6 +101,7 @@ export function applyOp(note: Note, op: Op, ctx: Ctx): OpResult {
 function applyOpInner(note: Note, op: Op, ctx: Ctx): OpResult {
   switch (op.op) {
     case 'addStroke':
+    case 'addFill':
       return addStroke(note, op, ctx)
     case 'removeStroke':
       return removeStroke(note, op, ctx)
@@ -173,9 +174,12 @@ function addStroke(note: Note, op: Op, ctx: Ctx): OpResult {
   const next = structuredClone(note)
   const page = findPage(next, op.pageId)
   if (!page) return { error: 'pageNotFound' }
-  if (!isValidStroke(op.stroke)) return { error: 'invalidStroke' }
-  const stroke = structuredClone(op.stroke) as Stroke
-  roundStroke(stroke)
+  // addFill (spec/fill.md) is the same insert for a fill element.
+  const fill = op.op === 'addFill'
+  if (fill ? !isValidFill(op.fill) : !isValidStroke(op.stroke)) return { error: fill ? 'invalidFill' : 'invalidStroke' }
+  const stroke = structuredClone(fill ? op.fill : op.stroke) as Stroke | Fill
+  if (fill) roundFill(stroke as Fill)
+  else roundStroke(stroke as Stroke)
   if (page.elements.some((e) => elId(e) === stroke.id)) return { error: 'duplicateId' }
   let index = page.elements.length
   if ('index' in op) {
@@ -195,12 +199,13 @@ function removeStroke(note: Note, op: Op, ctx: Ctx): OpResult {
   const page = findPage(next, op.pageId)
   if (!page) return { error: 'pageNotFound' }
   const index = page.elements.findIndex(
-    (e) => elId(e) === op.strokeId && (e as { type?: unknown }).type === 'stroke',
+    (e) => elId(e) === op.strokeId && ((e as { type?: unknown }).type === 'stroke' || (e as { type?: unknown }).type === 'fill'),
   )
   if (index < 0) return { error: 'strokeNotFound' }
   const [removed] = page.elements.splice(index, 1)
   touch(page, ctx)
-  return { note: next, inverse: { op: 'addStroke', pageId: op.pageId, stroke: removed, index } }
+  const fill = (removed as { type?: unknown }).type === 'fill'
+  return { note: next, inverse: fill ? { op: 'addFill', pageId: op.pageId, fill: removed, index } : { op: 'addStroke', pageId: op.pageId, stroke: removed, index } }
 }
 
 // Selection ops (spec ops.md, transform.md). Errors in spec order: pageNotFound, emptySelection, own parameter, elementNotFound.
@@ -237,7 +242,16 @@ function transformOp(note: Note, op: Op, ctx: Ctx): OpResult {
     f = (x, y) => [rx + (x - rx) * c - (y - ry) * s, ry + (x - rx) * s + (y - ry) * c]
   }
   for (const e of chosen) {
-    if (e.type === 'stroke') {
+    if (e.type === 'fill') {
+      // A fill is an even-odd polygon: every point of its path is mapped.
+      for (const l of (e.path as number[][][] | undefined) ?? []) {
+        for (const p of l) {
+          const [x, y] = f(p[0]!, p[1]!)
+          p[0] = round2(x)
+          p[1] = round2(y)
+        }
+      }
+    } else if (e.type === 'stroke') {
       // A shape stroke follows its `shape`; its points are made again (spec shape.md). A collapsed one (scale to 0) stays as it is.
       if (isKnownShape(e.shape)) {
         if (transformShape(e.shape, f, sx, sy, turn)) e.points = shapeCorners(e.shape)!
@@ -461,6 +475,8 @@ export function erasePieces(page: Page, path: readonly Pt[], width: number): { i
   ;[x0, x1, y0, y1] = [x0 - r0, x1 + r0, y0 - r0, y1 + r0]
   page.elements.forEach((e, index) => {
     const el = e as El
+    // A fill goes whole when an eraser point is inside it (spec/fill.md); it never splits.
+    if (el.type === 'fill') return void (path.some((p) => fillHit(el, [p[0]!, p[1]!])) && out.push({ index, pieces: [] }))
     if (el.type !== 'stroke') return
     const tape = el.tool === 'tape'
     const r = tapeReach(el, r0)
@@ -538,6 +554,13 @@ export class EraseScan {
     const els = this.page.elements
     for (let index = 0; index < els.length; index++) {
       const el = els[index] as El
+      if (el.type === 'fill') {
+        if (!this.hit.has(index) && fillHit(el, [p[0]!, p[1]!])) {
+          this.hit.set(index, { erased: [], cut: [], els: EMPTY })
+          this.cache = null
+        }
+        continue
+      }
       if (el.type !== 'stroke') continue
       const pts = (this.dense[index] ??= erasePoints(el))
       if (pts.length === 0) continue
@@ -575,7 +598,7 @@ export class EraseScan {
       if (!st) return
       const id = (e as El).id as string
       fadeIds.add(id)
-      if (!this.partial || (e as El).tool === 'tape') return
+      if (!this.partial || (e as El).tool === 'tape' || (e as El).type === 'fill') return
       if (st.els.length === 0) {
         const pieces = piecesOf(erasePoints(e as El), st.erased, st.cut)
         st.els = pieces.map((points, j) => ({ ...(plainClone(e) as object), id: `${id}~${j}`, points }) as unknown as Page['elements'][number])
@@ -663,7 +686,14 @@ function paste(note: Note, op: Op, ctx: Ctx): OpResult {
   const shifted = (sx: number, sy: number) =>
     copies.map((s) => {
       const e = structuredClone(s)
-      if (e.type === 'stroke') {
+      if (e.type === 'fill') {
+        for (const l of (e.path as number[][][] | undefined) ?? []) {
+          for (const p of l) {
+            p[0] = round2(p[0]! + sx)
+            p[1] = round2(p[1]! + sy)
+          }
+        }
+      } else if (e.type === 'stroke') {
         for (const p of (e.points as number[][] | undefined) ?? []) {
           p[0] = round2(p[0]! + sx)
           p[1] = round2(p[1]! + sy)

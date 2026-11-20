@@ -11,6 +11,23 @@ export type Bounds = { left: number; top: number; right: number; bottom: number 
 const EPS = 1e-9
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 const isStroke = (e: El) => e.type === 'stroke'
+const isFill = (e: El) => e.type === 'fill'
+
+// Every point of a fill's loops; its box is a point set like a stroke's.
+const fillPoints = (e: El): P[] => ((e.path as number[][][]) ?? []).flatMap((l) => l.map((p) => [p[0]!, p[1]!] as const))
+
+/** Even-odd: a point is inside a fill when an odd number of loop edges lie to its right (spec/fill.md). */
+export function fillHit(e: El, [px, py]: P): boolean {
+  let inside = false
+  for (const l of (e.path as number[][][]) ?? []) {
+    for (let i = 0, j = l.length - 1; i < l.length; j = i++) {
+      const [xi, yi] = [l[i]![0]!, l[i]![1]!]
+      const [xj, yj] = [l[j]![0]!, l[j]![1]!]
+      if (yi > py !== yj > py && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi) inside = !inside
+    }
+  }
+  return inside
+}
 
 /** A text box has a string `text`; a bare `type: text` box keeps its stored height (spec/transform.md "Text boxes"). */
 export const isTextBox = (e: El) => e.type === 'text' && typeof e.text === 'string'
@@ -21,6 +38,7 @@ export const withHeights = (els: readonly El[]): El[] => els.map((e) => (isTextB
 // An element that cannot be judged (no id, a box without numeric geometry, a malformed point) is ignored, never thrown on.
 function usable(e: El): boolean {
   if (typeof e?.id !== 'string') return false
+  if (isFill(e)) return Array.isArray(e.path) && e.path.every((l) => Array.isArray(l) && l.every((p) => Array.isArray(p) && p.length >= 2 && isNum(p[0]) && isNum(p[1])))
   if (isStroke(e)) {
     const pts = e.points
     return pts == null || (Array.isArray(pts) && pts.every((p) => Array.isArray(p) && p.length >= 2 && isNum(p[0]) && isNum(p[1])))
@@ -110,7 +128,10 @@ export function selectLasso(elements: readonly El[], polygon: readonly P[]): str
   if (polygon.length < 3 || area(polygon) === 0) return []
   const ids: string[] = []
   for (const e of withHeights(elements).filter(usable)) {
-    if (isStroke(e)) {
+    if (isFill(e)) {
+      const pts = fillPoints(e)
+      if (pts.length > 0 && pts.filter((p) => inPolygon(p, polygon)).length >= Math.ceil(pts.length / 2)) ids.push(e.id as string)
+    } else if (isStroke(e)) {
       // A shape stroke stores only its corners (first repeated at the end): judge its dense ring, so the share follows the perimeter.
       const pts = isKnownShape(e.shape) ? shapePoints(e.shape)!.map((p) => [p[0]!, p[1]!] as const) : points(e)
       if (pts.length === 0) continue
@@ -134,7 +155,9 @@ function segDist(p: P, a: P, b: P): number {
 /** `select.tap`: the topmost hit element id, or null. */
 export function selectTap(elements: readonly El[], point: P, tolerance = 6): string | null {
   for (const e of withHeights(elements).filter(usable).reverse()) {
-    if (isStroke(e)) {
+    if (isFill(e)) {
+      if (fillHit(e, point)) return e.id as string
+    } else if (isStroke(e)) {
       const pts = points(e)
       if (pts.length === 0) continue
       const reach = (isNum(e.width) ? e.width : 0) / 2 + tolerance + EPS
@@ -163,7 +186,7 @@ export const selectRect = (elements: readonly El[], r: readonly [number, number,
 export function selectionBounds(elements: readonly El[]): Bounds | null {
   let out: Bounds | null = null
   for (const e of withHeights(elements).filter(usable)) {
-    const pts = isStroke(e) ? points(e) : boxCorners(e)
+    const pts = isFill(e) ? fillPoints(e) : isStroke(e) ? points(e) : boxCorners(e)
     if (pts.length === 0) continue
     const b = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity }
     for (const [x, y] of pts) {
@@ -187,7 +210,7 @@ export function selectionFrame(elements: readonly El[], angle: number): { cx: nu
   const c = Math.cos(a), s = Math.sin(a)
   let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity
   for (const e of withHeights(elements).filter(usable)) {
-    const pts: readonly (readonly [number, number])[] = isStroke(e) ? points(e) : boxCorners(e)
+    const pts: readonly (readonly [number, number])[] = isFill(e) ? fillPoints(e) : isStroke(e) ? points(e) : boxCorners(e)
     for (const [x, y] of pts) {
       const u = x * c + y * s, v = -x * s + y * c
       l = Math.min(l, u)

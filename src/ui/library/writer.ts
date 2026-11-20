@@ -2,6 +2,7 @@
 // History -> serial saves, and the canvas that shows the page (with its zoom
 // and pan view). No React here.
 import { newId } from '../../model/ids'
+import { fillPathToPage, fillRegion } from '../../model/fillRegion'
 import { HOLD_DISTANCE, HOLD_MS, lineSnapEnd, straightenActive } from '../../model/straighten'
 import { getStraighten } from '../../storage/straighten'
 import { pageOutOfBounds } from '../../model/pageBounds'
@@ -56,6 +57,8 @@ import { SaveQueue, markUnsaved, trackSave } from '../../storage/saveQueue'
 export type WriterMessage =
   | 'saveFailed'
   | 'strokeNotAdded'
+  | 'fillFailed'
+  | 'fillSimplified'
   | 'historyNotApplied'
   | 'imageTooLarge'
   | 'imageConverted'
@@ -84,7 +87,7 @@ export type FitMode = 'width' | 'page' | 'free'
 // Who owns the pointers: nobody, a touch stroke, a touch outside the page, a
 // two-finger gesture, fingers to ignore until all lift, a pen/mouse, a pan drag.
 type Mode = 'none' | 'stroke' | 'idle' | 'gesture' | 'ignored' | 'pen' | 'pan' | 'lasso' | 'xform' | 'erase'
-export type Tool = 'pen' | 'eraser' | 'lasso' | 'text' | 'shape'
+export type Tool = 'pen' | 'eraser' | 'lasso' | 'text' | 'shape' | 'fill'
 /** An eraser gesture: one press to release is one operation. `path` is in the coordinates of the page it started on; `preview` is that page's elements with the struck strokes marked (drawn translucent). */
 type Erase = { id: number; type: string; temporary: boolean; pageId: string | null; ox: number; oy: number; path: number[][]; scan: EraseScan | null; scanned: number; preview: ReturnType<EraseScan['targets']> | null; src: Page | null }
 /** What an eraser gesture did: `touched` is false when it hit no stroke; `temporary` is a pen-button erase under another tool. */
@@ -276,6 +279,11 @@ export class Writer {
   /** Open answer tapes: screen state only, never in the note, ops or history (pen-kinds.md). Replaced, not edited. */
   private openTapes: ReadonlySet<string> = new Set()
   /** A press that began on a tape and may end as its toggle. */
+  /** Paint bucket options (spec/fill.md): a device choice, not stored in the note. */
+  fillTolerance = 16
+  fillGap = 0
+  private fillTap: { pointer: number; x: number; y: number; pageId: string; at: [number, number] } | null = null
+  private filling = false
   private tapeTap: { pointer: number; id: string; x: number; y: number; t: number } | null = null
   private lastTapes = ''
   private tapeBox = new WeakMap<object, { left: number; top: number; right: number; bottom: number }>()
@@ -1552,6 +1560,45 @@ export class Writer {
     this.startNew(s, p[0]!, p[1]!)
   }
 
+  /** Paint bucket: a press remembers its spot; the tap (release near it) fills the area there. */
+  private fillDown(e: PointerEvent): void {
+    e.preventDefault()
+    const s = this.under(e)
+    if (!s || this.onBlockedIfLocked(s.page.id)) return
+    const p = this.point(e, e.timeStamp, undefined, s)!
+    this.fillTap = { pointer: e.pointerId, x: e.clientX, y: e.clientY, pageId: s.page.id, at: [p[0]!, p[1]!] }
+  }
+
+  /**
+   * Rasters the page in Light colors, finds the region (`fill.region`) and adds one `fill` element (one undo step).
+   * shortcut: runs on the main thread, a 4 MP page can stall a moment; move it to a worker if that shows.
+   */
+  private async fill(t: { pageId: string; at: [number, number] }): Promise<void> {
+    if (this.filling) return
+    this.filling = true
+    try {
+      const page = this.history.note.pages.find((p) => p.id === t.pageId)
+      if (!page) return
+      const scale = Math.min(2, Math.sqrt(4e6 / (page.width * page.height)))
+      const wPx = Math.ceil(page.width * scale), hPx = Math.ceil(page.height * scale)
+      const color = this.pen().color.slice(0, 7)
+      const tolerance = this.fillTolerance, gap = this.fillGap
+      const [{ renderPageRaster }, { sharedAssetStore }] = await Promise.all([import('../../export/pageRaster'), import('../../sync/imageWiring')])
+      const rgba = await renderPageRaster(page, wPx, hPx, sharedAssetStore(), { scale, alpha: true, rgba: true })
+      if (!rgba) return this.message('fillFailed')
+      const out = fillRegion({ rgba, width: wPx, height: hPx, start: [Math.floor(t.at[0] * scale), Math.floor(t.at[1] * scale)], color, tolerance, gap })
+      // The note may have changed while the raster was made.
+      if (!this.canEdit(t.pageId) || !this.history.note.pages.some((p) => p.id === t.pageId)) return
+      if (out.path.length === 0) return // same color or off the page: no operation
+      const err = this.applyEdit({ op: 'addFill', pageId: t.pageId, fill: { id: newId(), type: 'fill', color, path: fillPathToPage(out.path, scale), tolerance } })
+      if (!err && out.simplified) this.message('fillSimplified')
+    } catch {
+      this.message('fillFailed')
+    } finally {
+      this.filling = false
+    }
+  }
+
   /**
    * A second press right after the first, on a text box, in any tool: edit it. Takes the dot the pen drew on the
    * first press back. True: the press is used up.
@@ -2010,7 +2057,7 @@ export class Writer {
     if (this.mode === 'none' && !side && this.doubleDown(e)) return
     this.tapeTap = null
     // A press on a tape may become its toggle: not in select, eraser, text or hand mode, nor from a side button or a second finger.
-    if (this.mode === 'none' && !side && !this.hand && e.button === 0 && this.tool !== 'lasso' && this.tool !== 'eraser' && this.tool !== 'text') {
+    if (this.mode === 'none' && !side && !this.hand && e.button === 0 && this.tool !== 'lasso' && this.tool !== 'eraser' && this.tool !== 'text' && this.tool !== 'fill') {
       const s = this.under(e)
       const p = s && this.point(e, e.timeStamp, undefined, s)
       const id = s && p ? tapeAt(s.page.elements as El[], [p[0]!, p[1]!]) : null
@@ -2032,6 +2079,7 @@ export class Writer {
     // The lasso selects on every page, read-only or conflicted too; before the pan branches so it never leaks into a pan.
     if (this.tool === 'lasso' && !middle && !this.hand) return this.lassoDown(e)
     if (this.tool === 'text' && !middle && !this.hand && !this.readOnly && !this.onLockedPage(e)) return this.textDown(e)
+    if (this.tool === 'fill' && !middle && !this.hand && !this.readOnly) return this.fillDown(e)
     // Read-only: pen and mouse drags pan (touch took its own path above). So do they on a conflicted page.
     const blocked = !this.readOnly && !middle && !this.hand && this.onLockedPage(e)
     if (middle || this.readOnly || blocked || (this.hand && e.pointerType === 'mouse')) {
@@ -2142,6 +2190,7 @@ export class Writer {
       this.firstDown = e.timeStamp
       this.mode = 'idle'
       if (this.tool === 'text' && !this.readOnly && !this.onLockedPage(e)) this.textDown(e)
+      if (this.tool === 'fill' && !this.readOnly) this.fillDown(e)
       if (!this.penOnly) this.begin(e)
       if (this.drawing) this.mode = 'stroke'
     } else if ((this.mode === 'stroke' || this.mode === 'idle') && this.touches.size === 2) {
@@ -2151,6 +2200,7 @@ export class Writer {
   }
 
   private startGesture(a: number, b: number): void {
+    this.fillTap = null
     this.twist = null
     this.discardStroke()
     this.mode = 'gesture'
@@ -2249,6 +2299,11 @@ export class Writer {
   }
 
   private onUp(e: PointerEvent): void {
+    const ft = this.fillTap
+    if (ft?.pointer === e.pointerId) {
+      this.fillTap = null
+      if (!this.leaving && this.mode !== 'gesture' && Math.hypot(e.clientX - ft.x, e.clientY - ft.y) <= CLICK_SLOP) void this.fill(ft)
+    }
     const tt = this.tapeTap
     if (tt?.pointer === e.pointerId) {
       this.tapeTap = null
@@ -2305,6 +2360,7 @@ export class Writer {
   }
 
   private onCancel(e: PointerEvent): void {
+    if (this.fillTap?.pointer === e.pointerId) this.fillTap = null
     if (this.tapeTap?.pointer === e.pointerId) this.tapeTap = null
     if (this.mode === 'xform' && this.xform?.id === e.pointerId) {
       this.xform = null

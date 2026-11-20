@@ -21,7 +21,7 @@ const DRAG_PX = 6
  * divider | tools (undo/redo live in the editor corner). Slots are one radiogroup; activating the selected one
  * opens the pen popover (onEdit). The slot buttons carry data-slot for the owner.
  */
-export function PenToolbar({ onShapeEdit, pens, selected, onSelect, onEdit, onAdd, onMove, tool, onToolChange, eraserMode, onEraserEdit, onImage, dock = STATIC_DOCK, onDocked, readOnly = false, ref }: {
+export function PenToolbar({ onShapeEdit, onFillEdit, pens, selected, onSelect, onEdit, onAdd, onMove, tool, onToolChange, eraserMode, onEraserEdit, onImage, dock = STATIC_DOCK, onDocked, readOnly = false, ref }: {
   pens: readonly Pen[]
   selected: number
   onSelect: (i: number) => void
@@ -31,10 +31,12 @@ export function PenToolbar({ onShapeEdit, pens, selected, onSelect, onEdit, onAd
   /** A slot dragged or moved with Alt+arrows from one place to another. */
   onMove: (from: number, to: number) => void
   /** The lasso and the text tool are toggles: pressed = that tool, else the pen. The lasso works read-only too (selecting changes nothing); the text tool does not. */
-  tool: 'pen' | 'eraser' | 'lasso' | 'text' | 'shape'
-  onToolChange: (t: 'pen' | 'eraser' | 'lasso' | 'text' | 'shape') => void
+  tool: 'pen' | 'eraser' | 'lasso' | 'text' | 'shape' | 'fill'
+  onToolChange: (t: 'pen' | 'eraser' | 'lasso' | 'text' | 'shape' | 'fill') => void
   /** Clicking the selected shape tool calls onShapeEdit (its kind popover), like the eraser. */
   onShapeEdit: () => void
+  /** Clicking the selected paint bucket calls onFillEdit (tolerance and gap popover). */
+  onFillEdit: () => void
   /** The eraser works per stroke or partly: shown in its name and icon. Clicking the selected eraser calls onEraserEdit (its popover). */
   eraserMode: EraserMode
   onEraserEdit: () => void
@@ -51,7 +53,7 @@ export function PenToolbar({ onShapeEdit, pens, selected, onSelect, onEdit, onAd
   const { t } = useI18n()
   // Roving tab index: one toolbar item is a tab stop, the arrows move between items.
   const [stop, setStop] = useState('')
-  const keys = ['handle', ...pens.map((_, i) => `slot-${i}`), 'add', 'eraser', 'lasso', 'text', 'shape', 'image']
+  const keys = ['handle', ...pens.map((_, i) => `slot-${i}`), 'add', 'eraser', 'lasso', 'text', 'shape', 'fill', 'image']
   const tabKey = keys.includes(stop) ? stop : `slot-${selected}`
   const rv = (key: string) => ({ 'data-roving': key, tabIndex: key === tabKey ? 0 : -1 })
   const slotsEl = useRef<HTMLDivElement>(null)
@@ -198,7 +200,7 @@ export function PenToolbar({ onShapeEdit, pens, selected, onSelect, onEdit, onAd
         {pens.map((pen, i) => {
           const label = fmt(t(pen.tool === 'highlighter' ? 'editor.highlighterSlot' : pen.tool === 'pen' ? 'editor.penSlot' : 'editor.kindSlot'), { kind: t(`editor.tool.${pen.tool}`), color: t(colorNameKey(pen.color)), width: pen.width.toFixed(1), n: i + 1 }) + (pen.lineMode ? `, ${t('editor.lineDrawOn')}` : '')
           // No slot shows as selected while the shape tool is (it is its own pen).
-          const on = i === selected && tool !== 'shape'
+          const on = i === selected && tool !== 'shape' && tool !== 'fill'
           return (
             <button
               key={i}
@@ -346,6 +348,21 @@ export function PenToolbar({ onShapeEdit, pens, selected, onSelect, onEdit, onAd
               <path key={d} d={d} />
             ))}
           </g>
+        </svg>
+      </button>
+      <button
+        type="button"
+        aria-pressed={tool === 'fill'}
+        aria-label={t('editor.fill')}
+        title={readOnly ? t('editor.readOnlyTip') : t('editor.fillTip')}
+        aria-disabled={readOnly || undefined}
+        className="toolbar-action"
+        data-tool="fill"
+        {...rv('fill')}
+        onClick={() => !readOnly && (tool === 'fill' ? onFillEdit() : onToolChange('fill'))}
+      >
+        <svg className="icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M16.56 8.94L7.62 0 6.21 1.41l2.38 2.38-5.15 5.15c-.59.59-.59 1.54 0 2.12l5.5 5.5c.29.29.68.44 1.06.44s.77-.15 1.06-.44l5.5-5.5c.59-.58.59-1.53 0-2.12zM5.21 10L10 5.21 14.79 10H5.21zM19 11.5s-2 2.17-2 3.5c0 1.1.9 2 2 2s2-.9 2-2c0-1.33-2-3.5-2-3.5zM2 20h20v4H2v-4z" fill="currentColor" />
         </svg>
       </button>
       <button

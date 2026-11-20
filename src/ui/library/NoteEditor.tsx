@@ -33,6 +33,7 @@ import { ConflictDialog, type ConflictItem, type ResolveOutcome, pageNo, resultK
 import { PenPopover } from './PenPopover'
 import { EraserPopover } from './EraserPopover'
 import { ShapePopover } from './ShapePopover'
+import { FillPopover } from './FillPopover'
 import { sharedEraserSettings, type EraserSettingsStore } from '../../storage/eraserSettings'
 import { PenToolbar } from './PenToolbar'
 import { sharedToolbarPosition, type ToolbarPositionStore } from '../../storage/toolbarPosition'
@@ -96,6 +97,8 @@ export const RECEIVE_WAIT_TEXT_MS = 1000
 const MESSAGE_KEY: Record<WriterMessage, Key> = {
   saveFailed: 'editor.saveFailed',
   strokeNotAdded: 'editor.strokeNotAdded',
+  fillFailed: 'editor.fillFailed',
+  fillSimplified: 'editor.fillSimplified',
   historyNotApplied: 'editor.historyNotApplied',
   imageTooLarge: 'editor.imageTooLarge',
   imageConverted: 'editor.imageConverted',
@@ -175,7 +178,9 @@ export function NoteEditor({
   const popoverOpen = useRef(false)
   const [eraserPop, setEraserPop] = useState(false)
   const [shapePop, setShapePop] = useState(false)
-  popoverOpen.current = popover !== null || eraserPop || shapePop
+  const [fillPop, setFillPop] = useState(false)
+  const [fillOpts, setFillOpts] = useState({ tolerance: 16, gap: 0 })
+  popoverOpen.current = popover !== null || eraserPop || shapePop || fillPop
   const [selected, setSelected] = useState(0)
   const [tool, setTool] = useState<Tool>('pen')
   const [shapeKind, setShapeKind] = useState<ShapeKind>('rect')
@@ -597,6 +602,9 @@ export function NoteEditor({
   useEffect(() => {
     loaded?.writer.setTool(tool)
   }, [loaded, tool])
+  useEffect(() => {
+    if (loaded) [loaded.writer.fillTolerance, loaded.writer.fillGap] = [fillOpts.tolerance, fillOpts.gap]
+  }, [loaded, fillOpts])
   useEffect(() => {
     if (loaded) loaded.writer.shapeKind = shapeKind
   }, [loaded, shapeKind])
@@ -1513,6 +1521,7 @@ export function NoteEditor({
               tool={tool}
               onToolChange={setTool}
               onShapeEdit={() => !readOnly && !loaded.writer.busy() && setShapePop(true)}
+              onFillEdit={() => !readOnly && !loaded.writer.busy() && setFillPop(true)}
               eraserMode={eraser.mode}
               onEraserEdit={() => {
                 if (readOnly || loaded.writer.busy()) return
@@ -1909,6 +1918,19 @@ export function NoteEditor({
               onClose={() => {
                 setEraserPop(false)
                 toolbar.current?.querySelector<HTMLElement>('[data-tool="eraser"]')?.focus()
+              }}
+            />
+          )}
+          {fillPop && !readOnly && (
+            <FillPopover
+              tolerance={fillOpts.tolerance}
+              gap={fillOpts.gap}
+              anchor={toolbar.current}
+              tool='[data-tool="fill"]'
+              onChange={(tolerance, gap) => setFillOpts({ tolerance, gap })}
+              onClose={() => {
+                setFillPop(false)
+                toolbar.current?.querySelector<HTMLElement>('[data-tool="fill"]')?.focus()
               }}
             />
           )}

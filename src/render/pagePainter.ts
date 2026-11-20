@@ -572,6 +572,11 @@ export function selectionMatrix(o: { dx?: number; dy?: number; sx?: number; sy?:
   return mul(mul(mul(mul(mul(T(pivot[0], pivot[1]), [c, n, -n, c, 0, 0]), T(-pivot[0], -pivot[1])), T(anchor[0], anchor[1])), [sx, 0, 0, sy, 0, 0]), mul(T(-anchor[0], -anchor[1]), T(dx, dy)))
 }
 
+const drawableFill = (e: unknown): e is { id: string; color: string; path: number[][][] } => {
+  const f = e as { type?: unknown; id?: unknown; color?: unknown; path?: unknown } | null
+  return f?.type === 'fill' && typeof f.id === 'string' && typeof f.color === 'string' && Array.isArray(f.path)
+}
+
 /**
  * Draws `page` (clipped to its bounds) and the optional in-progress stroke
  * `live`. Never throws on bad data: an element that cannot be drawn is skipped.
@@ -691,6 +696,20 @@ export function paintPage(
           drafted = true
           paintTextBox(ctx, draft.el, ink)
         } else if (drawableText(e)) paintTextBox(ctx, e, ink)
+        else if (drawableFill(e)) {
+          // Opaque, even-odd, no outline; its color is ink in All Dark (spec/fill.md).
+          const p = new Path2D()
+          for (const l of e.path) {
+            if (!Array.isArray(l) || l.length < 3) continue
+            l.forEach((q: number[], i: number) => (i === 0 ? p.moveTo(q[0]!, q[1]!) : p.lineTo(q[0]!, q[1]!)))
+            p.closePath()
+          }
+          ctx.save()
+          ctx.globalAlpha = fade?.ids.has(e.id) ? fade.alpha : 1
+          ctx.fillStyle = ink ? ink(e.color) : e.color
+          ctx.fill(p, 'evenodd')
+          ctx.restore()
+        }
         else if (drawableImage(e)) paintImage(ctx, e, images, allDark ? invertLayers({ page, element: e as { type: string } }).underlay : undefined)
         if (!isValidStroke(e)) continue
         ids.add(e.id)
