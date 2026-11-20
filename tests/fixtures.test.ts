@@ -664,6 +664,14 @@ const PENDING: string[] = [
   // note.penKinds, stroke.outline.fountain), 24.5 (pencil), 24.7 (tape).
   // Epic 25/26 (Stories 25.1, 26.1): runners arrive with the 25.x and 26.x web stories.
   'note.shape',
+  // Story 36.1: the brush.advanced.* runners arrive with 36.3/36.5/36.7/36.9/36.11 (web).
+  'brush.advanced.params',
+  'brush.advanced.stamps',
+  'brush.advanced.stabilize',
+  'brush.advanced.blend',
+  'brush.advanced.asset',
+  'brush.advanced.package',
+  'note.brushAdvanced',
   // Library rules (Story 7.1) arrive with the web stories 7.4, 7.6, 7.8, 7.10.
 ]
 
