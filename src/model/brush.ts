@@ -114,7 +114,7 @@ export function brushAlphaFactor(tool: unknown, brush: unknown, points: readonly
 }
 
 const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
-export type BrushPatch = Partial<Record<'pressureCurve' | 'tiltCurve' | 'sizeTiltCurve' | 'opacityPressureCurve' | 'opacityTiltCurve' | 'densityPressureCurve' | 'curvesOff' | 'tiltTarget' | 'opacity' | 'texture' | 'density', unknown>>
+export type BrushPatch = Partial<Record<'pressureCurve' | 'tiltCurve' | 'sizeTiltCurve' | 'opacityPressureCurve' | 'opacityTiltCurve' | 'densityPressureCurve' | 'curvesOff' | 'tiltTarget' | 'opacity' | 'texture' | 'density' | 'tip' | 'textureScale' | 'textureStrength' | 'spacing' | 'scatter' | 'sizeJitter' | 'opacityJitter' | 'angleJitter' | 'rotation' | 'stabilizer', unknown>>
 
 /**
  * `brush` with `patch` applied, keeping only what differs from the tool default (spec/brush.md).

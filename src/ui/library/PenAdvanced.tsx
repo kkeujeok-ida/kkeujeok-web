@@ -6,8 +6,10 @@ import type { Pen } from '../../model/pen'
 import { type BrushPreset, sharedBrushPresets } from '../../storage/brushPresets'
 import { CurveEditor } from '../CurveEditor'
 import { isStampTool } from '../../render/pencilTexture'
+import { advancedParams } from '../../model/brushAdvanced'
+import { stampPlan } from '../../render/advancedStamps'
 
-type Props = { pen: Pen; onChange: (patch: Partial<Pen>) => void }
+type Props = { pen: Pen; onChange: (patch: Partial<Pen>) => void; /** Stores a picked tip or texture image (spec brush-advanced.md `brush.advanced.asset`); without it no image can be added. */ onImport?: (file: Blob) => Promise<{ hash: string } | { error: string }> }
 
 /** A one-line slider row: `label | value | slider | < >` (spec/brush.md "Basic settings rows"). DOM and Tab order: slider, down, up. */
 export function SliderRow({ label, text, min, max, step, value, onChange, downLabel, upLabel }: {
@@ -152,6 +154,114 @@ export function PenAdvancedPanel({ pen, onChange }: Props) {
           </div>
         )
       })}
+    </div>
+  )
+}
+
+const FLIPS = ['none', 'h', 'v', 'hv'] as const
+const round = (v: number, d: number) => Math.round(v * 10 ** d) / 10 ** d
+
+/**
+ * Tip and texture images, stamp spacing, scatter, jitter and rotation, and the stabilizer (spec/brush-advanced.md). A default value is cleared
+ * from `brush` (null), so a stroke keeps a key only when it differs.
+ */
+export function PenStampSettings({ pen, onChange, onImport }: Props) {
+  const { t } = useI18n()
+  const { set } = useBrushSetter({ pen, onChange })
+  const file = useRef<HTMLInputElement>(null)
+  const target = useRef<'tip' | 'texture'>('tip')
+  const [error, setError] = useState('')
+  const p = advancedParams(pen.tool, pen.brush)
+  const band = pen.tool === 'highlighter' || pen.tool === 'tape' || pen.tool === 'marker'
+  const stamps = stampPlan(pen.tool, pen.brush)
+  const row = stamps.row
+  const grainTool = !band && !isStampTool(pen.tool) || pen.tool === 'pencil'
+  const raw = (pen.brush ?? {}) as Record<string, unknown>
+  const tipRaw = (raw.tip && typeof raw.tip === 'object' ? raw.tip : {}) as Record<string, unknown>
+  const setTip = (patch: Record<string, unknown>) => {
+    const next: Record<string, unknown> = { ...tipRaw, ...patch }
+    for (const k of Object.keys(patch)) if (patch[k] === null) delete next[k]
+    set({ tip: next.asset ? next : null })
+  }
+  const pick = (what: 'tip' | 'texture') => {
+    target.current = what
+    file.current?.click()
+  }
+  const picked = async (f: File | undefined) => {
+    if (!f || !onImport) return
+    const r = await onImport(f)
+    if ('error' in r) return setError(t(`editor.brush.import.${r.error}` as Parameters<typeof t>[0]))
+    setError('')
+    if (target.current === 'tip') setTip({ asset: r.hash })
+    else set({ texture: `asset:${r.hash}` })
+  }
+  const down = t('editor.brush.adv.down'), up = t('editor.brush.adv.up')
+  const num = (label: string, key: keyof BrushPatch | 'tipScale' | 'tipRotation', value: number, min: number, max: number, step: number, dflt: number, text: (v: number) => string) => (
+    <SliderRow
+      key={key}
+      label={label}
+      text={text(value)}
+      min={min}
+      max={max}
+      step={step}
+      value={value}
+      onChange={(x) => {
+        const v = round(x, 3) === dflt ? null : round(x, 3)
+        if (key === 'tipScale') setTip({ scale: v })
+        else if (key === 'tipRotation') setTip({ rotation: v })
+        else set({ [key]: v })
+      }}
+      downLabel={`${label}: ${down}`}
+      upLabel={`${label}: ${up}`}
+    />
+  )
+  const pct = (v: number) => `${Math.round(v * 100)}%`
+  const times = (v: number) => `${v.toFixed(2)}x`
+  const deg = (v: number) => `${Math.round(v)}°`
+  return (
+    <div className="pen-adv-block pen-adv-stamps" role="group" aria-label={t('editor.brush.adv.title')}>
+      {!band && onImport && (
+        <>
+          <input ref={file} type="file" accept="image/png,image/webp" hidden tabIndex={-1} onChange={(e) => { void picked(e.target.files?.[0]); e.target.value = '' }} />
+          <div className="pen-adv-import">
+            <button type="button" tabIndex={0} className="btn" onClick={() => pick('tip')}>{t('editor.brush.adv.importTip')}</button>
+            {p.tip && <button type="button" tabIndex={0} className="btn" onClick={() => set({ tip: null })}>{t('editor.brush.adv.removeTip')}</button>}
+            {grainTool && <button type="button" tabIndex={0} className="btn" onClick={() => pick('texture')}>{t('editor.brush.adv.importTexture')}</button>}
+            {p.texture.kind === 'asset' && <button type="button" tabIndex={0} className="btn" onClick={() => set({ texture: null, textureScale: null, textureStrength: null })}>{t('editor.brush.adv.removeTexture')}</button>}
+          </div>
+          {error && <div role="alert" className="pen-adv-error">{error}</div>}
+        </>
+      )}
+      {p.tip && (
+        <>
+          {num(t('editor.brush.adv.tipScale'), 'tipScale', p.tip.scale, 0.25, 4, 0.05, 1, times)}
+          {num(t('editor.brush.adv.tipRotation'), 'tipRotation', p.tip.rotation, 0, 360, 1, 0, deg)}
+          <div className="pen-adv-flip" role="radiogroup" aria-label={t('editor.brush.adv.flip')}>
+            {FLIPS.map((f) => (
+              <button key={f} type="button" role="radio" tabIndex={0} aria-checked={p.tip!.flip === f} className="pen-chip" onClick={() => setTip({ flip: f === 'none' ? null : f })}>
+                {t(`editor.brush.adv.flip.${f}`)}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {p.texture.kind === 'asset' && (
+        <>
+          {num(t('editor.brush.adv.textureScale'), 'textureScale', p.texture.scale, 0.25, 4, 0.05, 1, times)}
+          {num(t('editor.brush.adv.textureStrength'), 'textureStrength', p.texture.strength, 0, 1, 0.05, 1, pct)}
+        </>
+      )}
+      {stamps.engine === 'stamps' && row && (
+        <>
+          {num(t('editor.brush.adv.spacing'), 'spacing', p.spacing ?? 0.25, 0.01, 2, 0.01, -1, pct)}
+          {num(t('editor.brush.adv.scatter'), 'scatter', p.scatter ?? row.scatter, 0, 4, 0.05, -1, pct)}
+          {num(t('editor.brush.adv.sizeJitter'), 'sizeJitter', p.sizeJitter ?? row.sizeJ, 0, 1, 0.05, -1, pct)}
+          {num(t('editor.brush.adv.opacityJitter'), 'opacityJitter', p.opacityJitter ?? row.aJ, 0, 1, 0.05, -1, pct)}
+          {num(t('editor.brush.adv.angleJitter'), 'angleJitter', p.angleJitter ?? (row.randomAngle ? 1 : 0), 0, 1, 0.05, -1, pct)}
+          {num(t('editor.brush.adv.rotation'), 'rotation', p.rotation, 0, 360, 1, 0, deg)}
+        </>
+      )}
+      {num(t('editor.brush.adv.stabilizer'), 'stabilizer', p.stabilizer, 0, 100, 1, 0, (v) => `${Math.round(v)}`)}
     </div>
   )
 }

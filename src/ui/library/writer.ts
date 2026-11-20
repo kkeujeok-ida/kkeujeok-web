@@ -1,6 +1,7 @@
 // The writing surface of one open note: pointer input -> addStroke ops on a
 // History -> serial saves, and the canvas that shows the page (with its zoom
 // and pan view). No React here.
+import { stabilizePoints } from '../../model/brushAdvanced'
 import { newId } from '../../model/ids'
 import { fillPathToPage, fillPick, fillRegion } from '../../model/fillRegion'
 import { HOLD_DISTANCE, HOLD_MS, lineSnapEnd, straightenActive } from '../../model/straighten'
@@ -1948,13 +1949,13 @@ export class Writer {
   }
 
   /** The stroke a drawing shows and stores; null for a shape drag under 4 pt (no stroke). */
-  private strokeOf(d: Drawing): Stroke | null {
+  private strokeOf(d: Drawing, live = true): Stroke | null {
     const held = d.hold?.shape
     if (held) {
       const st = this.build(shapeCorners(held)!, d.strokeId, true, held)
       return d.hold!.flash ? { ...st, width: st.width * 1.6 } : st
     }
-    if (!d.shape) return this.build(this.shown(d), d.strokeId, !!(d.hold?.active || d.line))
+    if (!d.shape) return this.build(this.shown(d, live), d.strokeId, !!(d.hold?.active || d.line))
     const shape = shapeFromDrag(d.shape, d.points[0]!, d.points[d.points.length - 1]!, !!d.lock)
     const points = shape && shapeCorners(shape)
     return shape && points ? this.build(points, d.strokeId, true, shape, this.shapePen) : null
@@ -2061,8 +2062,12 @@ export class Writer {
   }
 
   /** The points to show and store: the first and last raw point once straightened. */
-  private shown(d: Drawing): number[][] {
-    if (!(d.hold?.active || d.line) || d.points.length < 2) return d.points
+  private shown(d: Drawing, live = true): number[][] {
+    if (!(d.hold?.active || d.line) || d.points.length < 2) {
+      // brush.advanced.stabilize: the smoothed path is what the stroke stores; the raw last point ends a finished stroke
+      const S = this.pen().brush?.stabilizer
+      return S ? stabilizePoints(S, d.points, live) : d.points
+    }
     const a = d.points[0]!, b = d.points[d.points.length - 1]!
     return [a, [...lineSnapEnd(a, b), ...b.slice(2)]]
   }
@@ -2535,7 +2540,7 @@ export class Writer {
     this.drawing = null
     if (d?.hold) clearTimeout(d.hold.timer)
     if (this.readOnly || !d) return this.releaseStrokeWaiters(null)
-    const stroke = this.strokeOf(d)
+    const stroke = this.strokeOf(d, false)
     if (!stroke) {
       this.redraw()
       return this.releaseStrokeWaiters(null)

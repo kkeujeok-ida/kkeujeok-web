@@ -97,7 +97,7 @@ export class PencilWalk {
 }
 
 /** One row of the parameter table of spec/brush-kinds.md (the pencil row is the numbers of `stroke.texture.stamps`). */
-export type StampKind = { tip: 'grain' | 'soft' | 'disc'; v: number; minR: number; maxR: number; sizeMul: number; sizeJ: number; off: number; along: number; randomAngle: boolean; a: number; aJ: number; dBase: number; dSlope: number; sp0: number; sp1: number; count: number; scatter: number; speed: number }
+export type StampKind = { tip: 'grain' | 'soft' | 'disc' | 'asset'; v: number; minR: number; maxR: number; sizeMul: number; sizeJ: number; off: number; along: number; randomAngle: boolean; a: number; aJ: number; dBase: number; dSlope: number; sp0: number; sp1: number; count: number; scatter: number; speed: number }
 const K = (tip: StampKind['tip'], v: number, minR: number, maxR: number, sizeMul: number, sizeJ: number, off: number, along: number, randomAngle: boolean, a: number, aJ: number, dBase: number, dSlope: number, sp0: number, sp1: number, count: number, scatter: number, speed: number): StampKind => ({ tip, v, minR, maxR, sizeMul, sizeJ, off, along, randomAngle, a, aJ, dBase, dSlope, sp0, sp1, count, scatter, speed })
 export const STAMP_KINDS: Record<string, StampKind> = {
   pencil: K('grain', 3, 0.6, 1.3, 1.6, 0.3, 0.25, 0.3, true, 0.45, 0.6, 0.35, 0.6, 0.9, 0.12, 1, 0, 0),
@@ -108,6 +108,10 @@ export const STAMP_KINDS: Record<string, StampKind> = {
   charcoal: K('grain', 3, 0.5, 1.6, 2.2, 0.6, 0.45, 0.4, true, 0.35, 0.8, 0.25, 0.75, 0.8, 0.15, 1, 0, 0),
   spray: K('disc', 1, 0.8, 1.2, 0.12, 0.5, 0, 0, true, 0.7, 0.4, 0.5, 0.5, 0.9, 0.3, 8, 0.5, 0),
 }
+/** The row of a pen, fountain or pencil stroke with a custom tip (spec/brush-advanced.md "Engine and row"). */
+export const CUSTOM_ROW: StampKind = K('asset', 1, 0.6, 1.3, 1, 0, 0, 0, false, 1, 0, 0.5, 0.5, 0.25, 0.1, 1, 0, 0)
+/** The advanced overrides of a stamp walk (brush.advanced.stamps); every field absent gives `brush.kinds.stamps`. */
+export type StampAdv = { sizeJ?: number | null; aJ?: number | null; scatter?: number | null; angleJ?: number | null; spacing?: number | null; rotation?: number; tipScale?: number }
 /** True for a tool drawn with the stamp engine (pencil and the six stamp kinds). */
 export const isStampTool = (tool: unknown): boolean => typeof tool === 'string' && Object.hasOwn(STAMP_KINDS, tool)
 
@@ -118,6 +122,9 @@ export const isStampTool = (tool: unknown): boolean => typeof tool === 'string' 
  */
 export function pencilStampsV2(o: {
   tool?: string
+  /** A parameter row instead of the one of `tool` (the custom row, or a kind row with one variant). */
+  row?: StampKind
+  adv?: StampAdv
   id: string
   width: number
   usePressure: boolean
@@ -131,7 +138,11 @@ export function pencilStampsV2(o: {
   walk?: PencilWalk
   nominal?: number[]
 }): PencilStampV2[] {
-  const kd = (o.tool !== undefined && isStampTool(o.tool) ? STAMP_KINDS[o.tool] : undefined) ?? STAMP_KINDS.pencil!
+  const kd = o.row ?? (o.tool !== undefined && isStampTool(o.tool) ? STAMP_KINDS[o.tool] : undefined) ?? STAMP_KINDS.pencil!
+  const adv = o.adv ?? {}
+  const sizeJ = adv.sizeJ ?? kd.sizeJ, aJ = adv.aJ ?? kd.aJ, scatter = adv.scatter ?? kd.scatter
+  const angleJ = adv.angleJ ?? (kd.randomAngle ? 1 : 0)
+  const turn = adv.rotation ?? 0, tipScale = adv.tipScale ?? 1
   const { id, width, usePressure, points, density = 1, opacityFactor = 1, live = false, curve = null, densityCurve = null, alphaOf, nominal } = o
   const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
   const xs: number[] = [], ys: number[] = [], qs: number[] = [], ds: number[] = [], os: number[] = [], ts: number[] = []
@@ -185,7 +196,7 @@ export function pencilStampsV2(o: {
     const q = lerp(qs, seg, s), qd = lerp(ds, seg, s)
     const w = width * (q < 0.5 ? kd.minR + (1 - kd.minR) * 2 * q : 1 + (kd.maxR - 1) * (2 * q - 1)) * lerp(gs, seg, s)
     const d = clamp(kd.dBase + kd.dSlope * qd, 0, 1) * density
-    const step = Math.max(0.3, w * (kd.sp0 - (kd.sp0 - kd.sp1) * d))
+    const step = Math.max(0.3, adv.spacing != null ? w * adv.spacing : w * (kd.sp0 - (kd.sp0 - kd.sp1) * d))
     if (live && !(s < total - 1e-9 && s + 0.3 * step < total - 1e-9)) break
     for (let m = 0; m < kd.count; m++) {
       let x = (seed ^ (k * kd.count + m)) >>> 0 || 1
@@ -206,17 +217,17 @@ export function pencilStampsV2(o: {
       }
       const off = (2 * u1 - 1) * kd.off * w
       let cx = lerp(xs, g, sp) + off * -ty, cy = lerp(ys, g, sp) + off * tx
-      if (kd.scatter > 0) {
-        const r = kd.scatter * w * Math.sqrt(u1)
+      if (scatter > 0) {
+        const r = scatter * w * Math.sqrt(u1)
         cx += r * Math.cos(2 * Math.PI * u2)
         cy += r * Math.sin(2 * Math.PI * u2)
       }
       out.push({
         x: round2(cx),
         y: round2(cy),
-        size: round2(kd.sizeMul * w * (1 - kd.sizeJ / 2 + kd.sizeJ * u4)),
-        angle: kd.randomAngle ? round2(u2 * 360) : 0,
-        alpha: Math.round(kd.a * (1 - kd.aJ / 2 + kd.aJ * u5) * lerp(os, g, sp) * 10000) / 10000,
+        size: round2(kd.sizeMul * w * (1 - sizeJ / 2 + sizeJ * u4) * tipScale),
+        angle: round2((turn + 360 * angleJ * u2) % 360),
+        alpha: Math.round(Math.min(1, kd.a * (1 - aJ / 2 + aJ * u5) * lerp(os, g, sp)) * 10000) / 10000,
         variant: Math.min(kd.v - 1, Math.floor(u3 * kd.v)),
       })
       nominal?.push(s)

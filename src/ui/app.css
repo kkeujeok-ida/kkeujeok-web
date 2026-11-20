@@ -3296,6 +3296,17 @@ input[type='range'] {
   gap: var(--spacing-1);
 }
 
+.pen-adv-import,
+.pen-adv-flip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-2);
+}
+
+.pen-adv-error {
+  color: var(--color-status-error);
+}
+
 .pen-adv-graph {
   display: flex;
   flex-direction: column;

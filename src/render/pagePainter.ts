@@ -15,7 +15,9 @@ import { drawableImage, paintImage, type ImageSource } from './imagePainter'
 import { dotHex, inkHex, invertLayers, lineHex, paperHex } from '../model/invert'
 import { isAllDark } from '../storage/theme'
 import { drawableText, paintTextBox } from './textPainter'
-import { type PencilStampV2, PencilTextures, PencilWalk, isStampTool, pencilDensity, pencilStampsV2 } from './pencilTexture'
+import { type PencilStampV2, PencilTextures, PencilWalk, pencilDensity, pencilStampsV2 } from './pencilTexture'
+import { brushAssets } from './brushAssets'
+import { type StampPlan, stampPlan } from './advancedStamps'
 import { opacityPressureCurve } from '../model/curve'
 import { meanPressure } from './strokeOutline'
 
@@ -137,7 +139,7 @@ function cacheKey(s: Stroke): string {
   // A cheap digest of every point, so an edit in the middle invalidates too.
   let h = 0
   for (const p of pts) h = (Math.imul(h, 31) + Math.round(p[0]! * 100) + Math.imul(Math.round(p[1]! * 100), 7) + Math.round(p[2]! * 100)) | 0
-  return [s.id, s.tool, pts.length, s.width, s.usePressure ? 1 : 0, JSON.stringify(getPressureCurve()), JSON.stringify(s.brush ?? null), getSmooth(), first?.[0], first?.[1], last?.[0], last?.[1], h].join('|')
+  return [s.id, s.tool, pts.length, s.width, s.usePressure ? 1 : 0, JSON.stringify(getPressureCurve()), JSON.stringify(s.brush ?? null), getSmooth(), brushAssets.version(), first?.[0], first?.[1], last?.[0], last?.[1], h].join('|')
 }
 
 const strokePath = (s: Pick<Stroke, 'tool' | 'width' | 'usePressure' | 'points'> & { brush?: unknown; shape?: unknown }): Path2D => {
@@ -343,7 +345,7 @@ export class LiveCache {
   }
 
   private sync(s: Stroke, extra: string) {
-    const key = JSON.stringify([s.id, s.tool, s.width, s.usePressure, s.brush ?? null, s.color, extra, getSmooth(), getPressureCurve()])
+    const key = JSON.stringify([s.id, s.tool, s.width, s.usePressure, s.brush ?? null, s.color, extra, getSmooth(), getPressureCurve(), brushAssets.version()])
     if (key !== this.key) {
       this.reset()
       this.key = key
@@ -418,12 +420,24 @@ export class LiveCache {
   }
 }
 
-/** Layer alpha of a stroke from its brush, and whether it is drawn through the pencil grain. */
-const brushDraw = (s: { tool?: unknown; brush?: unknown; usePressure?: boolean; points: readonly (readonly number[])[] }) => ({
-  alpha: brushAlphaFactor(s.tool, s.brush, s.points, s.usePressure !== false),
-  // the six stamp kinds ignore `texture`: the kind is the look (brush-kinds.md)
-  grain: s.tool === 'highlighter' || s.tool === 'tape' ? false : isStampTool(s.tool) && s.tool !== 'pencil' ? true : s.brush === undefined ? s.tool === 'pencil' : brushResolve(s.tool, s.brush).texture === 'pencil',
-})
+/** The engine of a stroke with the images that are on this device (spec/brush-advanced.md "When the asset is not there"). */
+const planOf = (tool: unknown, brush: unknown): StampPlan => {
+  const p = stampPlan(tool, brush)
+  return p.params.tip || p.texture === 'asset' || p.params.texture.kind === 'asset'
+    ? stampPlan(tool, brush, { tip: p.params.tip ? brushAssets.ready(p.params.tip.asset) : true, texture: p.params.texture.asset ? brushAssets.ready(p.params.texture.asset) : true })
+    : p
+}
+
+/** Layer alpha of a stroke from its brush, whether it is drawn through stamps (grain), and the plan. */
+const brushDraw = (s: { tool?: unknown; brush?: unknown; usePressure?: boolean; points: readonly (readonly number[])[] }) => {
+  const plan = planOf(s.tool, s.brush)
+  return {
+    alpha: brushAlphaFactor(s.tool, s.brush, s.points, s.usePressure !== false),
+    // the six stamp kinds ignore `texture`: the kind is the look (brush-kinds.md); a custom tip or pencil texture makes stamps
+    grain: plan.engine === 'stamps',
+    plan,
+  }
+}
 
 /** Outlines of finished strokes by stroke id, so a repaint rebuilds none. */
 export class StrokePathCache {
@@ -516,8 +530,11 @@ function stampsOf(s: Stroke, live = false, walk?: PencilWalk): PencilStampV2[] {
   const up = s.usePressure
   const oc = b.curvesOff.includes('opacityPressure') ? null : opacityPressureCurve(s.brush)
   const num = (p: readonly number[], i: number) => (p.length > i && typeof p[i] === 'number' ? p[i]! : null)
+  const plan = planOf(s.tool, s.brush)
   return pencilStampsV2({
     tool: s.tool,
+    row: plan.row,
+    adv: plan.adv,
     id: s.id,
     width: s.width,
     usePressure: up,
@@ -533,11 +550,43 @@ function stampsOf(s: Stroke, live = false, walk?: PencilWalk): PencilStampV2[] {
   })
 }
 
+/** A page-sized scratch layer for a grain stroke. */
+let scratch: HTMLCanvasElement | null = null
+
+/** A pen, fountain or pencil polygon through a custom texture: alpha times `1 - strength * (1 - G)`, the image tiled from the page's top-left (spec/brush-advanced.md "Grain"). */
+function paintGrain(ctx: CanvasRenderingContext2D, s: Stroke, path: Path2D, plan: StampPlan, fade: number, dark: boolean) {
+  const tile = brushAssets.grainTile(plan.params.texture.asset!, plan.params.texture.strength)
+  const cv = ctx.canvas as HTMLCanvasElement
+  if (!tile || !cv?.width) return fill(ctx, path, s.color, s.tool === 'pencil' ? 'pencil' : s.tool, fade * brushDraw(s).alpha, dark)
+  if (!scratch) scratch = document.createElement('canvas')
+  scratch.width = cv.width
+  scratch.height = cv.height
+  const g = scratch.getContext('2d')!
+  const m = ctx.getTransform()
+  g.setTransform(m)
+  fill(g, path, s.color, s.tool, fade * brushDraw(s).alpha, dark)
+  g.globalCompositeOperation = 'destination-in'
+  const pat = g.createPattern(tile, 'repeat')
+  if (pat) {
+    pat.setTransform(new DOMMatrix().scale(plan.params.texture.scale))
+    g.fillStyle = pat
+    g.fillRect(-1e5, -1e5, 2e5, 2e5)
+  }
+  ctx.save()
+  ctx.setTransform(1, 0, 0, 1, 0, 0)
+  ctx.drawImage(scratch, 0, 0)
+  ctx.restore()
+}
+
 /** Draws a pencil stroke: stamps along its path (they are the stroke), or the plain alpha polygon without the stamp image. */
 function paintPencil(ctx: CanvasRenderingContext2D, s: Stroke, path: () => Path2D, stamps: () => PencilStampV2[], textures: PencilTextures, fade: number, dark: boolean) {
   const bd = brushDraw(s)
   const col = typeof s.color === 'string' && COLOR.test(s.color) ? s.color.slice(0, 7) : '#000000'
-  const img = bd.grain ? textures.tipsFor(s.tool, dark ? inkHex(col) : col) : null
+  if (bd.plan.engine === 'polygon' && bd.plan.texture === 'asset') return paintGrain(ctx, s, path(), bd.plan, fade, dark)
+  const tip = bd.plan.tip
+  const asset = tip && tip.source === 'asset' ? brushAssets.tinted(tip.asset, dark ? inkHex(col) : col) : null
+  const flip = tip && tip.source === 'asset' ? tip.flip : 'none'
+  const img: CanvasImageSource[] | null = asset ? [asset] : bd.grain && !(tip && tip.source === 'asset') ? textures.tipsFor(s.tool, dark ? inkHex(col) : col) : null
   if (!img) return fill(ctx, path(), s.color, 'pencil', fade * bd.alpha * pencilDensity(meanPressure(s.usePressure, s.points)).density, dark)
   const m = ctx.getTransform()
   const f = fade // opacity, pressure and tilt alpha are inside each stamp
@@ -546,9 +595,23 @@ function paintPencil(ctx: CanvasRenderingContext2D, s: Stroke, path: () => Path2
     const c = Math.cos((t.angle * Math.PI) / 180), n = Math.sin((t.angle * Math.PI) / 180)
     ctx.setTransform(m.a * c + m.c * n, m.b * c + m.d * n, -m.a * n + m.c * c, -m.b * n + m.d * c, m.a * t.x + m.c * t.y + m.e, m.b * t.x + m.d * t.y + m.f)
     ctx.globalAlpha = Math.min(1, t.alpha * f)
-    ctx.drawImage(img[Math.min(t.variant, img.length - 1)]!, -t.size / 2, -t.size / 2, t.size, t.size)
+    const im = img[Math.min(t.variant, img.length - 1)]!
+    if (asset) {
+      // contained in a square of side `size`, mirrored before it is turned (the turn is in the matrix above)
+      const [iw, ih] = [asset.width, asset.height]
+      const [w, h] = iw >= ih ? [t.size, (t.size * ih) / iw] : [(t.size * iw) / ih, t.size]
+      if (flip !== 'none') ctx.scale(flip.includes('h') ? -1 : 1, flip.includes('v') ? -1 : 1)
+      ctx.drawImage(im, -w / 2, -h / 2, w, h)
+    } else ctx.drawImage(im, -t.size / 2, -t.size / 2, t.size, t.size)
   }
   ctx.restore()
+}
+
+/** One stroke drawn alone, as the pen popover preview: the stamps or grain of the pencil family, else the plain polygon. */
+export function paintStrokeAlone(ctx: CanvasRenderingContext2D, s: Stroke, textures: PencilTextures) {
+  const bd = brushDraw(s)
+  if (s.tool === 'pencil' || bd.grain || bd.plan.texture === 'asset') paintPencil(ctx, s, () => strokePath(s), () => stampsOf(s), textures, 1, false)
+  else fill(ctx, strokePath(s), s.color, s.tool, bd.alpha * bandAlpha(s.tool), false)
 }
 
 /** A 2D affine as canvas `transform(a, b, c, d, e, f)` takes it. */
@@ -732,7 +795,7 @@ export function paintPage(
           ctx.restore()
         } else {
           const bd = brushDraw(e)
-          if (e.tool === 'pencil' || bd.grain) paintPencil(ctx, e, () => cache.pathOf(e), () => cache.stampsOf(e), cache.textures, fa, dark)
+          if (e.tool === 'pencil' || bd.grain || bd.plan.texture === 'asset') paintPencil(ctx, e, () => cache.pathOf(e), () => cache.stampsOf(e), cache.textures, fa, dark)
           else if (perPointAlpha(e)) fillAlphaPieces(ctx, cache.alphaOf(e), e.color, fa, dark)
           else fill(ctx, cache.pathOf(e), e.color, e.tool, fa * bd.alpha * bandAlpha(e.tool), dark || (e.tool === 'highlighter' && hlOver))
         }
@@ -754,7 +817,7 @@ export function paintPage(
       try {
         const bd = brushDraw(live)
         const cached = !(live as { shape?: unknown }).shape // a shape has no pen points to freeze: built each frame
-        if (live.tool === 'pencil' || bd.grain) paintPencil(ctx, live, () => strokePath(live), () => (cached ? cache.live.stampsOf(live) : stampsOf(live)), cache.textures, 1, dark)
+        if (live.tool === 'pencil' || bd.grain || bd.plan.texture === 'asset') paintPencil(ctx, live, () => strokePath(live), () => (cached ? cache.live.stampsOf(live) : stampsOf(live)), cache.textures, 1, dark)
         else if (cached && perPointAlpha(live)) {
           cache.live.pathOf(live)
           fillAlphaPieces(ctx, [...cache.live.frozenAlpha, ...cache.live.openAlpha], live.color, 1, dark)

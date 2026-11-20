@@ -14,6 +14,8 @@ import { round2 } from '../src/model/number'
 import { PEN_DEFAULTS, PEN_PALETTE, PEN_WIDTH, colorNameKey, defaultPenSlots, paletteFamily, switchKind, type Pen, type PenTool } from '../src/model/pen'
 import { resources } from '../src/i18n'
 import { drawPressure, radiusFactor } from '../src/model/pressureCurve'
+import { advancedParams, brushAssetAccept, brushAssetAlpha, brushReferenced, stabilizePoints } from '../src/model/brushAdvanced'
+import { advancedStamps } from '../src/render/advancedStamps'
 import { brushAlpha, brushLegacyTilt, brushResolve } from '../src/model/brush'
 import { type CurveEditOp, curveEdit, curveEval, curveToPoints, opacityPressureCurve } from '../src/model/curve'
 import { fillPick, fillRegion } from '../src/model/fillRegion'
@@ -345,6 +347,59 @@ const runners: Record<string, (c: Case) => void | Promise<void>> = {
       variants: k?.v ?? null,
     }).toEqual(expected)
   },
+  'brush.advanced.params': ({ input, expected }) => {
+    const i = input as { tool: string; brush?: unknown }
+    expect(advancedParams(i.tool, i.brush)).toEqual(expected)
+  },
+  'brush.advanced.stamps': (c) => {
+    // the compared lists are the `stamps` of the outputs
+    const wrap = (m: Record<string, unknown>) => advancedStamps(m as never).stamps
+    const i = c.input as { fn?: string; short: Record<string, unknown>; long: Record<string, unknown> }
+    const same = (g: PencilStampV2, w: PencilStampV2, tol: number) =>
+      g.variant === w.variant && (['x', 'y', 'size', 'angle'] as const).every((f) => Math.abs(g[f] - w[f]) <= tol) && Math.abs(g.alpha - w.alpha) <= 1e-3 + 1e-9
+    const tol = c.tolerance! + 1e-9
+    if (i.fn === 'prefixOf') {
+      const want = c.expected as { prefix: boolean; shortCount: number; longCount: number }
+      const a = wrap(i.short), b = wrap(i.long)
+      expect(a).toHaveLength(want.shortCount)
+      expect(b).toHaveLength(want.longCount)
+      expect(a.length <= b.length && a.every((g, k) => same(g, b[k]!, tol))).toBe(want.prefix)
+      return
+    }
+    const got = advancedStamps(c.input as never)
+    const want = c.expected as { engine: string; tip: unknown; texture: string; stamps: PencilStampV2[] }
+    expect(got.engine).toBe(want.engine)
+    expect(got.tip).toEqual(want.tip)
+    expect(got.texture).toBe(want.texture)
+    expect(got.stamps).toHaveLength(want.stamps.length)
+    for (const [k, w] of want.stamps.entries()) expect(same(got.stamps[k]!, w, tol), `stamp ${k}: ${JSON.stringify(got.stamps[k])} vs ${JSON.stringify(w)}`).toBe(true)
+  },
+  'brush.advanced.stabilize': ({ input, expected, tolerance }) => {
+    const i = input as { fn?: string; short?: { stabilizer: number; points: number[][]; live?: boolean }; long?: { stabilizer: number; points: number[][]; live?: boolean }; stabilizer: number; points: number[][]; live?: boolean }
+    const run = (m: { stabilizer: number; points: number[][]; live?: boolean }) => stabilizePoints(m.stabilizer, m.points, m.live ?? false)
+    const tol = tolerance! + 1e-9
+    const close = (a: number[][], b: number[][]) => a.length === b.length && a.every((p, k) => p.length === b[k]!.length && p.every((v, j) => Math.abs(v - b[k]![j]!) <= tol))
+    if (i.fn === 'prefixOf') {
+      const want = expected as { prefix: boolean; shortCount: number; longCount: number }
+      const a = run(i.short!), b = run(i.long!)
+      expect(a).toHaveLength(want.shortCount)
+      expect(b).toHaveLength(want.longCount)
+      expect(a.length <= b.length && close(a, b.slice(0, a.length))).toBe(want.prefix)
+      return
+    }
+    const want = (expected as { points: number[][] }).points
+    const got = run(i)
+    expect(close(got, want), `${JSON.stringify(got)} vs ${JSON.stringify(want)}`).toBe(true)
+  },
+  'brush.advanced.asset': ({ input, expected }) => {
+    const i = input as { fn: string; head: string; size: number; width: number; height: number; pixels: number[][]; note: Note }
+    if (i.fn === 'alpha') {
+      const r = brushAssetAlpha(i.pixels.flat())
+      expect('error' in r ? r : { mode: r.mode, alpha: [...r.alpha] }).toEqual(expected)
+    } else if (i.fn === 'referenced') expect(brushReferenced(i.note)).toEqual(expected)
+    else expect(brushAssetAccept(i)).toEqual(expected)
+  },
+  'note.brushAdvanced': noteFormatVersion,
   'brush.kinds.stamps': (c) => runners['stroke.texture.stamps']!(c),
   'note.brushKinds': noteFormatVersion,
   'note.fill': noteFormatVersion,
@@ -664,14 +719,9 @@ const PENDING: string[] = [
   // note.penKinds, stroke.outline.fountain), 24.5 (pencil), 24.7 (tape).
   // Epic 25/26 (Stories 25.1, 26.1): runners arrive with the 25.x and 26.x web stories.
   'note.shape',
-  // Story 36.1: the brush.advanced.* runners arrive with 36.3/36.5/36.7/36.9/36.11 (web).
-  'brush.advanced.params',
-  'brush.advanced.stamps',
-  'brush.advanced.stabilize',
+  // Story 36.1: the blend and package runners arrive with 36.9/36.11 (web).
   'brush.advanced.blend',
-  'brush.advanced.asset',
   'brush.advanced.package',
-  'note.brushAdvanced',
   // Library rules (Story 7.1) arrive with the web stories 7.4, 7.6, 7.8, 7.10.
 ]
 

@@ -1,11 +1,18 @@
-import { PenAdvancedPanel, PenOpacity, PenPresets, SliderRow } from './PenAdvanced'
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { PenAdvancedPanel, PenOpacity, PenPresets, PenStampSettings, SliderRow } from './PenAdvanced'
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useI18n } from '../../i18n'
 import { PEN_WIDTH, colorNameKey, paletteFamily, snapWidth, type Pen, type PenTool } from '../../model/pen'
+import { stabilizePoints } from '../../model/brushAdvanced'
+import { advancedParams } from '../../model/brushAdvanced'
+import { isStampTool } from '../../render/pencilTexture'
 import { penGlyphD } from '../../model/penGlyph'
 import { sharedPenPalette } from '../../storage/penPalette'
 import { highlighterOutline, windAlike } from '../../render/highlighterOutline'
 import { strokeOutlineFor } from '../../render/strokeOutline'
+import { brushAssets } from '../../render/brushAssets'
+import { stampPlan } from '../../render/advancedStamps'
+import { PencilTextures } from '../../render/pencilTexture'
+import { paintStrokeAlone } from '../../render/pagePainter'
 import { ColorWheelPicker } from './ColorWheelPicker'
 import { PopoverShell } from './PopoverShell'
 
@@ -18,14 +25,49 @@ const PALETTE_COLUMNS = 8 // 37 px cells (spec/brush.md "Sizes"): more fit in a 
 const TOOLS: PenTool[] = ['pen', 'highlighter', 'fountain', 'pencil', 'tape', 'marker', 'airbrush', 'paintbrush', 'watercolor', 'crayon', 'charcoal', 'spray']
 
 // A wave whose pressure rises and falls: flat when "use pressure" is off. The highlighter is the chisel rectangles in one path.
-function previewPath(pen: Pen): string {
+const previewPts = () => {
   const n = 40
-  const pts = Array.from({ length: n + 1 }, (_, i) => [
+  return Array.from({ length: n + 1 }, (_, i) => [
     MARGIN + ((W - 2 * MARGIN) * i) / n,
     H / 2 + AMP * Math.sin((2 * Math.PI * i) / n),
     0.1 + 0.8 * Math.sin((Math.PI * i) / n),
     i * 10,
   ])
+}
+
+/** The preview of a stroke drawn with stamps or a grain (spec brush-advanced.md): the real painter, so it shows what the stroke will look like. */
+function BrushPreview({ pen }: { pen: Pen }) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  const textures = useMemo(() => new PencilTextures(), [])
+  const [tick, setTick] = useState(0)
+  useEffect(() => {
+    textures.onReady = () => setTick((n) => n + 1)
+    const off = brushAssets.subscribe(() => setTick((n) => n + 1))
+    return () => {
+      textures.onReady = null
+      off()
+    }
+  }, [textures])
+  useEffect(() => {
+    const c = ref.current
+    const g = c?.getContext('2d')
+    if (!c || !g) return
+    const k = window.devicePixelRatio || 1
+    c.width = W * k
+    c.height = H * k
+    g.setTransform(k, 0, 0, k, 0, 0)
+    const w = Math.min(pen.width * SCALE, (H / 2 - 2 - AMP) / 0.875, (MARGIN - 2) / 0.875)
+    try {
+      paintStrokeAlone(g, { id: 'preview', type: 'stroke', tool: pen.tool, color: pen.color, width: w, usePressure: pen.usePressure, ...(pen.brush && { brush: pen.brush }), points: stabilizePoints(pen.brush?.stabilizer, previewPts(), false) } as never, textures)
+    } catch {
+      // a preview that fails stays empty
+    }
+  }, [pen, textures, tick])
+  return <canvas ref={ref} className="pen-preview" role="img" aria-hidden="true" style={{ aspectRatio: `${W} / ${H}` }} />
+}
+
+function previewPath(pen: Pen): string {
+  const pts = previewPts()
   if (pen.tool === 'highlighter') {
     // The nib reaches 0.36 of the width from the line in every direction.
     const w = Math.min(pen.width * SCALE, (H / 2 - 2 - AMP) / 0.36, (MARGIN - 2) / 0.36)
@@ -44,7 +86,9 @@ function previewPath(pen: Pen): string {
  * Modal: the scrim takes the pointer, Tab cycles the stops inside, Esc and a press outside close it.
  * The owner puts focus back on the slot in onClose. Every change is passed on at once.
  */
-export function PenPopover({ pen, anchor, tool, recent, canDelete, onChange, onRecent, onDelete, onClose, shapeRow }: {
+export function PenPopover({ pen, anchor, tool, recent, canDelete, onChange, onRecent, onDelete, onClose, shapeRow, onImport }: {
+  /** Stores a picked tip or texture image; absent: the image buttons are left out. */
+  onImport?: (file: Blob) => Promise<{ hash: string } | { error: string }>
   /** The shape tool's popover (spec/shape.md): this row replaces the kind row, and the kind switch, texture, pressure, line drawing, advanced, presets and delete are left out. */
   shapeRow?: ReactNode
   pen: Pen
@@ -278,9 +322,14 @@ export function PenPopover({ pen, anchor, tool, recent, canDelete, onChange, onR
           </span>
         </button>}
         {advOpen && !shapeRow && <PenAdvancedPanel pen={pen} onChange={onChange} />}
-        <svg className="pen-preview" viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
-          <path d={previewPath(pen)} fill={pen.color} fillOpacity={pen.tool === 'highlighter' ? 0.4 : undefined} />
-        </svg>
+        {advOpen && !shapeRow && <PenStampSettings pen={pen} onChange={onChange} onImport={onImport} />}
+        {pen.tool !== 'highlighter' && pen.tool !== 'tape' && (isStampTool(pen.tool) || pen.tool !== 'marker' && (stampPlan(pen.tool, pen.brush).engine === 'stamps' || advancedParams(pen.tool, pen.brush).texture.kind === 'asset')) ? (
+          <BrushPreview pen={pen} />
+        ) : (
+          <svg className="pen-preview" viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
+            <path d={previewPath(pen)} fill={pen.color} fillOpacity={pen.tool === 'highlighter' ? 0.4 : undefined} />
+          </svg>
+        )}
         {!shapeRow && <button
           type="button"
           tabIndex={0}

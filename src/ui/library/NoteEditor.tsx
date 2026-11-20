@@ -1974,6 +1974,7 @@ export function NoteEditor({
               tool={`[data-slot="${popover}"]`}
               canDelete={pens.length > 1}
               onDelete={() => deletePenSlot(popover)}
+              {...(images && { onImport: (f: Blob) => images.addBrushImage(f) })}
               recent={recent}
               onRecent={(hex) => setRecent(recentStore.push(hex))}
               onChange={(patch) => {

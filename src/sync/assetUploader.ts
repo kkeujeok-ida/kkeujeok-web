@@ -5,6 +5,7 @@ import { RESUMABLE_CHUNK, type DriveClient, type DriveFile, kkeujeokIdQuery } fr
 import type { Note } from '../model/note'
 import { isPdfBackground } from '../model/pdfRules'
 import { userCoverAsset } from '../model/customRules'
+import { brushReferenced } from '../model/brushAdvanced'
 import { imageUploadPlan, isAssetHash, referencedAssets } from '../model/imageRules'
 import type { AssetStore } from '../storage/assetStore'
 import type { SyncDeviceStore } from '../storage/syncDevice'
@@ -74,6 +75,31 @@ export function createAssetUploader(d: AssetUploaderDeps) {
   }
 
   /**
+   * The tip and texture images of brushes go up before the note, but a missing or failed one never blocks it (spec brush-advanced.md
+   * "brush.advanced.asset"): the next upload of the note tries again. Returns the assets folder when it was made.
+   */
+  async function sendBrush(noteId: string, note: Note, folder: string | undefined): Promise<string | undefined> {
+    try {
+      for (const h of brushReferenced(note)) {
+        const rec = await d.assets.get(h)
+        if (!rec) continue
+        if ((await find(noteId, h)).some((f) => same(f, rec.bytes))) {
+          d.onConfirmed?.(h)
+          continue
+        }
+        const root = (await d.device.read()).rootFolderId
+        if (root === null) return folder
+        folder ??= await d.ensureFolder(noteId, ASSETS_KKEUJEOK_ID, ASSETS_FOLDER_NAME, root)
+        await put(noteId, folder, h, rec.ext, rec.bytes)
+        d.onConfirmed?.(h)
+      }
+    } catch {
+      // never blocks the note
+    }
+    return folder
+  }
+
+  /**
    * Before a note goes up: every asset it references is on Drive, or the upload stops (throws a backoff failure; the
    * note stays unsent and the whole upload is retried later). Returns the note whose assets were checked: the one to
    * upload. `read` gives the note as it is now (an edit during the upload is looked at again).
@@ -83,6 +109,7 @@ export function createAssetUploader(d: AssetUploaderDeps) {
     let folder: string | undefined
     for (let round = 0; round < ROUNDS; round++) {
       const note = await read()
+      if (round === 0) folder = (await sendBrush(noteId, note, folder)) ?? folder
       // A user cover's image goes up with the note that names it (spec custom.md).
       const cover = userCoverAsset(note.meta.coverId)
       const referenced = [...new Set([...referencedAssets(note), ...(cover ? [cover] : [])])].sort()

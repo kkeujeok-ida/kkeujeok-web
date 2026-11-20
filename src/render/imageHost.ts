@@ -5,6 +5,9 @@ import type { Note } from '../model/note'
 import { isPdfBackground } from '../model/pdfRules'
 import { isCustomBackground } from '../model/note'
 import { userAssets, type UserKind } from '../storage/userAssets'
+import { brushReferenced } from '../model/brushAdvanced'
+import { brushAssets } from './brushAssets'
+import { type BrushImportError, importBrushImage } from './brushAssetImport'
 import type { CustomError } from '../model/customRules'
 import type { AssetStore } from '../storage/assetStore'
 import type { AssetSync } from '../sync/assetSync'
@@ -27,6 +30,8 @@ export type ImageHost = ImageSource & {
   /** The file as bytes in the store and the sync state, ready for `insertImage`; nothing is stored on an error. */
   prepare(file: Blob): Promise<(Prepared & { stored: true }) | { error: ImportError | 'storeFailed' }>
   markConfirmed(hash: string): void
+  /** A tip or texture image picked from a file: checked, converted to the ink mask and stored (spec brush-advanced.md). */
+  addBrushImage(file: Blob): Promise<{ hash: string } | { error: BrushImportError }>
   /** A user cover or paper picked from a file: checked with `custom.accept`, stored on this device, listed. */
   addUser(kind: UserKind, file: Blob): Promise<{ hash: string } | { error: CustomError | 'storeFailed' }>
   /** An object URL of a user image for a picture element; null while it is read or fetched (listeners are told). */
@@ -54,7 +59,10 @@ export function createImageHost(d: { store: AssetStore; sync: AssetSync; io?: Im
     tell()
     return true
   }
+  // The tip and texture images of brushes are read from the same store; one that arrives is looked for again.
+  brushAssets.use(async (h) => (await d.store.get(h))?.bytes ?? null, () => tell())
   d.sync.subscribe(() => {
+    brushAssets.refresh()
     // A user image that was being fetched is here now.
     for (const h of wanting) if (!urls.has(h) && d.sync.state(h) === 'ready') void loadUrl(h)
     tell()
@@ -108,6 +116,8 @@ export function createImageHost(d: { store: AssetStore; sync: AssetSync; io?: Im
       seen = note
       const found = new Map<string, string>()
       for (const p of note.pages) for (const e of p.elements as { type?: unknown; asset?: unknown; ext?: unknown }[]) if (e?.type === 'image' && typeof e.asset === 'string') found.set(e.asset, String(e.ext))
+      // Brush images (stored PNG) are fetched like images; a stroke is drawn with the kind's own look until they are here.
+      for (const h of brushReferenced(note)) found.set(h, 'png')
       // A custom page background is fetched like an image; its ext is not known (named by hash), so the bytes decide.
       for (const p of note.pages) if (isCustomBackground(p.background)) found.set((p.background as { asset: string }).asset, '')
       for (const [h, ext] of found) exts.set(h, ext)
@@ -129,6 +139,19 @@ export function createImageHost(d: { store: AssetStore; sync: AssetSync; io?: Im
       void d.store.get(hash).then((r) => r && d.sync.markLocal(hash))
     },
     markConfirmed: (hash) => d.sync.markConfirmed(hash),
+    async addBrushImage(file) {
+      try {
+        const r = await importBrushImage(file, d.store)
+        if ('hash' in r) {
+          exts.set(r.hash, 'png')
+          d.sync.markLocal(r.hash)
+          brushAssets.refresh()
+        }
+        return r
+      } catch {
+        return { error: 'storeFailed' }
+      }
+    },
     async addUser(kind, file) {
       try {
         const r = await userAssets.add(kind, file, d.store)
