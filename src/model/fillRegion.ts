@@ -197,3 +197,6 @@ function simplifyLoop(loop: Loop, eps: number): Loop {
 
 /** The outline in page pt: `(ox + px / scale, oy + py / scale)` rounded to 2 decimals (spec/fill.md "Page pt"). */
 export const fillPathToPage = (path: Loop[], scale: number, ox = 0, oy = 0): Loop[] => path.map((l) => l.map((p) => [round2(ox + p[0]! / scale), round2(oy + p[1]! / scale)]))
+
+/** spec rule `fill.pick`: the colour of one composite pixel; alpha 0 gives null (the colour stays), else the raw RGB, lower-case. */
+export const fillPick = (r: number, g: number, b: number, a: number): string | null => (a === 0 ? null : '#' + [r, g, b].map((v) => v.toString(16).padStart(2, '0')).join(''))

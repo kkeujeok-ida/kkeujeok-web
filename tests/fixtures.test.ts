@@ -16,7 +16,7 @@ import { resources } from '../src/i18n'
 import { drawPressure, radiusFactor } from '../src/model/pressureCurve'
 import { brushAlpha, brushLegacyTilt, brushResolve } from '../src/model/brush'
 import { type CurveEditOp, curveEdit, curveEval, curveToPoints, opacityPressureCurve } from '../src/model/curve'
-import { fillRegion } from '../src/model/fillRegion'
+import { fillPick, fillRegion } from '../src/model/fillRegion'
 import { smoothPoints } from '../src/model/smooth'
 import { settingsActiveSection, settingsSearch, settingsSections, type ActiveInput } from '../src/model/settingsLayout'
 import { holdResize, recognizeShape, recognizeTilted, shapeCorners, shapeFromDrag, shapeOutline, shapePoints, shapeResize, shapeRotate, type Shape } from '../src/model/shape'
@@ -348,6 +348,10 @@ const runners: Record<string, (c: Case) => void | Promise<void>> = {
   'brush.kinds.stamps': (c) => runners['stroke.texture.stamps']!(c),
   'note.brushKinds': noteFormatVersion,
   'note.fill': noteFormatVersion,
+  'fill.pick': ({ input, expected }) => {
+    const [r, g, b, a] = (input as { rgba: number[] }).rgba as [number, number, number, number]
+    expect({ color: fillPick(r, g, b, a) }).toEqual(expected)
+  },
   'fill.region': ({ input, expected }) => {
     const i = input as { width: number; height: number; palette: Record<string, string>; rows: string[]; start: [number, number]; color: string; tolerance: number; gap?: number; maxPoints?: number }
     const rgba = new Uint8Array(i.width * i.height * 4)
@@ -660,8 +664,6 @@ const PENDING: string[] = [
   // note.penKinds, stroke.outline.fountain), 24.5 (pencil), 24.7 (tape).
   // Epic 25/26 (Stories 25.1, 26.1): runners arrive with the 25.x and 26.x web stories.
   'note.shape',
-  // Story 35.8: the eyedropper rule; its runner arrives with 35.12.
-  'fill.pick',
   // Library rules (Story 7.1) arrive with the web stories 7.4, 7.6, 7.8, 7.10.
 ]
 

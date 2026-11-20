@@ -2,7 +2,7 @@
 // History -> serial saves, and the canvas that shows the page (with its zoom
 // and pan view). No React here.
 import { newId } from '../../model/ids'
-import { fillPathToPage, fillRegion } from '../../model/fillRegion'
+import { fillPathToPage, fillPick, fillRegion } from '../../model/fillRegion'
 import { HOLD_DISTANCE, HOLD_MS, lineSnapEnd, straightenActive } from '../../model/straighten'
 import { getStraighten } from '../../storage/straighten'
 import { pageOutOfBounds } from '../../model/pageBounds'
@@ -59,6 +59,7 @@ export type WriterMessage =
   | 'strokeNotAdded'
   | 'fillFailed'
   | 'fillSimplified'
+  | 'eyedropperTransparent'
   | 'historyNotApplied'
   | 'imageTooLarge'
   | 'imageConverted'
@@ -87,7 +88,8 @@ export type FitMode = 'width' | 'page' | 'free'
 // Who owns the pointers: nobody, a touch stroke, a touch outside the page, a
 // two-finger gesture, fingers to ignore until all lift, a pen/mouse, a pan drag.
 type Mode = 'none' | 'stroke' | 'idle' | 'gesture' | 'ignored' | 'pen' | 'pan' | 'lasso' | 'xform' | 'erase'
-export type Tool = 'pen' | 'eraser' | 'lasso' | 'text' | 'shape' | 'fill'
+type PickState = { pointer: number; sx: number; sy: number; scale: number; w: number; h: number; px: Uint8Array | null; loaded: Promise<void>; x: number; y: number }
+export type Tool = 'pen' | 'eraser' | 'lasso' | 'text' | 'shape' | 'fill' | 'pick'
 /** An eraser gesture: one press to release is one operation. `path` is in the coordinates of the page it started on; `preview` is that page's elements with the struck strokes marked (drawn translucent). */
 type Erase = { id: number; type: string; temporary: boolean; pageId: string | null; ox: number; oy: number; path: number[][]; scan: EraseScan | null; scanned: number; preview: ReturnType<EraseScan['targets']> | null; src: Page | null }
 /** What an eraser gesture did: `touched` is false when it hit no stroke; `temporary` is a pen-button erase under another tool. */
@@ -284,6 +286,10 @@ export class Writer {
   fillGap = 0
   private fillTap: { pointer: number; x: number; y: number; pageId: string; at: [number, number] } | null = null
   private filling = false
+  /** The eyedropper press going on: the Light raster of its page (null until drawn, or when it failed) and the finger. */
+  private pick: PickState | null = null
+  /** The eyedropper released on a colour (lower-case #rrggbb): the owner makes it the pen colour. */
+  onPick: (hex: string) => void = () => {}
   private tapeTap: { pointer: number; id: string; x: number; y: number; t: number } | null = null
   private lastTapes = ''
   private tapeBox = new WeakMap<object, { left: number; top: number; right: number; bottom: number }>()
@@ -866,6 +872,7 @@ export class Writer {
       ctx.stroke()
       ctx.restore()
     }
+    if (this.pick) this.paintLoupe(ctx, this.pick)
     // Over the page clip: the box and its handles may stand outside the page.
     const sel = this.selected()
     const fr = sel ? this.frameOf(sel.els) : null
@@ -1569,6 +1576,106 @@ export class Writer {
     this.fillTap = { pointer: e.pointerId, x: e.clientX, y: e.clientY, pageId: s.page.id, at: [p[0]!, p[1]!] }
   }
 
+  /** Eyedropper: a press rasters the page in Light colors; a loupe follows the finger; the release picks (`fill.pick`). */
+  private pickDown(e: PointerEvent): void {
+    e.preventDefault()
+    const s = this.under(e)
+    if (!s) return
+    const { page } = s
+    const scale = Math.min(2, Math.sqrt(4e6 / (page.width * page.height)))
+    const pk: PickState = { pointer: e.pointerId, sx: s.x, sy: s.y, scale, w: Math.ceil(page.width * scale), h: Math.ceil(page.height * scale), px: null, loaded: Promise.resolve(), x: e.clientX, y: e.clientY }
+    this.pick = pk
+    pk.loaded = (async () => {
+      try {
+        const [{ renderPageRaster }, { sharedAssetStore }] = await Promise.all([import('../../export/pageRaster'), import('../../sync/imageWiring')])
+        pk.px = await renderPageRaster(page, pk.w, pk.h, sharedAssetStore(), { scale, alpha: true, rgba: true })
+      } catch {
+        /* px stays null: the release says it failed */
+      }
+      if (this.pick === pk) this.redraw()
+    })()
+    this.redraw()
+  }
+
+  /** Byte offset in the raster of the pixel under the finger, or null off the page or before the raster is there. */
+  private pickPixel(pk: PickState): number | null {
+    const [dx, dy] = toPage(this.viewport, ...this.local(pk.x, pk.y))
+    const x = Math.floor((dx - pk.sx) * pk.scale), y = Math.floor((dy - pk.sy) * pk.scale)
+    return !pk.px || !(x >= 0 && y >= 0 && x < pk.w && y < pk.h) ? null : (y * pk.w + x) * 4
+  }
+
+  private pickColor(pk: PickState): string | null {
+    const o = this.pickPixel(pk)
+    return o === null ? null : fillPick(pk.px![o]!, pk.px![o + 1]!, pk.px![o + 2]!, pk.px![o + 3]!)
+  }
+
+  private async pickEnd(pk: PickState): Promise<void> {
+    await pk.loaded
+    if (this.pick === pk) this.pick = null
+    this.redraw()
+    if (!pk.px) return this.message('fillFailed')
+    const c = this.pickColor(pk)
+    if (c === null) return this.message('eyedropperTransparent') // transparent, or released off the page
+    this.onPick(c)
+  }
+
+  /** The loupe: the pixels around the finger magnified in a circle, and a chip with the colour a release would pick. */
+  private paintLoupe(ctx: CanvasRenderingContext2D, pk: PickState): void {
+    const R = 44, N = 9, cell = (2 * R) / N
+    const [fx, fy] = this.local(pk.x, pk.y)
+    const up = fy > 2 * R + 90 // above the finger, else below
+    const cx = fx, cy = fy + (up ? -R - 56 : R + 56)
+    const o = this.pickPixel(pk)
+    const hex = this.pickColor(pk)
+    ctx.save()
+    ctx.beginPath()
+    ctx.arc(cx, cy, R, 0, Math.PI * 2)
+    ctx.clip()
+    ctx.fillStyle = '#fff'
+    ctx.fillRect(cx - R, cy - R, 2 * R, 2 * R)
+    if (o !== null && pk.px) {
+      const p = o / 4, px0 = p % pk.w, py0 = Math.floor(p / pk.w)
+      for (let j = 0; j < N; j++) {
+        for (let i = 0; i < N; i++) {
+          const x = px0 + i - (N >> 1), y = py0 + j - (N >> 1)
+          if (x < 0 || y < 0 || x >= pk.w || y >= pk.h) continue
+          const q = (y * pk.w + x) * 4
+          ctx.fillStyle = `rgba(${pk.px[q]},${pk.px[q + 1]},${pk.px[q + 2]},${pk.px[q + 3]! / 255})`
+          ctx.fillRect(cx - R + i * cell, cy - R + j * cell, cell + 0.5, cell + 0.5)
+        }
+      }
+      ctx.lineWidth = 2
+      ctx.strokeStyle = '#000'
+      ctx.strokeRect(cx - cell / 2, cy - cell / 2, cell, cell)
+    }
+    ctx.restore()
+    ctx.beginPath()
+    ctx.arc(cx, cy, R - 1, 0, Math.PI * 2)
+    ctx.lineWidth = 3
+    ctx.strokeStyle = 'rgba(0,0,0,0.54)'
+    ctx.stroke()
+    const by = cy + (up ? R + 4 : -R - 28)
+    ctx.fillStyle = '#fff'
+    ctx.strokeStyle = 'rgba(0,0,0,0.26)'
+    ctx.lineWidth = 1
+    ctx.beginPath()
+    ctx.roundRect(cx - 40, by, 80, 24, 12)
+    ctx.fill()
+    ctx.stroke()
+    if (hex) {
+      ctx.fillStyle = hex
+      ctx.beginPath()
+      ctx.arc(cx - 26, by + 12, 7, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.strokeStyle = 'rgba(0,0,0,0.38)'
+      ctx.stroke()
+    }
+    ctx.fillStyle = '#222'
+    ctx.font = '11px sans-serif'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(hex ?? '--', cx - 14, by + 12)
+  }
+
   /**
    * Rasters the page in Light colors, finds the region (`fill.region`) and adds one `fill` element (one undo step).
    * shortcut: runs on the main thread, a 4 MP page can stall a moment; move it to a worker if that shows.
@@ -2057,7 +2164,7 @@ export class Writer {
     if (this.mode === 'none' && !side && this.doubleDown(e)) return
     this.tapeTap = null
     // A press on a tape may become its toggle: not in select, eraser, text or hand mode, nor from a side button or a second finger.
-    if (this.mode === 'none' && !side && !this.hand && e.button === 0 && this.tool !== 'lasso' && this.tool !== 'eraser' && this.tool !== 'text' && this.tool !== 'fill') {
+    if (this.mode === 'none' && !side && !this.hand && e.button === 0 && this.tool !== 'lasso' && this.tool !== 'eraser' && this.tool !== 'text' && this.tool !== 'fill' && this.tool !== 'pick') {
       const s = this.under(e)
       const p = s && this.point(e, e.timeStamp, undefined, s)
       const id = s && p ? tapeAt(s.page.elements as El[], [p[0]!, p[1]!]) : null
@@ -2080,6 +2187,7 @@ export class Writer {
     if (this.tool === 'lasso' && !middle && !this.hand) return this.lassoDown(e)
     if (this.tool === 'text' && !middle && !this.hand && !this.readOnly && !this.onLockedPage(e)) return this.textDown(e)
     if (this.tool === 'fill' && !middle && !this.hand && !this.readOnly) return this.fillDown(e)
+    if (this.tool === 'pick' && !middle && !this.hand && !this.readOnly) return this.pickDown(e)
     // Read-only: pen and mouse drags pan (touch took its own path above). So do they on a conflicted page.
     const blocked = !this.readOnly && !middle && !this.hand && this.onLockedPage(e)
     if (middle || this.readOnly || blocked || (this.hand && e.pointerType === 'mouse')) {
@@ -2191,6 +2299,7 @@ export class Writer {
       this.mode = 'idle'
       if (this.tool === 'text' && !this.readOnly && !this.onLockedPage(e)) this.textDown(e)
       if (this.tool === 'fill' && !this.readOnly) this.fillDown(e)
+      if (this.tool === 'pick' && !this.readOnly) this.pickDown(e)
       if (!this.penOnly) this.begin(e)
       if (this.drawing) this.mode = 'stroke'
     } else if ((this.mode === 'stroke' || this.mode === 'idle') && this.touches.size === 2) {
@@ -2201,6 +2310,7 @@ export class Writer {
 
   private startGesture(a: number, b: number): void {
     this.fillTap = null
+    this.pick = null
     this.twist = null
     this.discardStroke()
     this.mode = 'gesture'
@@ -2236,6 +2346,11 @@ export class Writer {
   private onMove(e: PointerEvent): void {
     this.notePen(e)
     this.pointer = { x: e.clientX, y: e.clientY }
+    if (this.pick?.pointer === e.pointerId) {
+      this.pick.x = e.clientX
+      this.pick.y = e.clientY
+      this.redraw()
+    }
     if (this.tapeTap?.pointer === e.pointerId && Math.hypot(e.clientX - this.tapeTap.x, e.clientY - this.tapeTap.y) >= TAPE_TAP_SLOP) this.tapeTap = null
     if (this.leaving) return
     if (e.pointerType !== 'touch') this.ring = true
@@ -2299,6 +2414,15 @@ export class Writer {
   }
 
   private onUp(e: PointerEvent): void {
+    const pk = this.pick
+    if (pk?.pointer === e.pointerId) {
+      pk.x = e.clientX
+      pk.y = e.clientY
+      if (this.leaving || this.mode === 'gesture') {
+        this.pick = null
+        this.redraw()
+      } else void this.pickEnd(pk)
+    }
     const ft = this.fillTap
     if (ft?.pointer === e.pointerId) {
       this.fillTap = null
@@ -2360,6 +2484,10 @@ export class Writer {
   }
 
   private onCancel(e: PointerEvent): void {
+    if (this.pick?.pointer === e.pointerId) {
+      this.pick = null
+      this.redraw()
+    }
     if (this.fillTap?.pointer === e.pointerId) this.fillTap = null
     if (this.tapeTap?.pointer === e.pointerId) this.tapeTap = null
     if (this.mode === 'xform' && this.xform?.id === e.pointerId) {

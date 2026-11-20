@@ -99,6 +99,7 @@ const MESSAGE_KEY: Record<WriterMessage, Key> = {
   strokeNotAdded: 'editor.strokeNotAdded',
   fillFailed: 'editor.fillFailed',
   fillSimplified: 'editor.fillSimplified',
+  eyedropperTransparent: 'editor.eyedropperTransparent',
   historyNotApplied: 'editor.historyNotApplied',
   imageTooLarge: 'editor.imageTooLarge',
   imageConverted: 'editor.imageConverted',
@@ -323,6 +324,15 @@ export function NoteEditor({
               w.images = imagesRef.current ?? null
               // Pages with an unresolved conflict are read-only from the first frame (Story 3.20).
               if (sync) w.history.setLocked(unresolvedOf(sync.info).map((c) => String(c.pageId)))
+              // The eyedropper release: the color goes to the selected pen slot and into the recent colors.
+              w.onPick = (hex) => {
+                if (!live) return
+                const l = penStore.read()
+                const i = selectedRef.current
+                if (!l[i]) return
+                commitSlots(l.map((p, j) => (j === i ? { ...p, color: hex } : p)))
+                setRecent(recentStore.push(hex))
+              }
               w.onBlocked = () => {
                 if (!live) return
                 setBlocked((n) => n + 1)
