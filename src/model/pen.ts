@@ -58,12 +58,12 @@ export const PEN_PALETTE: Record<'pen' | 'highlighter', { columns: number; rows:
   highlighter: { columns: 6, rows: 1, colors: ['#ffe066', '#8ce99a', '#74c0fc', '#faa2c1', '#ffc078', '#d0bfff'] },
 }
 
-/** Spec pen.md `pen.switchKind`: the kind's default width and usePressure; the color stays when it is in the kind's palette. The same kind resets only the width. */
+/** Spec pen.md `pen.switchKind`: the kind's default width and usePressure; the color stays within a palette family, else when it is in the kind's palette. The same kind resets only the width. */
 export const switchKind = (slot: Pen, to: PenTool): Pen => {
   const d = PEN_DEFAULTS[to]
   const colors = PEN_PALETTE[paletteFamily(to)].colors
   if (to === slot.tool) return { ...slot, width: d.width }
-  return { ...(slot.lineMode && { lineMode: true }), tool: to, color: colors.includes(slot.color.toLowerCase()) ? slot.color : colors[0]!, ...d }
+  return { ...(slot.lineMode && { lineMode: true }), tool: to, color: paletteFamily(to) === paletteFamily(slot.tool) || colors.includes(slot.color.toLowerCase()) ? slot.color : colors[0]!, ...d }
 }
 
 /** `v` clamped to the tool's range and rounded to 0.1, so no 2.3000000000000003 is stored. */
