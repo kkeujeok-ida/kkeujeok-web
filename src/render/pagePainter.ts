@@ -20,6 +20,7 @@ import { brushAssets } from './brushAssets'
 import { type StampPlan, stampPlan } from './advancedStamps'
 import { opacityPressureCurve } from '../model/curve'
 import { brushBlend } from '../model/brushAdvanced'
+import { composite, isPlainLayers, layerIdOf, pageLayers } from '../model/layers'
 import { meanPressure } from './strokeOutline'
 
 /** page point = (local - offset) / scale. Only 2.12 (zoom/pan) changes it. */
@@ -486,9 +487,55 @@ export class StrokePathCache {
     for (const id of this.alphaById.keys()) if (!ids.has(id)) this.alphaById.delete(id)
   }
 
+  /** One offscreen canvas per layer (spec/layers.md, AD-22): a layer that did not change is composed from here, not redrawn. */
+  private layerCv = new Map<string, { canvas: HTMLCanvasElement; g: CanvasRenderingContext2D; els: unknown[]; key: string }>()
+  private scratchCv: HTMLCanvasElement | null = null
+
+  /** The layer's canvas sized like `ctx`'s, with `ctx`'s transform; `fresh` when it must be drawn (changed, or `still` is false). Null: no canvas support. */
+  layerSurface(id: string, ctx: CanvasRenderingContext2D, els: unknown[], flags: string, still: boolean): { ctx: CanvasRenderingContext2D; fresh: boolean } | null {
+    if (typeof document === 'undefined' || !ctx.canvas?.width) return null
+    const t = ctx.getTransform()
+    const key = `${[t.a, t.b, t.c, t.d, t.e, t.f, ctx.canvas.width, ctx.canvas.height].join()}|${flags}`
+    let e = this.layerCv.get(id)
+    if (!e) {
+      const canvas = document.createElement('canvas')
+      const g = canvas.getContext('2d')
+      if (!g) return null
+      this.layerCv.set(id, (e = { canvas, g, els: [], key: '' }))
+    }
+    const same = still && e.key === key && e.els.length === els.length && els.every((x, i) => x === e!.els[i])
+    if (!same) {
+      e.canvas.width = ctx.canvas.width
+      e.canvas.height = ctx.canvas.height
+      e.g.setTransform(t)
+      e.els = els
+      e.key = still ? key : ''
+    }
+    return { ctx: e.g, fresh: !same }
+  }
+
+  /** Frees the canvases of layers that are gone or hidden. */
+  keepLayers(ids: ReadonlySet<string>): void {
+    for (const [id, e] of this.layerCv) if (!ids.has(id)) (e.canvas.width = 0, this.layerCv.delete(id))
+  }
+
+  /** A blank-able canvas the size of `like`'s, for a layer plus the stroke in progress. */
+  scratch(like: CanvasRenderingContext2D): CanvasRenderingContext2D | null {
+    if (typeof document === 'undefined') return null
+    const c = (this.scratchCv ??= document.createElement('canvas'))
+    if (c.width !== like.canvas.width || c.height !== like.canvas.height) {
+      c.width = like.canvas.width
+      c.height = like.canvas.height
+    }
+    return c.getContext('2d')
+  }
+
   /** Kept for callers; the shared stamp needs no freeing. */
   dispose(): void {
     this.textures.onReady = null
+    for (const e of this.layerCv.values()) e.canvas.width = 0
+    this.layerCv.clear()
+    if (this.scratchCv) this.scratchCv.width = 0
   }
 }
 
@@ -775,7 +822,9 @@ export function paintPage(
     }
     const ink = dark ? inkHex : undefined
     let drafted = false
-    for (const e of Array.isArray(elements) ? elements : []) {
+    // The elements of `list` drawn onto `ctx` (the page's, or a layer's offscreen canvas).
+    const drawEls = (ctx: CanvasRenderingContext2D, list: unknown[]) => {
+    for (const e of list) {
       const moved = !!selPreview && selPreview.ids.has((e as { id?: string } | null)?.id as string)
       if (moved) {
         ctx.save()
@@ -834,14 +883,9 @@ export function paintPage(
       }
       if (moved) ctx.restore()
     }
-    if (draft && !drafted) {
-      try {
-        paintTextBox(ctx, draft.el, ink)
-      } catch {
-        // the draft is skipped for this frame
-      }
     }
-    cache.keepOnly(ids)
+    // The stroke in progress, onto `ctx`.
+    const drawLive = (ctx: CanvasRenderingContext2D) => {
     if (live && isValidStroke(live)) {
       try {
         const bd = brushDraw(live)
@@ -868,7 +912,64 @@ export function paintPage(
       } catch {
         // the stroke in progress is skipped for this frame
       }
-    } else cache.live.clear()
+    }
+    }
+    const ls = pageLayers(page)
+    const grouped = Array.isArray(elements) && !isPlainLayers(page)
+    // Drawn into one layer per group, composed once (spec/layers.md `layers.composite`); path caches are kept for hidden layers too.
+    const drawLayers = () => {
+      const { groups } = composite(page as { layers?: unknown; elements: unknown[] })
+      for (const e of elements as unknown[]) if (isValidStroke(e)) ids.add(e.id)
+      const lv = live && isValidStroke(live) ? layerIdOf(ls, live) : null
+      const cacheable = !fade && !selPreview && !draft
+      for (const g of groups) {
+        const list = (elements as unknown[]).filter((e) => layerIdOf(ls, e) === g.layerId)
+        const hasLive = lv === g.layerId
+        const still = cacheable && !list.some((e) => (e as { type?: unknown } | null)?.type === 'image') // a picture may arrive later
+        const off = cache.layerSurface(g.layerId, ctx, list, `${dark}${hlOver}${allDark}${cache.textures.images ? 1 : 0}${brushAssets.version()}`, still)
+        if (off?.fresh) drawEls(off.ctx, list)
+        let src: CanvasRenderingContext2D | null = off?.ctx ?? null
+        if (off && hasLive) {
+          // the stroke in progress sits on its layer: a copy of the cached layer plus the stroke
+          const tmp = cache.scratch(ctx)
+          if (tmp) {
+            tmp.save()
+            tmp.setTransform(1, 0, 0, 1, 0, 0)
+            tmp.clearRect(0, 0, tmp.canvas.width, tmp.canvas.height)
+            tmp.drawImage(off.ctx.canvas, 0, 0)
+            tmp.setTransform(ctx.getTransform())
+            drawLive(tmp)
+            tmp.restore()
+            src = tmp
+          }
+        }
+        if (!src) {
+          // no offscreen canvas: drawn straight, without opacity or blend
+          drawEls(ctx, list)
+          if (hasLive) drawLive(ctx)
+          continue
+        }
+        ctx.save()
+        ctx.setTransform(1, 0, 0, 1, 0, 0)
+        ctx.globalAlpha = g.opacity
+        ctx.globalCompositeOperation = brushBlend('pen', { blend: g.blend }, false).canvas as GlobalCompositeOperation
+        ctx.drawImage(src.canvas, 0, 0)
+        ctx.restore()
+      }
+      cache.keepLayers(new Set(groups.map((g) => g.layerId)))
+    }
+    if (grouped) drawLayers()
+    else drawEls(ctx, Array.isArray(elements) ? elements : [])
+    if (draft && !drafted) {
+      try {
+        paintTextBox(ctx, draft.el, ink)
+      } catch {
+        // the draft is skipped for this frame
+      }
+    }
+    cache.keepOnly(ids)
+    if (!grouped) drawLive(ctx)
+    if (!(live && isValidStroke(live))) cache.live.clear()
   } finally {
     ctx.restore()
   }

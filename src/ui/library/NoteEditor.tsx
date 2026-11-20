@@ -44,6 +44,9 @@ import { revealShift } from './toolbarDock'
 import { useToolbarDock } from './useToolbarDock'
 import { DEFAULT_PANEL_SIDE, OVERLAY_BELOW_PX, PageOverview, type PanelSide } from './PageOverview'
 import { SelectionMenu } from './SelectionMenu'
+import { LayerPanel } from './LayerPanel'
+import { ConfirmDialog } from '../ConfirmDialog'
+import { MAX_LAYERS } from '../../model/layers'
 import { TextEditOverlay } from './TextEditOverlay'
 import { VersionHistory } from './VersionHistory'
 import { ExportDialog } from './ExportDialog'
@@ -180,7 +183,10 @@ export function NoteEditor({
   const [eraserPop, setEraserPop] = useState(false)
   const [shapePop, setShapePop] = useState(false)
   const [fillPop, setFillPop] = useState(false)
-  const [fillOpts, setFillOpts] = useState({ tolerance: 16, gap: 0 })
+  const [layerOpen, setLayerOpen] = useState(false)
+  const [mergeAsk, setMergeAsk] = useState<string | null>(null)
+  const layerBtn = useRef<HTMLButtonElement>(null)
+  const [fillOpts, setFillOpts] = useState<{ tolerance: number; gap: number; source: 'active' | 'all' }>({ tolerance: 16, gap: 0, source: 'all' })
   popoverOpen.current = popover !== null || eraserPop || shapePop || fillPop
   const [selected, setSelected] = useState(0)
   const [tool, setTool] = useState<Tool>('pen')
@@ -613,7 +619,7 @@ export function NoteEditor({
     loaded?.writer.setTool(tool)
   }, [loaded, tool])
   useEffect(() => {
-    if (loaded) [loaded.writer.fillTolerance, loaded.writer.fillGap] = [fillOpts.tolerance, fillOpts.gap]
+    if (loaded) [loaded.writer.fillTolerance, loaded.writer.fillGap, loaded.writer.fillSource] = [fillOpts.tolerance, fillOpts.gap, fillOpts.source]
   }, [loaded, fillOpts])
   useEffect(() => {
     if (loaded) loaded.writer.shapeKind = shapeKind
@@ -1327,6 +1333,19 @@ export function NoteEditor({
     document.addEventListener('pointerdown', on)
     return () => document.removeEventListener('pointerdown', on)
   }, [panelOpen, narrow])
+  const layerState = loaded?.writer.layerState() ?? null
+  const layerName = (l: { name: string }, i: number) => (l.name === '' ? fmt(t('layers.defaultName'), { n: i + 1 }) : l.name)
+  const closeLayers = () => {
+    setLayerOpen(false)
+    layerBtn.current?.focus()
+  }
+  // One layer operation on the page in view; the 32-layer limit is said aloud.
+  const layerOp = (op: { op: string; [k: string]: unknown }) => {
+    const w = loaded?.writer
+    if (!w) return
+    if ((op.op === 'addLayer' || op.op === 'duplicateLayer') && (layerState?.layers.length ?? 0) >= MAX_LAYERS) return say(t('layers.limit'))
+    w.layerEdit(op)
+  }
   const closePanel = () => {
     setPanelOpen(false)
     pageBtn.current?.focus()
@@ -1580,6 +1599,22 @@ export function NoteEditor({
                 >
                   <ViewComboIcon mode={shown} />
                 </button>}
+                <button
+                  ref={layerBtn}
+                  type="button"
+                  className="btn editor-back"
+                  aria-label={t('layers.button')}
+                  title={t('layers.buttonTip')}
+                  aria-expanded={layerOpen}
+                  onClick={() => {
+                    setPanelOpen(false)
+                    setLayerOpen((o) => !o)
+                  }}
+                >
+                  <svg className="icon" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M11.99 18.54l-7.37-5.73L3 14.07l9 7 9-7-1.63-1.27-7.38 5.74zM12 16l7.36-5.73L21 9l-9-7-9 7 1.63 1.27L12 16z" fill="currentColor" />
+                  </svg>
+                </button>
                 {!isCanvas && <button
                   ref={pageBtn}
                   type="button"
@@ -1588,7 +1623,10 @@ export function NoteEditor({
                   title={t('page.overview')}
                   aria-expanded={panelOpen}
                   aria-controls={panelOpen ? panelId : undefined}
-                  onClick={() => setPanelOpen((o) => !o)}
+                  onClick={() => {
+                    setLayerOpen(false)
+                    setPanelOpen((o) => !o)
+                  }}
                 >
                   <svg className="icon" viewBox="0 0 16 16" aria-hidden="true">
                     <path d="M2.5 2.5h4.5v4.5h-4.5zM9 2.5h4.5v4.5h-4.5zM2.5 9h4.5v4.5h-4.5zM9 9h4.5v4.5h-4.5z" stroke="currentColor" strokeWidth="1.5" fill="none" />
@@ -1761,6 +1799,14 @@ export function NoteEditor({
                 onCut={() => (loaded.writer.cutSelection(), canvas.current?.focus())}
                 onDelete={() => (loaded.writer.deleteSelection(), canvas.current?.focus())}
                 onLeave={() => canvas.current?.focus()}
+                {...(layerState && layerState.layers.length > 1 && {
+                  layers: [...layerState.layers].map((l, i) => ({ id: l.id, name: layerName(l, i) })).reverse(),
+                  onMoveToLayer: (id: string) => {
+                    const name = layerName(layerState.layers.find((l) => l.id === id)!, layerState.layers.findIndex((l) => l.id === id))
+                    if (loaded.writer.moveSelectionToLayer(id)) say(fmt(t('layers.moved'), { name }))
+                    canvas.current?.focus()
+                  },
+                })}
               />
             )}
             {edit && !readOnly && (
@@ -1819,6 +1865,37 @@ export function NoteEditor({
               </span>
             )}
           </div>
+          {layerOpen && layerState && (
+            <LayerPanel
+              layers={layerState.layers}
+              active={layerState.active}
+              page={layerState.page}
+              readOnly={readOnly || loaded.writer.pageLocked}
+              onActive={(id) => loaded.writer.setActiveLayer(id)}
+              onAdd={() => layerOp({ op: 'addLayer', id: newId() })}
+              onDuplicate={(id) => layerOp({ op: 'duplicateLayer', id, newId: newId() })}
+              onDelete={(id) => layerOp({ op: 'deleteLayer', id })}
+              onMergeDown={(id) => (loaded.writer.mergeWarns(id) ? setMergeAsk(id) : layerOp({ op: 'mergeDown', id }))}
+              onMove={(id, index) => layerOp({ op: 'moveLayer', id, index })}
+              onRename={(id, name) => layerOp({ op: 'renameLayer', id, name })}
+              onVisible={(id, visible) => layerOp({ op: 'setLayerVisible', id, visible })}
+              onOpacity={(id, opacity) => layerOp({ op: 'setLayerOpacity', id, opacity })}
+              onBlend={(id, blend) => layerOp({ op: 'setLayerBlend', id, blend })}
+              onClose={closeLayers}
+            />
+          )}
+          {mergeAsk && (
+            <ConfirmDialog
+              body={t('layers.mergeWarn')}
+              confirmLabel={t('layers.mergeConfirm')}
+              cancelLabel={t('dialog.cancel')}
+              onConfirm={() => {
+                layerOp({ op: 'mergeDown', id: mergeAsk })
+                setMergeAsk(null)
+              }}
+              onCancel={() => setMergeAsk(null)}
+            />
+          )}
           {panelOpen && !isCanvas && (
             <PageOverview
               ref={panel}
@@ -1935,9 +2012,11 @@ export function NoteEditor({
             <FillPopover
               tolerance={fillOpts.tolerance}
               gap={fillOpts.gap}
+              source={fillOpts.source}
               anchor={toolbar.current}
               tool='[data-tool="fill"]'
-              onChange={(tolerance, gap) => setFillOpts({ tolerance, gap })}
+              onChange={(tolerance, gap) => setFillOpts((o) => ({ ...o, tolerance, gap }))}
+              onSource={(source) => setFillOpts((o) => ({ ...o, source }))}
               onClose={() => {
                 setFillPop(false)
                 toolbar.current?.querySelector<HTMLElement>('[data-tool="fill"]')?.focus()

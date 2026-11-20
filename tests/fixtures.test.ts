@@ -9,7 +9,7 @@ import { afterAll, describe, expect, test } from 'vitest'
 import { gzipSync } from 'node:zlib'
 import { decodeKkj, encodeKkj } from '../src/model/kkjCodec'
 import { normalizeTitle } from '../src/model/noteTitle'
-import { SUPPORTED_FORMAT_VERSION, type Note } from '../src/model/note'
+import { SUPPORTED_FORMAT_VERSION, type Note, type Page } from '../src/model/note'
 import { round2 } from '../src/model/number'
 import { PEN_DEFAULTS, PEN_PALETTE, PEN_WIDTH, colorNameKey, defaultPenSlots, paletteFamily, switchKind, type Pen, type PenTool } from '../src/model/pen'
 import { resources } from '../src/i18n'
@@ -24,6 +24,7 @@ import { settingsActiveSection, settingsSearch, settingsSections, type ActiveInp
 import { holdResize, recognizeShape, recognizeTilted, shapeCorners, shapeFromDrag, shapeOutline, shapePoints, shapeResize, shapeRotate, type Shape } from '../src/model/shape'
 import { lineSnapEnd, straightenActive, type StraightenInput } from '../src/model/straighten'
 import { highlighterOutline } from '../src/render/highlighterOutline'
+import { applyLayerOp, composite, normalizePage } from '../src/model/layers'
 import { History } from '../src/ops/history'
 import { type Ctx, type Op, applyOp, createCanvas, createNote } from '../src/ops/ops'
 import { canvasExportSize, canvasMode, canvasSize } from '../src/model/canvasRules'
@@ -158,6 +159,13 @@ const runners: Record<string, (c: Case) => void | Promise<void>> = {
     expect({ note: r.note }).toEqual(written(expected))
   },
   'note.formatVersion': noteFormatVersion,
+  'note.layers': noteFormatVersion,
+  'layers.normalize': ({ input, expected }) => void expect({ page: normalizePage((input as { page: Page }).page) }).toEqual(expected),
+  'layers.composite': ({ input, expected }) => void expect(composite((input as { page: Page }).page)).toEqual(expected),
+  'layers.ops': ({ input, expected }) => {
+    const i = input as { page: Page; op: Op; ctx: Ctx }
+    expect(applyLayerOp(i.page, i.op, i.ctx)).toEqual(expected)
+  },
   'note.penKinds': noteFormatVersion,
   'note.brush': noteFormatVersion,
   'brush.curve': ({ input, expected, tolerance }) => {
@@ -723,11 +731,6 @@ const runners: Record<string, (c: Case) => void | Promise<void>> = {
 // each story removes its rule here when it adds the runner.
 // Selection and edit rules (Story 4.1) arrive with the web stories 4.3, 4.5, 4.7.
 const PENDING: string[] = [
-  // Story 37.1: layers.* and note.layers get web runners with 37.3.
-  'layers.normalize',
-  'layers.composite',
-  'layers.ops',
-  'note.layers',
   // Epic 24 pen kinds (Story 24.1): the runners arrive with Story 24.3 (pen.*,
   // note.penKinds, stroke.outline.fountain), 24.5 (pencil), 24.7 (tape).
   // Epic 25/26 (Stories 25.1, 26.1): runners arrive with the 25.x and 26.x web stories.

@@ -2,6 +2,7 @@
 import { type Fill, type Note, type Page, type Stroke, SUPPORTED_FORMAT_VERSION, isValidFill, isValidStroke, roundFill, roundStroke } from '../model/note'
 import { addPage, deletePage, duplicatePage, insertPages, movePages, setPageBackground, setPageOrder, setPageOrientation, setPaper } from './pageOps'
 import { canvasMode, canvasSize, validCanvasBackground } from '../model/canvasRules'
+import { LAYER_OPS, applyLayerOp, hiddenTest } from '../model/layers'
 import { normalizeTitle } from '../model/noteTitle'
 import { round2 } from '../model/number'
 import { isKnownShape, shapeCorners, shapePoints, transformShape } from '../model/shape'
@@ -15,7 +16,7 @@ export type Ctx = { rev: string; now: string; editedBy: string; lastSeenRemoteSe
   revs?: string[]; pageIds?: string[]; elementIds?: string[]; orderRev?: string }
 export type Op = { op: string; [k: string]: unknown }
 /** `inverse` is null only when a selection op changed nothing (no bounding box): it is not recorded in the history. */
-export type OpResult = { note: Note; inverse: Op | null } | { error: string }
+export type OpResult = { note: Note; inverse: Op | null; /** `mergeDown` only (spec/layers.md): the picture would change; the client asks first. */ warning?: 'visualChange' } | { error: string }
 
 export function createNote(a: {
   title: string
@@ -95,7 +96,26 @@ export function applyOp(note: Note, op: Op, ctx: Ctx): OpResult {
   const mode = canvasMode(note)
   if (mode === 'readOnly') return { error: 'readOnly' }
   if (mode === 'canvas' && PAGE_OPS.includes(op.op)) return { error: 'notForCanvas' }
-  return applyOpInner(note, op, ctx)
+  if (LAYER_OPS.includes(op.op)) return layerOp(note, op, ctx)
+  const r = applyOpInner(note, op, ctx)
+  // A new element goes on the layer the client names (client state, not part of the op's spec); the ids are the new elements'.
+  if (typeof op.layerId === 'string' && 'note' in r && ['createTextBox', 'insertImage', 'paste'].includes(op.op)) {
+    const page = findPage(r.note, op.pageId)
+    const mine = new Set(ctx.ids ?? [])
+    for (const e of page?.elements ?? []) if (mine.has(elId(e) as string)) (e as { layerId?: string }).layerId = op.layerId
+  }
+  return r
+}
+
+/** spec/layers.md `layers.ops` on the page `op.pageId`; the inverse is a `restoreLayers` of that page. */
+function layerOp(note: Note, op: Op, ctx: Ctx): OpResult {
+  const i = note.pages.findIndex((p) => p.id === op.pageId)
+  if (i < 0) return { error: 'pageNotFound' }
+  const r = applyLayerOp(note.pages[i]!, op, ctx)
+  if ('error' in r) return r
+  const next = structuredClone(note)
+  next.pages[i] = r.page
+  return { note: next, inverse: { ...r.inverse, pageId: op.pageId }, ...(r.warning && { warning: r.warning }) }
 }
 
 function applyOpInner(note: Note, op: Op, ctx: Ctx): OpResult {
@@ -473,8 +493,10 @@ export function erasePieces(page: Page, path: readonly Pt[], width: number): { i
   let [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity]
   for (const p of path) [x0, x1, y0, y1] = [Math.min(x0, p[0]!), Math.max(x1, p[0]!), Math.min(y0, p[1]!), Math.max(y1, p[1]!)]
   ;[x0, x1, y0, y1] = [x0 - r0, x1 + r0, y0 - r0, y1 + r0]
+  const hid = hiddenTest(page) // an element on a hidden layer is not hit
   page.elements.forEach((e, index) => {
     const el = e as El
+    if (hid?.(el)) return
     // A fill goes whole when an eraser point is inside it (spec/fill.md); it never splits.
     if (el.type === 'fill') return void (path.some((p) => fillHit(el, [p[0]!, p[1]!])) && out.push({ index, pieces: [] }))
     if (el.type !== 'stroke') return
@@ -542,7 +564,9 @@ export class EraseScan {
   private hit = new Map<number, { erased: boolean[]; cut: boolean[]; els: Page['elements'] }>()
   private last: Pt | null = null
   private cache: { elements: Page['elements']; fadeIds: Set<string> } | null = null
+  private readonly hid: ((e: unknown) => boolean) | null
   constructor(readonly page: Page, width: number, readonly partial: boolean) {
+    this.hid = hiddenTest(page)
     this.r = width / 2 + EPS
   }
 
@@ -554,6 +578,7 @@ export class EraseScan {
     const els = this.page.elements
     for (let index = 0; index < els.length; index++) {
       const el = els[index] as El
+      if (this.hid?.(el)) continue
       if (el.type === 'fill') {
         if (!this.hit.has(index) && fillHit(el, [p[0]!, p[1]!])) {
           this.hit.set(index, { erased: [], cut: [], els: EMPTY })

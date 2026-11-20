@@ -3542,3 +3542,100 @@ input[type='range'] {
   width: 14px;
   height: 14px;
 }
+
+/* Epic 37: the layer panel (spec/layers.md). */
+.layer-panel {
+  width: 260px;
+}
+
+.layer-list {
+  gap: var(--spacing-2);
+}
+
+.layer-row {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--spacing-1);
+  padding: var(--spacing-1);
+  border: 1px solid var(--color-border-hairline);
+  border-radius: var(--components-page-thumbnail-rounded);
+}
+
+.layer-row[data-drop='above'] {
+  box-shadow: 0 -3px 0 var(--color-accent-text);
+}
+
+.layer-row[data-drop='below'] {
+  box-shadow: 0 3px 0 var(--color-accent-text);
+}
+
+.layer-main,
+.layer-sub,
+.layer-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-1);
+}
+
+.layer-grip {
+  touch-action: none;
+  cursor: grab;
+}
+
+.layer-pick {
+  flex: none;
+  padding: 0;
+  border: 1px solid var(--components-page-thumbnail-border);
+  background: var(--color-surface-raised);
+  line-height: 0;
+  cursor: pointer;
+}
+
+.layer-pick[aria-pressed='true'] {
+  border-color: var(--components-page-thumbnail-current-ring);
+}
+
+.layer-thumb {
+  display: block;
+  max-height: 64px;
+}
+
+.layer-name {
+  flex: 1;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: var(--spacing-1);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.layer-name[aria-current='true'] {
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.layer-opacity {
+  flex: 1;
+  min-width: 0;
+}
+
+.layer-blend {
+  max-width: 90px;
+}
+
+.layer-actions {
+  justify-content: flex-end;
+}
+
+.layer-foot {
+  padding: var(--spacing-2) var(--spacing-3);
+}
+
+.selection-pop-layers {
+  flex-direction: column;
+  align-items: stretch;
+}

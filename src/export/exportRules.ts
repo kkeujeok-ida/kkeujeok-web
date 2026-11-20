@@ -1,4 +1,5 @@
 // spec rules export.range, export.fileName, export.plan (spec/export.md). Pure: the PDF builder draws this plan.
+import { isPlainLayers } from '../model/layers'
 import { brushAssetRefs, brushBlendName } from '../model/brushAdvanced'
 import { isAssetHash } from '../model/imageRules'
 import { isCustomBackground } from '../model/note'
@@ -71,7 +72,9 @@ const RASTER_TOOLS = new Set(['tape', 'airbrush', 'marker', 'paintbrush', 'water
 // A custom tip or texture (brush-advanced.md "Effects on other rules") is a raster page too.
 // A blend other than normal (the highlighter and the tape ignore `brush.blend`) too.
 const customBrush = (e: Record<string, any>) => brushAssetRefs(e.brush).length > 0 || (e.tool !== 'highlighter' && brushBlendName(e.brush) !== 'normal')
-export const hasTape = (p: { elements: ReadonlyArray<Record<string, any>> }): boolean => p.elements.some((e) => e?.type === 'fill' || (e?.type === 'stroke' && (RASTER_TOOLS.has(e.tool) || customBrush(e))))
+// A page whose layers change the picture (hidden, translucent, blended) is one raster too: the composite is drawn once (spec/layers.md).
+const layered = (p: { layers?: unknown }) => !isPlainLayers(p)
+export const hasTape = (p: { elements: ReadonlyArray<Record<string, any>>; layers?: unknown }): boolean => layered(p) || p.elements.some((e) => e?.type === 'fill' || (e?.type === 'stroke' && (RASTER_TOOLS.has(e.tool) || customBrush(e))))
 
 const byCodeUnit = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
 const isWs = (c: string) => trimTitle(c) === ''

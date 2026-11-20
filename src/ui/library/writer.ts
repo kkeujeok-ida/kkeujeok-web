@@ -18,7 +18,8 @@ import { COLOR_DEFAULT, SIZE_DEFAULT, WIDTH_MIN, cpLen, isBlankText, layoutText,
 import { imageInitialSize } from '../../model/imageRules'
 import type { ImageHost } from '../../render/imageHost'
 import { ERASER_WIDTH, type EraserMode } from '../../storage/eraserSettings'
-import { EraseScan, erasePieces } from '../../ops/ops'
+import { EraseScan, applyOp, erasePieces } from '../../ops/ops'
+import { type Layer, onlyLayer, pageLayers, shownElements } from '../../model/layers'
 import { ROTATE_GAP, paintSelection, selectionColors } from '../../render/selectionPainter'
 import type { Op } from '../../ops/ops'
 import type { Page, Stroke } from '../../model/note'
@@ -285,6 +286,8 @@ export class Writer {
   /** Paint bucket options (spec/fill.md): a device choice, not stored in the note. */
   fillTolerance = 16
   fillGap = 0
+  /** The region source: the active layer's own elements, or everything visible (spec/layers.md, Story 37.10). */
+  fillSource: 'active' | 'all' = 'all'
   private fillTap: { pointer: number; x: number; y: number; pageId: string; at: [number, number] } | null = null
   private filling = false
   /** The eyedropper press going on: the Light raster of its page (null until drawn, or when it failed) and the finger. */
@@ -999,7 +1002,7 @@ export class Writer {
   /** Ctrl+A: every element of the current page. */
   selectAll(): void {
     const s = this.current
-    if (s) this.setSelection(s.page.id, (s.page.elements as El[]).map((e) => e?.id as string).filter((id) => typeof id === 'string'))
+    if (s) this.setSelection(s.page.id, (shownElements(s.page) as El[]).map((e) => e?.id as string).filter((id) => typeof id === 'string'))
   }
 
   private clearNudge(): void {
@@ -1094,7 +1097,7 @@ export class Writer {
     if ((e.shiftKey || e.altKey) && hit === 'move' && reshape < 0) return false
     // A press inside the box on an element that is not selected picks that element (lasso/tap path), it does not move.
     if (hit === 'move') {
-      const id = selectTap(sel.slot.page.elements as El[], at)
+      const id = selectTap(shownElements(sel.slot.page) as El[], at)
       if (id !== null && !sel.els.some((x) => x.id === id)) return false
     }
     this.mode = 'xform'
@@ -1420,7 +1423,7 @@ export class Writer {
     if (!target) return false
     const { slot, at } = target
     const ids = elements.map(() => newId())
-    const err = this.applyEdit({ op: 'paste', pageId: slot.page.id, elements, target: { pageId: slot.page.id, center: at } }, { ids })
+    const err = this.applyEdit({ op: 'paste', pageId: slot.page.id, ...this.layerField(slot.page), elements, target: { pageId: slot.page.id, center: at } }, { ids })
     if (err) return false
     this.setSelection(slot.page.id, ids)
     return true
@@ -1436,7 +1439,7 @@ export class Writer {
     const width = slot.page.width / 2
     const h = layoutText({ type: 'text', width, text: t, runs: [], size: SIZE_DEFAULT }).height
     const id = newId()
-    const err = this.applyEdit({ op: 'createTextBox', pageId: slot.page.id, x: at[0] - width / 2, y: at[1] - h / 2, width, text: t, runs: [] }, { ids: [id] })
+    const err = this.applyEdit({ op: 'createTextBox', pageId: slot.page.id, ...this.layerField(slot.page), x: at[0] - width / 2, y: at[1] - h / 2, width, text: t, runs: [] }, { ids: [id] })
     if (err) return false
     this.setSelection(slot.page.id, [id])
     return true
@@ -1464,7 +1467,7 @@ export class Writer {
     const size = imageInitialSize(p.pxWidth, p.pxHeight, slot.page.width, slot.page.height)
     const id = newId()
     const err = this.applyEdit(
-      { op: 'insertImage', pageId: slot.page.id, asset: p.hash, ext: p.ext, pxWidth: p.pxWidth, pxHeight: p.pxHeight, width: size.width, height: size.height, x: at[0] - size.width / 2, y: at[1] - size.height / 2 },
+      { op: 'insertImage', pageId: slot.page.id, ...this.layerField(slot.page), asset: p.hash, ext: p.ext, pxWidth: p.pxWidth, pxHeight: p.pxHeight, width: size.width, height: size.height, x: at[0] - size.width / 2, y: at[1] - size.height / 2 },
       { ids: [id] },
     )
     if (err) return false
@@ -1562,7 +1565,7 @@ export class Writer {
     if (this.onBlockedIfLocked(s.page.id)) return
     const p = this.point(e, e.timeStamp, undefined, s)!
     // On an existing text box: edit it. Anywhere else (strokes and images do not block): a new box.
-    const boxes = (s.page.elements as El[]).filter(isTextBox)
+    const boxes = (shownElements(s.page) as El[]).filter(isTextBox)
     const hit = boxes.find((b) => b.id === selectTap(boxes, [p[0]!, p[1]!]))
     if (hit) return this.startEdit(s, hit, false)
     this.startNew(s, p[0]!, p[1]!)
@@ -1692,13 +1695,16 @@ export class Writer {
       const color = this.pen().color.slice(0, 7)
       const tolerance = this.fillTolerance, gap = this.fillGap
       const [{ renderPageRaster }, { sharedAssetStore }] = await Promise.all([import('../../export/pageRaster'), import('../../sync/imageWiring')])
-      const rgba = await renderPageRaster(page, wPx, hPx, sharedAssetStore(), { scale, alpha: true, rgba: true })
+      const layerId = this.layerField(page).layerId
+      // [활성 레이어]: only that layer's elements, drawn alone (visible, opacity 1, normal) on the page ground.
+      const src = this.fillSource === 'active' && layerId ? onlyLayer(page, layerId) : page
+      const rgba = await renderPageRaster(src, wPx, hPx, sharedAssetStore(), { scale, alpha: true, rgba: true })
       if (!rgba) return this.message('fillFailed')
       const out = fillRegion({ rgba, width: wPx, height: hPx, start: [Math.floor(t.at[0] * scale), Math.floor(t.at[1] * scale)], color, tolerance, gap })
       // The note may have changed while the raster was made.
       if (!this.canEdit(t.pageId) || !this.history.note.pages.some((p) => p.id === t.pageId)) return
       if (out.path.length === 0) return // same color or off the page: no operation
-      const err = this.applyEdit({ op: 'addFill', pageId: t.pageId, fill: { id: newId(), type: 'fill', color, path: fillPathToPage(out.path, scale), tolerance } })
+      const err = this.applyEdit({ op: 'addFill', pageId: t.pageId, fill: { id: newId(), type: 'fill', ...(layerId && { layerId }), color, path: fillPathToPage(out.path, scale), tolerance } })
       if (!err && out.simplified) this.message('fillSimplified')
     } catch {
       this.message('fillFailed')
@@ -1723,7 +1729,7 @@ export class Writer {
     const s = this.under(e)
     if (!s || this.readOnly || !this.canEdit(s.page.id)) return false
     const p = this.point(e, e.timeStamp, undefined, s)!
-    const boxes = (s.page.elements as El[]).filter(isTextBox)
+    const boxes = (shownElements(s.page) as El[]).filter(isTextBox)
     const id = selectTap(boxes, [p[0]!, p[1]!])
     const el = boxes.find((b) => b.id === id)
     if (!el) return false
@@ -1844,7 +1850,7 @@ export class Writer {
         this.onBlockedIfLocked(ed.pageId)
       } else if (ed.isNew) {
         if (!isBlankText(ed.text)) {
-          this.applyEdit({ op: 'createTextBox', pageId: ed.pageId, x: ed.el.x, y: ed.el.y, width: ed.el.width, text: ed.text, runs: ed.runs }, { ids: [ed.id] })
+          this.applyEdit({ op: 'createTextBox', pageId: ed.pageId, ...this.layerField(this.history.note.pages.find((p) => p.id === ed.pageId)), x: ed.el.x, y: ed.el.y, width: ed.el.width, text: ed.text, runs: ed.runs }, { ids: [ed.id] })
         }
       } else {
         if (ed.before && (ed.text !== ed.before.text || JSON.stringify(ed.runs) !== JSON.stringify(ed.before.runs))) {
@@ -1921,7 +1927,7 @@ export class Writer {
     // The page the gesture started on, else the current one; judged in that page's coordinates.
     const slot = this.hit(at[0], at[1]) ?? this.current
     if (!slot) return this.redraw()
-    const els = slot.page.elements as El[]
+    const els = shownElements(slot.page) as El[]
     const loc = ([x, y]: [number, number]): [number, number] => [x - slot.x, y - slot.y]
     if (!l.moved) {
       const id = selectTap(els, loc(at))
@@ -1944,21 +1950,22 @@ export class Writer {
     this.setSelection(slot.page.id, ids)
   }
 
-  private build(points: number[][], id: string, straight = false, shape?: Shape, pen: Pen = this.pen()): Stroke {
-    return { id, type: 'stroke', tool: pen.tool, color: pen.color, width: pen.width, usePressure: pen.usePressure && !straight, ...(pen.brush && { brush: structuredClone(pen.brush) }), ...(shape && { shape }), points }
+  private build(points: number[][], id: string, straight = false, shape?: Shape, pen: Pen = this.pen(), layerId?: string): Stroke {
+    return { id, type: 'stroke', ...(layerId && { layerId }), tool: pen.tool, color: pen.color, width: pen.width, usePressure: pen.usePressure && !straight, ...(pen.brush && { brush: structuredClone(pen.brush) }), ...(shape && { shape }), points }
   }
 
   /** The stroke a drawing shows and stores; null for a shape drag under 4 pt (no stroke). */
   private strokeOf(d: Drawing, live = true): Stroke | null {
     const held = d.hold?.shape
+    const layerId = this.newLayerId(d.pageId)
     if (held) {
-      const st = this.build(shapeCorners(held)!, d.strokeId, true, held)
+      const st = this.build(shapeCorners(held)!, d.strokeId, true, held, this.pen(), layerId)
       return d.hold!.flash ? { ...st, width: st.width * 1.6 } : st
     }
-    if (!d.shape) return this.build(this.shown(d, live), d.strokeId, !!(d.hold?.active || d.line))
+    if (!d.shape) return this.build(this.shown(d, live), d.strokeId, !!(d.hold?.active || d.line), undefined, this.pen(), layerId)
     const shape = shapeFromDrag(d.shape, d.points[0]!, d.points[d.points.length - 1]!, !!d.lock)
     const points = shape && shapeCorners(shape)
-    return shape && points ? this.build(points, d.strokeId, true, shape, this.shapePen) : null
+    return shape && points ? this.build(points, d.strokeId, true, shape, this.shapePen, layerId) : null
   }
 
   private local(x: number, y: number): [number, number] {
@@ -2172,7 +2179,7 @@ export class Writer {
     if (this.mode === 'none' && !side && !this.hand && e.button === 0 && this.tool !== 'lasso' && this.tool !== 'eraser' && this.tool !== 'text' && this.tool !== 'fill' && this.tool !== 'pick') {
       const s = this.under(e)
       const p = s && this.point(e, e.timeStamp, undefined, s)
-      const id = s && p ? tapeAt(s.page.elements as El[], [p[0]!, p[1]!]) : null
+      const id = s && p ? tapeAt(shownElements(s.page) as El[], [p[0]!, p[1]!]) : null
       if (id) this.tapeTap = { pointer: e.pointerId, id, x: e.clientX, y: e.clientY, t: e.timeStamp }
     }
     if (e.pointerType === 'touch') return this.touchDown(e)
@@ -2555,6 +2562,66 @@ export class Writer {
     }
     // After the op is in the history: whoever waited merges the note with this stroke in it.
     this.releaseStrokeWaiters(err ? null : d.pageId)
+  }
+
+  // ---- Layers (spec/layers.md). The active layer is client state per page, not in the file; default: the top layer.
+  private activeLayers = new Map<string, string>()
+
+  /** The active layer of `page` (a stored choice that still exists, else the top layer). */
+  private activeOf(page: Page): string {
+    const ls = pageLayers(page)
+    const a = this.activeLayers.get(page.id)
+    return a && ls.some((l) => l.id === a) ? a : ls[ls.length - 1]!.id
+  }
+
+  /** `layerId` for a new element: only a page that already has layers gets one written (a plain page stays as it was). */
+  private layerField(page: Page | undefined): { layerId?: string } {
+    return page && Array.isArray(page.layers) ? { layerId: this.activeOf(page) } : {}
+  }
+
+  private newLayerId(pageId: string): string | undefined {
+    return this.layerField(this.history.note.pages.find((p) => p.id === pageId)).layerId
+  }
+
+  /** What the layer panel shows for the page in view: layers bottom first, the active one, the page's elements. */
+  layerState(): { pageId: string; layers: Layer[]; active: string; page: Page } | null {
+    const page = this.current?.page
+    return page ? { pageId: page.id, layers: pageLayers(page), active: this.activeOf(page), page } : null
+  }
+
+  setActiveLayer(id: string): void {
+    const page = this.current?.page
+    if (page && pageLayers(page).some((l) => l.id === id)) {
+      this.activeLayers.set(page.id, id)
+      this.onChange()
+    }
+  }
+
+  /** One layer operation on the page in view (one undo step); the error code or null. */
+  layerEdit(op: Op): string | null {
+    const page = this.current?.page
+    if (!page || this.readOnly || this.leaving || this.busy()) return 'notApplied'
+    this.commitEdit()
+    const ids = op.op === 'duplicateLayer' ? Array.from({ length: page.elements.length + 1 }, newId) : undefined
+    const err = this.applyEdit({ ...op, pageId: page.id }, ids ? { ids } : {})
+    if (!err && (op.op === 'addLayer' || op.op === 'duplicateLayer')) this.activeLayers.set(page.id, (op.op === 'addLayer' ? op.id : op.newId) as string)
+    if (!err && op.op === 'mergeDown') this.activeLayers.delete(page.id)
+    if (!err) this.onChange()
+    return err
+  }
+
+  /** Whether merging `id` down changes the picture (the owner asks first). Nothing is applied. */
+  mergeWarns(id: string): boolean {
+    const page = this.current?.page
+    if (!page) return false
+    const r = applyOp(this.history.note, { op: 'mergeDown', pageId: page.id, id }, this.ctx())
+    return 'note' in r && r.warning === 'visualChange'
+  }
+
+  /** [레이어로 이동]: the selection goes to the top of `layerId` (one op). */
+  moveSelectionToLayer(layerId: string): boolean {
+    const e = this.editable()
+    return !!e && !this.applyEdit({ op: 'moveElements', pageId: e.sel.slot.page.id, ids: e.sel.els.map((x) => x.id), layerId })
   }
 
   private ctx(pages = false) {

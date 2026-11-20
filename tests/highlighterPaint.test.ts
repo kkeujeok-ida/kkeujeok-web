@@ -87,3 +87,18 @@ describe('highlighter painting', () => {
     expect(windAlike(rects).map((r) => [...r].sort())).toEqual(rects.map((r) => [...r].sort()))
   })
 })
+
+describe('layers on screen (Epic 37)', () => {
+  const pts = [[10, 10, 0.5, 0], [60, 10, 0.5, 1]]
+  const layered = (layers: unknown[]): Page => ({ ...page({ ...stroke('a', 'pen', pts), layerId: 'low' }, { ...stroke('b', 'pen', pts), layerId: 'up' }), layers })
+  const L = (id: string, extra = {}) => ({ id, name: id, visible: true, opacity: 1, blend: 'normal', ...extra })
+  test('every visible layer is drawn; a hidden one is not (no offscreen canvas: drawn straight)', () => {
+    const fills = (ls: unknown[]) => {
+      const { ctx, log } = recorder()
+      paintPage(ctx, layered(ls), vp, new StrokePathCache())
+      return log.filter((l) => l.startsWith('fill:')).length
+    }
+    expect(fills([L('low'), L('up', { opacity: 0.5 })])).toBe(2)
+    expect(fills([L('low'), L('up', { visible: false })])).toBe(1)
+  })
+})
