@@ -25,9 +25,10 @@ export function addPage(note: Note, op: Op, ctx: Ctx): OpResult {
   const next = structuredClone(note)
   const page: Page = {
     id: ctx.pageIds![0]!, width: ref.width, height: ref.height,
-    background: patternOf(ref.background),
+    background: isCustomBackground(ref.background) ? { type: 'custom', asset: ref.background.asset } : patternOf(ref.background),
     rev: '', seq: 0, editedAt: '', editedBy: '', elements: [],
   }
+  if (typeof ref.background === 'string' && patternOf(ref.background) === ref.background && PAPERS.some((p) => p === ref.paper)) page.paper = ref.paper
   stamp(page, ctx, ctx.revs![0]!)
   next.pages.splice(index, 0, page)
   renewOrder(next, ctx)

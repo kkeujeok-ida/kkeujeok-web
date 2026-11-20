@@ -2,7 +2,7 @@
 // The context's own transform is the device pixel ratio; the viewport maps
 // page points (pt, top-left origin) into CSS pixels of the canvas.
 import { isPdfBackground, patternOf } from '../model/pdfRules'
-import { isCustomBackground, isValidStroke, type Page, type Stroke } from '../model/note'
+import { effectivePaper, isCustomBackground, isValidStroke, type Page, type Stroke } from '../model/note'
 import { shapeRings } from '../model/shape'
 import { pageBackground } from './pageBackground'
 import { outlinePath, strokeOutlineFor, strokeSamples, type StrokeGrid } from './strokeOutline'
@@ -612,6 +612,8 @@ export function paintPage(
     const canvasBg = bgv === 'transparent' || (typeof bgv === 'object' && bgv !== null && (bgv as { type?: unknown }).type === 'color')
     const dark = !canvasBg && allDark && invertLayers({ page, layer: 'paper' }).invert
     const name = patternOf(page.background)
+    // A highlighter multiplied onto black paper vanishes: it composites source-over there (spec invert.md).
+    const hlOver = !canvasBg && !isCustomBackground(page.background) && patternOf(page.background) === page.background && effectivePaper(page.paper) === 'black'
     // A huge page would make the pattern explode: paper only past this count.
     const count = name === 'dot' ? (w / 28) * (h / 28) : name === 'grid' ? (w + h) / 28 : name === 'grid-s' ? (w + h) / 14 : h / 28
     const custom = isCustomBackground(page.background) // no paper, no pattern: the image is the ground
@@ -709,7 +711,7 @@ export function paintPage(
           const bd = brushDraw(e)
           if (e.tool === 'pencil' || bd.grain) paintPencil(ctx, e, () => cache.pathOf(e), () => cache.stampsOf(e), cache.textures, fa, dark)
           else if (perPointAlpha(e)) fillAlphaPieces(ctx, cache.alphaOf(e), e.color, fa, dark)
-          else fill(ctx, cache.pathOf(e), e.color, e.tool, fa * bd.alpha, dark)
+          else fill(ctx, cache.pathOf(e), e.color, e.tool, fa * bd.alpha, dark || (e.tool === 'highlighter' && hlOver))
         }
         if (pcs) ctx.restore()
       } catch {
@@ -733,17 +735,17 @@ export function paintPage(
         else if (cached && perPointAlpha(live)) {
           cache.live.pathOf(live)
           fillAlphaPieces(ctx, [...cache.live.frozenAlpha, ...cache.live.openAlpha], live.color, 1, dark)
-        } else if (!cached) fill(ctx, strokePath(live), live.color, live.tool, bd.alpha, dark)
+        } else if (!cached) fill(ctx, strokePath(live), live.color, live.tool, bd.alpha, dark || (live.tool === 'highlighter' && hlOver))
         else {
           const lp = cache.live.pathOf(live)
           if (live.tool !== 'highlighter' && bd.alpha === 1) {
-            fill(ctx, lp.frozen, live.color, live.tool, 1, dark)
-            fill(ctx, lp.open, live.color, live.tool, 1, dark)
+            fill(ctx, lp.frozen, live.color, live.tool, 1, dark || (live.tool === 'highlighter' && hlOver))
+            fill(ctx, lp.open, live.color, live.tool, 1, dark || (live.tool === 'highlighter' && hlOver))
           } else {
             // one layer, so the overlap of the pieces is not drawn twice
             const all = new Path2D(lp.frozen)
             all.addPath(lp.open)
-            fill(ctx, all, live.color, live.tool, bd.alpha, dark)
+            fill(ctx, all, live.color, live.tool, bd.alpha, dark || (live.tool === 'highlighter' && hlOver))
           }
         }
       } catch {
