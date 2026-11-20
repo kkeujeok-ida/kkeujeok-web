@@ -15,7 +15,7 @@ import { drawableImage, paintImage, type ImageSource } from './imagePainter'
 import { dotHex, inkHex, invertLayers, lineHex, paperHex } from '../model/invert'
 import { isAllDark } from '../storage/theme'
 import { drawableText, paintTextBox } from './textPainter'
-import { type PencilStampV2, PencilTextures, PencilWalk, pencilDensity, pencilStampsV2 } from './pencilTexture'
+import { type PencilStampV2, PencilTextures, PencilWalk, isStampTool, pencilDensity, pencilStampsV2 } from './pencilTexture'
 import { opacityPressureCurve } from '../model/curve'
 import { meanPressure } from './strokeOutline'
 
@@ -421,7 +421,8 @@ export class LiveCache {
 /** Layer alpha of a stroke from its brush, and whether it is drawn through the pencil grain. */
 const brushDraw = (s: { tool?: unknown; brush?: unknown; usePressure?: boolean; points: readonly (readonly number[])[] }) => ({
   alpha: brushAlphaFactor(s.tool, s.brush, s.points, s.usePressure !== false),
-  grain: s.tool === 'highlighter' || s.tool === 'tape' ? false : s.brush === undefined ? s.tool === 'pencil' : brushResolve(s.tool, s.brush).texture === 'pencil',
+  // the six stamp kinds ignore `texture`: the kind is the look (brush-kinds.md)
+  grain: s.tool === 'highlighter' || s.tool === 'tape' ? false : isStampTool(s.tool) && s.tool !== 'pencil' ? true : s.brush === undefined ? s.tool === 'pencil' : brushResolve(s.tool, s.brush).texture === 'pencil',
 })
 
 /** Outlines of finished strokes by stroke id, so a repaint rebuilds none. */
@@ -489,6 +490,8 @@ const COLOR = /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/
 const HIGHLIGHTER_ALPHA = 0.4
 // A highlighter stroke is one layer (one fill) composited once: 0.4 opacity, multiply (spec stroke-geometry.md).
 // All Dark (`dark`): pens use the corrected inverted ink; a highlighter keeps its color with normal alpha (spec invert.md).
+/** The default layer alpha of a one-layer band: the marker's 0.8 (brush-kinds.md); `brushDraw` alpha is relative to it. */
+const bandAlpha = (tool: unknown) => (tool === 'marker' ? 0.8 : 1)
 const fill = (ctx: CanvasRenderingContext2D, path: Path2D, color: unknown, tool?: unknown, alpha = 1, dark = false) => {
   const c = typeof color === 'string' && COLOR.test(color) ? color : '#000000'
   ctx.fillStyle = dark && tool !== 'highlighter' && tool !== 'tape' ? // a tape is a cover color: drawn as stored (invert.md)
@@ -514,6 +517,7 @@ function stampsOf(s: Stroke, live = false, walk?: PencilWalk): PencilStampV2[] {
   const oc = b.curvesOff.includes('opacityPressure') ? null : opacityPressureCurve(s.brush)
   const num = (p: readonly number[], i: number) => (p.length > i && typeof p[i] === 'number' ? p[i]! : null)
   return pencilStampsV2({
+    tool: s.tool,
     id: s.id,
     width: s.width,
     usePressure: up,
@@ -533,7 +537,7 @@ function stampsOf(s: Stroke, live = false, walk?: PencilWalk): PencilStampV2[] {
 function paintPencil(ctx: CanvasRenderingContext2D, s: Stroke, path: () => Path2D, stamps: () => PencilStampV2[], textures: PencilTextures, fade: number, dark: boolean) {
   const bd = brushDraw(s)
   const col = typeof s.color === 'string' && COLOR.test(s.color) ? s.color.slice(0, 7) : '#000000'
-  const img = bd.grain ? textures.tint(dark ? inkHex(col) : col) : null
+  const img = bd.grain ? textures.tipsFor(s.tool, dark ? inkHex(col) : col) : null
   if (!img) return fill(ctx, path(), s.color, 'pencil', fade * bd.alpha * pencilDensity(meanPressure(s.usePressure, s.points)).density, dark)
   const m = ctx.getTransform()
   const f = fade // opacity, pressure and tilt alpha are inside each stamp
@@ -542,7 +546,7 @@ function paintPencil(ctx: CanvasRenderingContext2D, s: Stroke, path: () => Path2
     const c = Math.cos((t.angle * Math.PI) / 180), n = Math.sin((t.angle * Math.PI) / 180)
     ctx.setTransform(m.a * c + m.c * n, m.b * c + m.d * n, -m.a * n + m.c * c, -m.b * n + m.d * c, m.a * t.x + m.c * t.y + m.e, m.b * t.x + m.d * t.y + m.f)
     ctx.globalAlpha = Math.min(1, t.alpha * f)
-    ctx.drawImage(img[t.variant]!, -t.size / 2, -t.size / 2, t.size, t.size)
+    ctx.drawImage(img[Math.min(t.variant, img.length - 1)]!, -t.size / 2, -t.size / 2, t.size, t.size)
   }
   ctx.restore()
 }
@@ -711,7 +715,7 @@ export function paintPage(
           const bd = brushDraw(e)
           if (e.tool === 'pencil' || bd.grain) paintPencil(ctx, e, () => cache.pathOf(e), () => cache.stampsOf(e), cache.textures, fa, dark)
           else if (perPointAlpha(e)) fillAlphaPieces(ctx, cache.alphaOf(e), e.color, fa, dark)
-          else fill(ctx, cache.pathOf(e), e.color, e.tool, fa * bd.alpha, dark || (e.tool === 'highlighter' && hlOver))
+          else fill(ctx, cache.pathOf(e), e.color, e.tool, fa * bd.alpha * bandAlpha(e.tool), dark || (e.tool === 'highlighter' && hlOver))
         }
         if (pcs) ctx.restore()
       } catch {
@@ -735,17 +739,17 @@ export function paintPage(
         else if (cached && perPointAlpha(live)) {
           cache.live.pathOf(live)
           fillAlphaPieces(ctx, [...cache.live.frozenAlpha, ...cache.live.openAlpha], live.color, 1, dark)
-        } else if (!cached) fill(ctx, strokePath(live), live.color, live.tool, bd.alpha, dark || (live.tool === 'highlighter' && hlOver))
+        } else if (!cached) fill(ctx, strokePath(live), live.color, live.tool, bd.alpha * bandAlpha(live.tool), dark || (live.tool === 'highlighter' && hlOver))
         else {
           const lp = cache.live.pathOf(live)
-          if (live.tool !== 'highlighter' && bd.alpha === 1) {
+          if ((live.tool as string) !== 'highlighter' && live.tool !== 'marker' && bd.alpha === 1) {
             fill(ctx, lp.frozen, live.color, live.tool, 1, dark || (live.tool === 'highlighter' && hlOver))
             fill(ctx, lp.open, live.color, live.tool, 1, dark || (live.tool === 'highlighter' && hlOver))
           } else {
             // one layer, so the overlap of the pieces is not drawn twice
             const all = new Path2D(lp.frozen)
             all.addPath(lp.open)
-            fill(ctx, all, live.color, live.tool, bd.alpha, dark || (live.tool === 'highlighter' && hlOver))
+            fill(ctx, all, live.color, live.tool, bd.alpha * bandAlpha(live.tool), dark || (live.tool === 'highlighter' && hlOver))
           }
         }
       } catch {
@@ -766,7 +770,7 @@ export function fitHeightViewport(w: number, h: number, pageW: number, pageH: nu
 }
 
 /** Spec rule `stroke.liveFreeze`: how many kept points are frozen while the pen is down (all but the last three), and for a pencil `stamps` how many `live` stamps lie at or before the length of the frozen polyline. */
-export function liveFreeze(points: Pts, stamps?: { id: string; width: number; usePressure: boolean; density?: number }) {
+export function liveFreeze(points: Pts, stamps?: { tool?: string; id: string; width: number; usePressure: boolean; density?: number }) {
   const kept = keptPoints(points)
   const frozen = Math.max(0, kept.length - 3)
   let frozenStamps: number | undefined

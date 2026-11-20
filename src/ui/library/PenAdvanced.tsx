@@ -5,6 +5,7 @@ import { editPoints, opacityPressureCurve, validCurve } from '../../model/curve'
 import type { Pen } from '../../model/pen'
 import { type BrushPreset, sharedBrushPresets } from '../../storage/brushPresets'
 import { CurveEditor } from '../CurveEditor'
+import { isStampTool } from '../../render/pencilTexture'
 
 type Props = { pen: Pen; onChange: (patch: Partial<Pen>) => void }
 
@@ -123,7 +124,7 @@ export function PenAdvancedPanel({ pen, onChange }: Props) {
   }
   const highlighter = pen.tool === 'highlighter'
   // highlighter: the width curve only; tape: none; the density curve only for a textured tool
-  const shown = pen.tool === 'tape' ? [] : CURVES.filter((c) => c.name === 'pressure' || (!highlighter && (c.name !== 'densityPressure' || b.texture === 'pencil')))
+  const shown = pen.tool === 'tape' ? [] : CURVES.filter((c) => c.name === 'pressure' || (!highlighter && (c.name !== 'densityPressure' || b.texture === 'pencil' || isStampTool(pen.tool))))
   return (
     <div className="pen-adv-col" role="group" aria-label={t('editor.brush.advanced')}>
       {shown.map((c) => {

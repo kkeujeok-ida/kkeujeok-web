@@ -1,7 +1,7 @@
 // Note model (spec note-format.md, note.formatVersion). A note is plain JSON
 // so fields this client does not know ride along untouched at every level.
 import { round2 } from './number'
-import { PEN_TOOLS, type PenTool } from './pen'
+import type { PenTool } from './pen'
 import { isKnownBackground } from './pdfRules'
 import { validCanvasBackground } from './canvasRules'
 
@@ -60,12 +60,13 @@ const isStr = (v: unknown): v is string => typeof v === 'string'
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v)
 
+const V3_TOOLS: readonly string[] = ['pen', 'highlighter', 'fountain', 'pencil', 'tape']
 // version >= 4: any string tool is kept (spec/brush-kinds.md); drawing the new kinds is Story 35.3.
 function validElement(e: unknown, version: number = SUPPORTED_FORMAT_VERSION): boolean {
   if (!isObj(e) || !isStr(e.id) || !isStr(e.type)) return false
   if (e.type !== 'stroke') return true
   return (
-    (version >= 4 ? isStr(e.tool) : PEN_TOOLS.includes(e.tool as PenTool)) &&
+    (version >= 4 ? isStr(e.tool) : V3_TOOLS.includes(e.tool as string)) &&
     isStr(e.color) &&
     isNum(e.width) &&
     typeof e.usePressure === 'boolean' &&

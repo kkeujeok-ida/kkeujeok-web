@@ -1,6 +1,8 @@
 import type { Key } from '../i18n'
 
-export const PEN_TOOLS = ['pen', 'highlighter', 'fountain', 'pencil', 'tape'] as const
+export const PEN_TOOLS = ['pen', 'highlighter', 'fountain', 'pencil', 'tape', 'marker', 'airbrush', 'paintbrush', 'watercolor', 'crayon', 'charcoal', 'spray'] as const
+/** The seven brush kinds of Epic 35 (spec brush-kinds.md). A stroke of another `tool` is a newer app's: kept, drawn as a pen. */
+export const KIND_TOOLS = ['airbrush', 'marker', 'paintbrush', 'watercolor', 'crayon', 'charcoal', 'spray'] as const
 export type PenTool = (typeof PEN_TOOLS)[number]
 
 // A pen slot as the toolbar holds it (spec pen.md `pen.defaultSlots`).
@@ -34,6 +36,13 @@ export const PEN_WIDTH: Record<PenTool, { min: number; max: number }> = {
   fountain: { min: 0.5, max: 8 },
   pencil: { min: 0.5, max: 6 },
   tape: { min: 8, max: 30 },
+  airbrush: { min: 4, max: 60 },
+  marker: { min: 2, max: 40 },
+  paintbrush: { min: 1, max: 40 },
+  watercolor: { min: 4, max: 60 },
+  crayon: { min: 2, max: 30 },
+  charcoal: { min: 2, max: 40 },
+  spray: { min: 6, max: 80 },
 }
 
 /** Width default and `usePressure` default per tool (spec pen.md). */
@@ -43,6 +52,13 @@ export const PEN_DEFAULTS: Record<PenTool, { width: number; usePressure: boolean
   fountain: { width: 1.5, usePressure: true },
   pencil: { width: 1.5, usePressure: true },
   tape: { width: 20, usePressure: false },
+  airbrush: { width: 20, usePressure: true },
+  marker: { width: 10, usePressure: false },
+  paintbrush: { width: 6, usePressure: true },
+  watercolor: { width: 16, usePressure: true },
+  crayon: { width: 8, usePressure: true },
+  charcoal: { width: 10, usePressure: true },
+  spray: { width: 24, usePressure: false },
 }
 
 /** The palette (and stored-palette key) a tool uses: tape draws with the highlighter's (spec pen.md `pen.kinds`). */

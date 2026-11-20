@@ -66,7 +66,8 @@ export type PlanInput = {
 }
 
 /** A page with an answer tape is exported as one raster (spec/export.md "Answer tape"). */
-export const hasTape = (p: { elements: ReadonlyArray<Record<string, any>> }): boolean => p.elements.some((e) => e?.type === 'stroke' && e.tool === 'tape')
+const RASTER_TOOLS = new Set(['tape', 'airbrush', 'marker', 'paintbrush', 'watercolor', 'crayon', 'charcoal', 'spray']) // the Epic 35 kinds too (brush-kinds.md)
+export const hasTape = (p: { elements: ReadonlyArray<Record<string, any>> }): boolean => p.elements.some((e) => e?.type === 'stroke' && RASTER_TOOLS.has(e.tool))
 
 const byCodeUnit = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
 const isWs = (c: string) => trimTitle(c) === ''

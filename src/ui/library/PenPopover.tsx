@@ -15,7 +15,7 @@ const AMP = 8
 const MARGIN = 32 // room for the round caps
 const SCALE = 3 // the preview is drawn this much thicker than the page
 const PALETTE_COLUMNS = 8 // 37 px cells (spec/brush.md "Sizes"): more fit in a row than the 6 of the model
-const TOOLS: PenTool[] = ['pen', 'highlighter', 'fountain', 'pencil', 'tape']
+const TOOLS: PenTool[] = ['pen', 'highlighter', 'fountain', 'pencil', 'tape', 'marker', 'airbrush', 'paintbrush', 'watercolor', 'crayon', 'charcoal', 'spray']
 
 // A wave whose pressure rises and falls: flat when "use pressure" is off. The highlighter is the chisel rectangles in one path.
 function previewPath(pen: Pen): string {
@@ -164,7 +164,7 @@ export function PenPopover({ pen, anchor, tool, recent, canDelete, onChange, onR
           />
         ) : (
           <>
-        {shapeRow ?? [TOOLS].map((row, r) => (
+        {shapeRow ?? [TOOLS.slice(0, 6), TOOLS.slice(6)].map((row, r) => (
           <div key={r} className="pen-tool-switch" role="radiogroup" aria-label={t('editor.toolKind')}>
             {row.map((k, i) => {
               const pick = () => onChange({ tool: k }) // the same kind again resets the width (pen.switchKind)
@@ -177,7 +177,7 @@ export function PenPopover({ pen, anchor, tool, recent, canDelete, onChange, onR
                   aria-checked={pen.tool === k}
                   aria-label={t(`editor.tool.${k}`)}
                   title={t(`editor.tool.${k}`)}
-                  tabIndex={pen.tool === k || (i === 0 && !row.includes(pen.tool)) ? 0 : -1}
+                  tabIndex={pen.tool === k ? 0 : -1}
                   onClick={pick}
                   onKeyDown={(e) => {
                     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {

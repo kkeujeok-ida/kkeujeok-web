@@ -200,7 +200,7 @@ export function NoteEditor({
   const pensRef = useRef(pens)
   pensRef.current = pens
   // The slot last used per tool (P / H pick it); carried through moves and deletes with the slot.
-  const lastUsed = useRef<Record<PenTool, number | null>>({ pen: null, highlighter: null, fountain: null, pencil: null, tape: null })
+  const lastUsed = useRef<Record<PenTool, number | null>>(Object.fromEntries(PEN_TOOLS.map((k) => [k, null])) as Record<PenTool, number | null>)
   useEffect(() => {
     const p = pens[selected]
     if (p) lastUsed.current[p.tool] = selected

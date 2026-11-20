@@ -22,7 +22,7 @@ export type BrushCurves = {
 const LINEAR = [1 / 3, 1 / 3, 2 / 3, 2 / 3]
 
 /** Default opacity of a tool; the highlighter layer alpha. */
-export const toolOpacity = (tool: unknown) => (tool === 'highlighter' ? 0.4 : 1)
+export const toolOpacity = (tool: unknown) => (tool === 'highlighter' ? 0.4 : tool === 'marker' ? 0.8 : 1)
 
 export function brushResolve(tool: unknown, brush: unknown): BrushParams {
   const b = brush && typeof brush === 'object' && !Array.isArray(brush) ? (brush as Record<string, unknown>) : {}

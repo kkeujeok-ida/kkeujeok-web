@@ -2240,6 +2240,10 @@ h1 {
   gap: var(--spacing-2);
 }
 
+.pen-tool-switch + .pen-tool-switch {
+  margin-top: var(--spacing-2);
+}
+
 .pen-tool-switch [role='radio'] {
   flex: 1;
   min-height: var(--spacing-hit-min-web);

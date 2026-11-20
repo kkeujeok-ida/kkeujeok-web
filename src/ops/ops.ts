@@ -371,7 +371,7 @@ function strokeOp(note: Note, op: Op, ctx: Ctx): OpResult {
     const el = r.page.elements[i] as El
     // Each stroke is clamped to its own tool's range (spec/ops.md).
     if (color) el.color = op.color
-    else el.width = Math.min(PEN_WIDTH[el.tool as PenTool].max, Math.max(PEN_WIDTH[el.tool as PenTool].min, width))
+    else if (el.tool as string in PEN_WIDTH) el.width = Math.min(PEN_WIDTH[el.tool as PenTool].max, Math.max(PEN_WIDTH[el.tool as PenTool].min, width)) // an unknown tool keeps its width (brush-kinds.md)
   }
   touch(r.page, ctx)
   return { note: next, inverse: { op: 'replaceElements', pageId: op.pageId, elements: before } }

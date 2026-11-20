@@ -96,12 +96,28 @@ export class PencilWalk {
   s = 0
 }
 
+/** One row of the parameter table of spec/brush-kinds.md (the pencil row is the numbers of `stroke.texture.stamps`). */
+export type StampKind = { tip: 'grain' | 'soft' | 'disc'; v: number; minR: number; maxR: number; sizeMul: number; sizeJ: number; off: number; along: number; randomAngle: boolean; a: number; aJ: number; dBase: number; dSlope: number; sp0: number; sp1: number; count: number; scatter: number; speed: number }
+const K = (tip: StampKind['tip'], v: number, minR: number, maxR: number, sizeMul: number, sizeJ: number, off: number, along: number, randomAngle: boolean, a: number, aJ: number, dBase: number, dSlope: number, sp0: number, sp1: number, count: number, scatter: number, speed: number): StampKind => ({ tip, v, minR, maxR, sizeMul, sizeJ, off, along, randomAngle, a, aJ, dBase, dSlope, sp0, sp1, count, scatter, speed })
+export const STAMP_KINDS: Record<string, StampKind> = {
+  pencil: K('grain', 3, 0.6, 1.3, 1.6, 0.3, 0.25, 0.3, true, 0.45, 0.6, 0.35, 0.6, 0.9, 0.12, 1, 0, 0),
+  airbrush: K('soft', 1, 0.8, 1.2, 2, 0, 0, 0, false, 0.1, 0, 0.5, 0.5, 0.3, 0.1, 1, 0, 0),
+  paintbrush: K('disc', 1, 0.2, 1.5, 1, 0.1, 0, 0, false, 0.85, 0.1, 0.6, 0.4, 0.25, 0.08, 1, 0, 0.35),
+  watercolor: K('soft', 1, 0.7, 1.3, 2.4, 0.4, 0.35, 0.3, true, 0.06, 0.5, 0.4, 0.6, 0.35, 0.12, 1, 0, 0),
+  crayon: K('grain', 3, 0.8, 1.15, 1.8, 0.3, 0.3, 0.3, true, 0.55, 0.5, 0.5, 0.4, 0.5, 0.2, 1, 0, 0),
+  charcoal: K('grain', 3, 0.5, 1.6, 2.2, 0.6, 0.45, 0.4, true, 0.35, 0.8, 0.25, 0.75, 0.8, 0.15, 1, 0, 0),
+  spray: K('disc', 1, 0.8, 1.2, 0.12, 0.5, 0, 0, true, 0.7, 0.4, 0.5, 0.5, 0.9, 0.3, 8, 0.5, 0),
+}
+/** True for a tool drawn with the stamp engine (pencil and the six stamp kinds). */
+export const isStampTool = (tool: unknown): boolean => typeof tool === 'string' && Object.hasOwn(STAMP_KINDS, tool)
+
 /**
- * Spec rule `stroke.texture.stamps` (stamps v2). `curve` and `densityCurve` turn a stored pressure into `q` (size) and `qd` (step); null is the
+ * Spec rule `stroke.texture.stamps` (stamps v2) with the numbers of `tool` (`brush.kinds.stamps`; an unknown tool is the pencil). `curve` and `densityCurve` turn a stored pressure into `q` (size) and `qd` (step); null is the
  * clamped pressure. `alphaOf` gives the alpha factor `O` of a point (brush.alpha); null uses `opacityFactor`. With `live` and a `walk`, only the
  * stamps new since the walk's last call are returned (append-only, so the earlier ones stay valid). `nominal` collects the nominal `s` of each.
  */
 export function pencilStampsV2(o: {
+  tool?: string
   id: string
   width: number
   usePressure: boolean
@@ -115,12 +131,16 @@ export function pencilStampsV2(o: {
   walk?: PencilWalk
   nominal?: number[]
 }): PencilStampV2[] {
+  const kd = (o.tool !== undefined && isStampTool(o.tool) ? STAMP_KINDS[o.tool] : undefined) ?? STAMP_KINDS.pencil!
   const { id, width, usePressure, points, density = 1, opacityFactor = 1, live = false, curve = null, densityCurve = null, alphaOf, nominal } = o
   const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
-  const xs: number[] = [], ys: number[] = [], qs: number[] = [], ds: number[] = [], os: number[] = []
+  const xs: number[] = [], ys: number[] = [], qs: number[] = [], ds: number[] = [], os: number[] = [], ts: number[] = []
+  let allT = true
   for (const p of points) {
     const x = p[0]!, y = p[1]!
     if (xs.length && Math.hypot(x - xs[xs.length - 1]!, y - ys[ys.length - 1]!) < 0.01) continue
+    if (typeof p[3] === 'number' && Number.isFinite(p[3])) ts.push(p[3])
+    else allT = false
     const v = p[2]
     const pr = !usePressure || typeof v !== 'number' || !Number.isFinite(v) ? 0.5 : v
     xs.push(x); ys.push(y)
@@ -133,6 +153,14 @@ export function pencilStampsV2(o: {
   const cum = [0]
   for (let i = 1; i < n; i++) cum.push(cum[i - 1]! + Math.hypot(xs[i]! - xs[i - 1]!, ys[i]! - ys[i - 1]!))
   const total = cum[n - 1]!
+  // Speed factor g_i per kept point; 1 when the kind ignores speed or a t is missing.
+  const gs: number[] = new Array(n).fill(1)
+  if (kd.speed > 0 && allT && n > 1) {
+    const vs = [0]
+    for (let i = 1; i < n; i++) vs.push((cum[i]! - cum[i - 1]!) / Math.max(1, ts[i]! - ts[i - 1]!))
+    vs[0] = vs[1]!
+    for (let i = 0; i < n; i++) gs[i] = 1 - kd.speed * Math.min(1, vs[i]! / 2)
+  }
   const seed = fnv1a(id)
   const w0 = o.walk ?? new PencilWalk()
   let { seg, s, k } = w0
@@ -155,36 +183,44 @@ export function pencilStampsV2(o: {
     const last = !live && !(s < total - 1e-9)
     if (last) s = total
     const q = lerp(qs, seg, s), qd = lerp(ds, seg, s)
-    const w = width * (q < 0.5 ? 0.6 + 0.8 * q : 0.7 + 0.6 * q)
-    const d = clamp(0.35 + 0.6 * qd, 0, 1) * density
-    const step = Math.max(0.3, w * (0.9 - 0.78 * d))
+    const w = width * (q < 0.5 ? kd.minR + (1 - kd.minR) * 2 * q : 1 + (kd.maxR - 1) * (2 * q - 1)) * lerp(gs, seg, s)
+    const d = clamp(kd.dBase + kd.dSlope * qd, 0, 1) * density
+    const step = Math.max(0.3, w * (kd.sp0 - (kd.sp0 - kd.sp1) * d))
     if (live && !(s < total - 1e-9 && s + 0.3 * step < total - 1e-9)) break
-    let x = (seed ^ k) >>> 0 || 1
-    const draw = () => {
-      x = (x ^ (x << 13)) >>> 0
-      x = (x ^ (x >>> 17)) >>> 0
-      x = (x ^ (x << 5)) >>> 0
-      return x / 4294967296
+    for (let m = 0; m < kd.count; m++) {
+      let x = (seed ^ (k * kd.count + m)) >>> 0 || 1
+      const draw = () => {
+        x = (x ^ (x << 13)) >>> 0
+        x = (x ^ (x >>> 17)) >>> 0
+        x = (x ^ (x << 5)) >>> 0
+        return x / 4294967296
+      }
+      const u1 = draw(), u2 = draw(), u3 = draw(), u4 = draw(), u5 = draw(), u6 = draw()
+      const sp = clamp(s + (2 * u6 - 1) * kd.along * step, 0, total)
+      const g = segOf(seg, sp)
+      let tx = 1, ty = 0
+      if (n > 1) {
+        const len = cum[g + 1]! - cum[g]!
+        tx = (xs[g + 1]! - xs[g]!) / len
+        ty = (ys[g + 1]! - ys[g]!) / len
+      }
+      const off = (2 * u1 - 1) * kd.off * w
+      let cx = lerp(xs, g, sp) + off * -ty, cy = lerp(ys, g, sp) + off * tx
+      if (kd.scatter > 0) {
+        const r = kd.scatter * w * Math.sqrt(u1)
+        cx += r * Math.cos(2 * Math.PI * u2)
+        cy += r * Math.sin(2 * Math.PI * u2)
+      }
+      out.push({
+        x: round2(cx),
+        y: round2(cy),
+        size: round2(kd.sizeMul * w * (1 - kd.sizeJ / 2 + kd.sizeJ * u4)),
+        angle: kd.randomAngle ? round2(u2 * 360) : 0,
+        alpha: Math.round(kd.a * (1 - kd.aJ / 2 + kd.aJ * u5) * lerp(os, g, sp) * 10000) / 10000,
+        variant: Math.min(kd.v - 1, Math.floor(u3 * kd.v)),
+      })
+      nominal?.push(s)
     }
-    const u1 = draw(), u2 = draw(), u3 = draw(), u4 = draw(), u5 = draw(), u6 = draw()
-    const sp = clamp(s + (2 * u6 - 1) * 0.3 * step, 0, total)
-    const g = segOf(seg, sp)
-    let tx = 1, ty = 0
-    if (n > 1) {
-      const len = cum[g + 1]! - cum[g]!
-      tx = (xs[g + 1]! - xs[g]!) / len
-      ty = (ys[g + 1]! - ys[g]!) / len
-    }
-    const off = (2 * u1 - 1) * 0.25 * w
-    out.push({
-      x: round2(lerp(xs, g, sp) + off * -ty),
-      y: round2(lerp(ys, g, sp) + off * tx),
-      size: round2(1.6 * w * (0.85 + 0.3 * u4)),
-      angle: round2(u2 * 360),
-      alpha: Math.round(0.45 * (0.7 + 0.6 * u5) * lerp(os, g, sp) * 10000) / 10000,
-      variant: Math.min(2, Math.floor(u3 * 3)),
-    })
-    nominal?.push(s)
     if (last) break
     s += step
     k++
@@ -247,6 +283,35 @@ export class PencilTextures {
       })
       if (this.tinted.size > 64) this.tinted.clear()
       this.tinted.set(color, t)
+    }
+    return t
+  }
+  /** Tip images of stamp tool `tool` in `color`, by variant: grain tips are the loaded stamps (null until loaded), disc and soft are drawn (no asset). */
+  tipsFor(tool: unknown, color: string): CanvasImageSource[] | null {
+    const tip = typeof tool === 'string' ? STAMP_KINDS[tool]?.tip : undefined
+    if (tip !== 'disc' && tip !== 'soft') return this.tint(color)
+    const key = `${tip}${color}`
+    let t = this.tinted.get(key)
+    if (!t) {
+      const c = document.createElement('canvas')
+      c.width = c.height = 128
+      const g = c.getContext('2d')
+      if (!g) return null
+      if (tip === 'disc') {
+        g.fillStyle = color
+        g.beginPath()
+        g.arc(64, 64, 64, 0, Math.PI * 2)
+        g.fill()
+      } else {
+        // alpha (1 - r)^2 from the centre to the rim (brush-kinds.md "Tips")
+        const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64)
+        for (const r of [0, 0.25, 0.5, 0.75, 1]) gr.addColorStop(r, `${color}${Math.round((1 - r) ** 2 * 255).toString(16).padStart(2, '0')}`)
+        g.fillStyle = gr
+        g.fillRect(0, 0, 128, 128)
+      }
+      t = [c]
+      if (this.tinted.size > 64) this.tinted.clear()
+      this.tinted.set(key, t)
     }
     return t
   }

@@ -37,7 +37,7 @@ import { layoutText, type LineBox } from '../src/model/textLayout'
 import { liveFreeze, snapScale } from '../src/render/pagePainter'
 import { pageBackground } from '../src/render/pageBackground'
 import { strokeOutline, strokeOutlineFor } from '../src/render/strokeOutline'
-import { pencilDensity, pencilStamps, pencilStampsV2, type PencilStampV2 } from '../src/render/pencilTexture'
+import { STAMP_KINDS, pencilDensity, pencilStamps, pencilStampsV2, type PencilStampV2 } from '../src/render/pencilTexture'
 import { effectiveView, migrateView, type PageViewMode } from '../src/storage/viewMode'
 import { layoutSlots, pageSnap } from '../src/render/viewLayout'
 import { hasUnsentRule } from '../src/sync/hasUnsent'
@@ -330,10 +330,26 @@ const runners: Record<string, (c: Case) => void | Promise<void>> = {
       expect(Math.abs(got[k]!.alpha - w.alpha!), `${k} alpha`).toBeLessThanOrEqual(0.01 + 1e-9)
     }
   },
+  'brush.kinds.params': ({ input, expected }) => {
+    const tool = (input as { tool: PenTool }).tool
+    const k = STAMP_KINDS[tool]
+    expect({
+      tool,
+      engine: k ? 'stamps' : 'band',
+      width: { ...PEN_WIDTH[tool], default: PEN_DEFAULTS[tool].width, step: 0.1 },
+      usePressureDefault: PEN_DEFAULTS[tool].usePressure,
+      opacityDefault: brushResolve(tool, undefined).opacity,
+      palette: paletteFamily(tool),
+      tip: k?.tip ?? null,
+      variants: k?.v ?? null,
+    }).toEqual(expected)
+  },
+  'brush.kinds.stamps': (c) => runners['stroke.texture.stamps']!(c),
+  'note.brushKinds': noteFormatVersion,
   'stroke.texture.stamps': ({ input, expected, tolerance }) => {
-    type In = { id: string; width: number; usePressure: boolean; points: number[][]; density?: number; opacityFactor?: number; live?: boolean }
+    type In = { tool?: string; id: string; width: number; usePressure: boolean; points: number[][]; density?: number; opacityFactor?: number; live?: boolean }
     const tol = tolerance! + 1e-9
-    const make = (m: In) => pencilStampsV2(m)
+    const make = (m: In) => pencilStampsV2({ ...m, tool: m.tool ?? (input as In).tool })
     const same = (g: PencilStampV2, w: PencilStampV2) =>
       g.variant === w.variant && (['x', 'y', 'size', 'angle'] as const).every((f) => Math.abs(g[f] - w[f]) <= tol) && Math.abs(g.alpha - w.alpha) <= 1e-3 + 1e-9
     const i = input as { fn?: string; short: In; long: In } & In
@@ -635,10 +651,6 @@ const PENDING: string[] = [
   // note.penKinds, stroke.outline.fountain), 24.5 (pencil), 24.7 (tape).
   // Epic 25/26 (Stories 25.1, 26.1): runners arrive with the 25.x and 26.x web stories.
   'note.shape',
-  // Story 35.1: runners arrive with Story 35.3 (web).
-  'brush.kinds.params',
-  'brush.kinds.stamps',
-  'note.brushKinds',
   // Library rules (Story 7.1) arrive with the web stories 7.4, 7.6, 7.8, 7.10.
 ]
 

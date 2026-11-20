@@ -239,7 +239,7 @@ export const strokeOutlineFor = (
     ? strokeOutline(width, usePressure, points, curve, 0.2, 1.6, true, false, sizeOf, taperHead, taperTail, from, to, grid)
     : tool === 'pencil'
       ? strokeOutline(width, usePressure, points, curve, 0.6, 1.3, false, false, sizeOf, true, true, from, to, grid)
-      : tool === 'tape'
+      : tool === 'tape' || tool === 'marker'
         ? strokeOutline(width, usePressure, points, curve, 0.5, 1, false, true, undefined, true, true, from, to, grid)
         : strokeOutline(width, usePressure, points, curve, MIN_RATIO, MAX_RATIO, false, false, sizeOf, true, true, from, to, grid)
 
