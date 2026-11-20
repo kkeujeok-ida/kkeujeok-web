@@ -15,7 +15,7 @@ export type PanelSide = 'left' | 'right'
 export const DEFAULT_PANEL_SIDE: PanelSide = 'right'
 /** Below this window width the panel overlays the canvas instead of taking room from it. */
 export const OVERLAY_BELOW_PX = 840
-const BACKGROUNDS = ['plain', 'lined', 'grid', 'dot', 'grid-s', 'cornell', 'lined-wide'] as const
+const BACKGROUNDS = ['plain', 'lined', 'grid', 'dot', 'grid-s', 'dot-s', 'cornell', 'lined-wide'] as const
 /** The next / previous enabled item of a menu, wrapping; Home and End jump. */
 function menuKey(e: ReactKeyEvent, root: HTMLElement | null): boolean {
   const items = [...(root?.querySelectorAll<HTMLElement>('[role^="menuitem"]:not([aria-disabled="true"])') ?? [])]

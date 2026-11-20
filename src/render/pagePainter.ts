@@ -615,7 +615,7 @@ export function paintPage(
     // A highlighter multiplied onto black paper vanishes: it composites source-over there (spec invert.md).
     const hlOver = !canvasBg && !isCustomBackground(page.background) && patternOf(page.background) === page.background && effectivePaper(page.paper) === 'black'
     // A huge page would make the pattern explode: paper only past this count.
-    const count = name === 'dot' ? (w / 28) * (h / 28) : name === 'grid' ? (w + h) / 28 : name === 'grid-s' ? (w + h) / 14 : h / 28
+    const count = name === 'dot' ? (w / 28) * (h / 28) : name === 'dot-s' ? (w / 14) * (h / 14) : name === 'grid' ? (w + h) / 28 : name === 'grid-s' ? (w + h) / 14 : h / 28
     const custom = isCustomBackground(page.background) // no paper, no pattern: the image is the ground
     const bg = custom || count > MAX_BACKGROUND_ITEMS ? pageBackground('plain', w, h, custom ? 'white' : page.paper) : pageBackground(name, w, h, page.paper)
     if (bgv !== 'transparent') {

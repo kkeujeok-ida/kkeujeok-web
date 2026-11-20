@@ -36,6 +36,7 @@
   "library.background.grid": "Grid",
   "library.background.dot": "Dots",
   "library.background.grid-s": "Small grid",
+  "library.background.dot-s": "Small dot",
   "library.background.cornell": "Cornell",
   "library.background.lined-wide": "Wide lined",
   "library.paper": "Paper color",

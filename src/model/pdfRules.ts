@@ -9,7 +9,7 @@ export const PDF_MAX_PAGES = 500
 /** First 5 bytes of a PDF (`%PDF-`) as hex. */
 export const PDF_HEAD_HEX = '255044462d'
 
-const PATTERNS = ['plain', 'lined', 'grid', 'dot', 'grid-s', 'cornell', 'lined-wide']
+const PATTERNS = ['plain', 'lined', 'grid', 'dot', 'grid-s', 'dot-s', 'cornell', 'lined-wide']
 type Obj = Record<string, unknown>
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 const rect = (v: unknown): v is number[] => Array.isArray(v) && v.length === 4 && v.every(num)

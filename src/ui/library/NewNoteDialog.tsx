@@ -13,6 +13,7 @@ const BACKGROUND_LABEL: Record<(typeof BACKGROUNDS)[number], Key> = {
   grid: 'library.background.grid',
   dot: 'library.background.dot',
   'grid-s': 'library.background.grid-s',
+  'dot-s': 'library.background.dot-s',
   cornell: 'library.background.cornell',
   'lined-wide': 'library.background.lined-wide',
 }

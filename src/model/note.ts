@@ -6,7 +6,7 @@ import { isKnownBackground } from './pdfRules'
 import { validCanvasBackground } from './canvasRules'
 
 export const SUPPORTED_FORMAT_VERSION = 3
-export const BACKGROUNDS = ['plain', 'lined', 'grid', 'dot', 'grid-s', 'cornell', 'lined-wide'] as const
+export const BACKGROUNDS = ['plain', 'lined', 'grid', 'dot', 'grid-s', 'dot-s', 'cornell', 'lined-wide'] as const
 export const PAPERS = ['white', 'cream', 'black'] as const
 export type Paper = (typeof PAPERS)[number]
 

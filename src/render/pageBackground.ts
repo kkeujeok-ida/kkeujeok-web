@@ -22,6 +22,19 @@ const COLORS: Record<Paper, { paper: string; line: string; dot: string }> = {
   black: { paper: '#16171a', line: '#3a3d44', dot: '#555963' },
 }
 
+/** Centered positions along a length (spec page-background.md `ticks`): the pattern mirrors about the middle. */
+function ticks(len: number, step: number): number[] {
+  const L = round2(len)
+  const n = Math.floor(L / step)
+  const m = (L - n * step) / 2
+  const out: number[] = []
+  for (let k = 0; k <= n; k++) {
+    const p = m + step * k
+    if (p > 0 && p < L) out.push(round2(p))
+  }
+  return out
+}
+
 function build(background: string, w: number, h: number, paper: Paper): PageBackground {
   const width = round2(w)
   const height = round2(h)
@@ -37,8 +50,8 @@ function build(background: string, w: number, h: number, paper: Paper): PageBack
     case 'grid':
     case 'grid-s': {
       const s = background === 'grid' ? STEP : 14
-      for (let x = s; x < w; x += s) lines.push([x, 0, x, height])
-      for (let y = s; y < h; y += s) lines.push([0, y, width, y])
+      for (const x of ticks(w, s)) lines.push([x, 0, x, height])
+      for (const y of ticks(h, s)) lines.push([0, y, width, y])
       break
     }
     case 'cornell': {
@@ -49,8 +62,11 @@ function build(background: string, w: number, h: number, paper: Paper): PageBack
       break
     }
     case 'dot':
-      for (let y = STEP; y < h; y += STEP) for (let x = STEP; x < w; x += STEP) dots.push([x, y])
+    case 'dot-s': {
+      const s = background === 'dot' ? STEP : 14
+      for (const y of ticks(h, s)) for (const x of ticks(w, s)) dots.push([x, y])
       break
+    }
   }
   const c = COLORS[paper]
   return { paper: c.paper, lineColor: c.line, lineWidth: 0.5, lines, dotColor: c.dot, dotRadius: 0.75, dots }
