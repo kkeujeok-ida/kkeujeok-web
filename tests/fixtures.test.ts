@@ -14,7 +14,7 @@ import { round2 } from '../src/model/number'
 import { PEN_DEFAULTS, PEN_PALETTE, PEN_WIDTH, colorNameKey, defaultPenSlots, paletteFamily, switchKind, type Pen, type PenTool } from '../src/model/pen'
 import { resources } from '../src/i18n'
 import { drawPressure, radiusFactor } from '../src/model/pressureCurve'
-import { advancedParams, brushAssetAccept, brushAssetAlpha, brushReferenced, stabilizePoints } from '../src/model/brushAdvanced'
+import { advancedParams, brushAssetAccept, brushAssetAlpha, brushBlend, brushPackageBuild, brushPackageCheck, brushReferenced, stabilizePoints } from '../src/model/brushAdvanced'
 import { advancedStamps } from '../src/render/advancedStamps'
 import { brushAlpha, brushLegacyTilt, brushResolve } from '../src/model/brush'
 import { type CurveEditOp, curveEdit, curveEval, curveToPoints, opacityPressureCurve } from '../src/model/curve'
@@ -399,6 +399,14 @@ const runners: Record<string, (c: Case) => void | Promise<void>> = {
     } else if (i.fn === 'referenced') expect(brushReferenced(i.note)).toEqual(expected)
     else expect(brushAssetAccept(i)).toEqual(expected)
   },
+  'brush.advanced.blend': ({ input, expected }) => {
+    const i = input as { tool: string; brush?: unknown; dark?: boolean }
+    expect(brushBlend(i.tool, i.brush, i.dark ?? false)).toEqual(expected)
+  },
+  'brush.advanced.package': ({ input, expected }) => {
+    const i = input as { fn: string }
+    expect(i.fn === 'build' ? brushPackageBuild(input as never) : brushPackageCheck(input as never)).toEqual(expected)
+  },
   'note.brushAdvanced': noteFormatVersion,
   'brush.kinds.stamps': (c) => runners['stroke.texture.stamps']!(c),
   'note.brushKinds': noteFormatVersion,
@@ -719,9 +727,6 @@ const PENDING: string[] = [
   // note.penKinds, stroke.outline.fountain), 24.5 (pencil), 24.7 (tape).
   // Epic 25/26 (Stories 25.1, 26.1): runners arrive with the 25.x and 26.x web stories.
   'note.shape',
-  // Story 36.1: the blend and package runners arrive with 36.9/36.11 (web).
-  'brush.advanced.blend',
-  'brush.advanced.package',
   // Library rules (Story 7.1) arrive with the web stories 7.4, 7.6, 7.8, 7.10.
 ]
 

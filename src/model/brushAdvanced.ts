@@ -127,3 +127,71 @@ export function brushReferenced(note: { pages?: readonly { elements?: readonly u
   for (const p of note.pages ?? []) for (const e of p.elements ?? []) if (isObj(e) && e.type === 'stroke') brushAssetRefs(e.brush).forEach((h) => set.add(h))
   return [...set].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
 }
+
+// ---- brush.advanced.blend
+export type BlendName = 'normal' | 'multiply' | 'screen' | 'overlay' | 'darken' | 'lighten'
+const BLEND: Record<BlendName, [string, string]> = {
+  normal: ['srcOver', 'source-over'],
+  multiply: ['multiply', 'multiply'],
+  screen: ['screen', 'screen'],
+  overlay: ['overlay', 'overlay'],
+  darken: ['darken', 'darken'],
+  lighten: ['lighten', 'lighten'],
+}
+const MIRROR: Record<BlendName, BlendName> = { normal: 'normal', multiply: 'screen', screen: 'multiply', overlay: 'overlay', darken: 'lighten', lighten: 'darken' }
+export const BLEND_NAMES = Object.keys(BLEND) as BlendName[]
+
+/** The blend name `brush` stores, or `normal` for an absent or unknown value (the stored value is never touched). */
+export const brushBlendName = (brush: unknown): BlendName =>
+  isObj(brush) && typeof brush.blend === 'string' && Object.hasOwn(BLEND, brush.blend) ? (brush.blend as BlendName) : 'normal'
+
+/** `brush.advanced.blend`: the effective mode of a stroke layer. `dark`: a dark ground (the highlighter draws source-over there). */
+export function brushBlend(tool: unknown, brush: unknown, dark = false): { blend: BlendName; flutter: string; canvas: string } {
+  const name: BlendName = tool === 'highlighter' ? (dark ? 'normal' : 'multiply') : tool === 'tape' ? 'normal' : dark ? MIRROR[brushBlendName(brush)] : brushBlendName(brush)
+  return { blend: name, flutter: BLEND[name][0], canvas: BLEND[name][1] }
+}
+
+// ---- brush.advanced.package
+export type PackageFacts = { sha256: string; head: string; size: number; width: number; height: number }
+export type PackageError = 'tooLarge' | 'notGzip' | 'notJson' | 'wrongFormat' | 'unsupportedVersion' | 'badTool' | 'badName' | 'badBrush' | 'badAssets' | 'tooManyAssets' | 'assetMissing' | 'hashMismatch' | 'assetRejected'
+export const BRUSH_FILE_BYTES = 8388608
+const byUnit = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
+
+/** `fn: "check"`: validates a read `.kkjbrush` (the client decodes each asset entry into `facts`, `null` when it cannot). */
+export function brushPackageCheck(o: { container: 'ok' | 'notGzip' | 'notJson'; gzipSize: number; json: unknown; facts: Record<string, PackageFacts | null | undefined> }):
+  | { ok: true; tool: string; name: string | null; brush: Record<string, unknown>; assets: string[] }
+  | { ok: false; error: PackageError; asset?: string; reason?: string } {
+  const fail = (error: PackageError, asset?: string, reason?: string) => ({ ok: false as const, error, ...(asset && { asset }), ...(reason && { reason }) })
+  if (o.gzipSize > BRUSH_FILE_BYTES) return fail('tooLarge')
+  if (o.container !== 'ok') return fail(o.container)
+  const j = o.json
+  if (!isObj(j) || j.format !== 'kkeujeok-brush') return fail('wrongFormat')
+  if (j.version !== 1) return fail('unsupportedVersion')
+  if (typeof j.tool !== 'string' || j.tool === '') return fail('badTool')
+  if ('name' in j && (typeof j.name !== 'string' || j.name.length > 64)) return fail('badName')
+  if (!isObj(j.brush)) return fail('badBrush')
+  if ('assets' in j && !isObj(j.assets)) return fail('badAssets')
+  const assets = isObj(j.assets) ? j.assets : {}
+  if (Object.keys(assets).length > 4) return fail('tooManyAssets')
+  const refs = [...new Set(brushAssetRefs(j.brush))].sort(byUnit)
+  for (const h of refs) {
+    if (!Object.hasOwn(assets, h)) return fail('assetMissing', h)
+    const f = o.facts?.[h]
+    if (typeof assets[h] !== 'string' || !f) return fail('badAssets', h)
+    if (f.sha256 !== h) return fail('hashMismatch', h)
+    const a = brushAssetAccept(f)
+    if ('error' in a) return fail('assetRejected', h, a.error)
+  }
+  return { ok: true, tool: j.tool, name: typeof j.name === 'string' ? j.name : null, brush: j.brush, assets: refs }
+}
+
+/** `fn: "build"`: the package JSON of a brush; `assets` maps hash to the base64 of the stored bytes. */
+export function brushPackageBuild(o: { name?: string; tool: string; brush: unknown; assets: Record<string, string> }): { json: Record<string, unknown> } | { error: 'assetMissing'; asset: string } {
+  const refs = [...new Set(brushAssetRefs(o.brush))].sort(byUnit)
+  const out: Record<string, string> = {}
+  for (const h of refs) {
+    if (typeof o.assets?.[h] !== 'string') return { error: 'assetMissing', asset: h }
+    out[h] = o.assets[h]!
+  }
+  return { json: { format: 'kkeujeok-brush', version: 1, ...(o.name !== undefined && { name: o.name }), tool: o.tool, brush: o.brush, assets: out } }
+}

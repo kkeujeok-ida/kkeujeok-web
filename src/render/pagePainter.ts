@@ -19,6 +19,7 @@ import { type PencilStampV2, PencilTextures, PencilWalk, pencilDensity, pencilSt
 import { brushAssets } from './brushAssets'
 import { type StampPlan, stampPlan } from './advancedStamps'
 import { opacityPressureCurve } from '../model/curve'
+import { brushBlend } from '../model/brushAdvanced'
 import { meanPressure } from './strokeOutline'
 
 /** page point = (local - offset) / scale. Only 2.12 (zoom/pan) changes it. */
@@ -552,6 +553,30 @@ function stampsOf(s: Stroke, live = false, walk?: PencilWalk): PencilStampV2[] {
 
 /** A page-sized scratch layer for a grain stroke. */
 let scratch: HTMLCanvasElement | null = null
+let blendLayer: HTMLCanvasElement | null = null
+
+/**
+ * Draws a stroke with its blend mode (spec/brush-advanced.md `brush.advanced.blend`): the whole stroke goes into its own layer, which is composed
+ * onto `ctx` once, over everything already there. `dark`: a dark ground mirrors the mode. Normal (and highlighter, tape) draw straight into `ctx`.
+ * shortcut: the layer is as big as the canvas for every blended stroke; upgrade to the stroke's bounds if many blended strokes make frames slow.
+ */
+function blended(ctx: CanvasRenderingContext2D, s: { tool?: unknown; brush?: unknown }, dark: boolean, draw: (c: CanvasRenderingContext2D) => void) {
+  const mode = brushBlend(s.tool, s.brush, dark).canvas
+  const cv = ctx.canvas as HTMLCanvasElement
+  if (mode === 'source-over' || s.tool === 'highlighter' || s.tool === 'tape' || !cv?.width) return draw(ctx)
+  if (!blendLayer) blendLayer = document.createElement('canvas')
+  blendLayer.width = cv.width
+  blendLayer.height = cv.height
+  const g = blendLayer.getContext('2d')
+  if (!g) return draw(ctx)
+  g.setTransform(ctx.getTransform())
+  draw(g)
+  ctx.save()
+  ctx.setTransform(1, 0, 0, 1, 0, 0)
+  ctx.globalCompositeOperation = mode as GlobalCompositeOperation
+  ctx.drawImage(blendLayer, 0, 0)
+  ctx.restore()
+}
 
 /** A pen, fountain or pencil polygon through a custom texture: alpha times `1 - strength * (1 - G)`, the image tiled from the page's top-left (spec/brush-advanced.md "Grain"). */
 function paintGrain(ctx: CanvasRenderingContext2D, s: Stroke, path: Path2D, plan: StampPlan, fade: number, dark: boolean) {
@@ -610,8 +635,10 @@ function paintPencil(ctx: CanvasRenderingContext2D, s: Stroke, path: () => Path2
 /** One stroke drawn alone, as the pen popover preview: the stamps or grain of the pencil family, else the plain polygon. */
 export function paintStrokeAlone(ctx: CanvasRenderingContext2D, s: Stroke, textures: PencilTextures) {
   const bd = brushDraw(s)
-  if (s.tool === 'pencil' || bd.grain || bd.plan.texture === 'asset') paintPencil(ctx, s, () => strokePath(s), () => stampsOf(s), textures, 1, false)
-  else fill(ctx, strokePath(s), s.color, s.tool, bd.alpha * bandAlpha(s.tool), false)
+  blended(ctx, s, false, (c) => {
+    if (s.tool === 'pencil' || bd.grain || bd.plan.texture === 'asset') paintPencil(c, s, () => strokePath(s), () => stampsOf(s), textures, 1, false)
+    else fill(c, strokePath(s), s.color, s.tool, bd.alpha * bandAlpha(s.tool), false)
+  })
 }
 
 /** A 2D affine as canvas `transform(a, b, c, d, e, f)` takes it. */
@@ -795,9 +822,11 @@ export function paintPage(
           ctx.restore()
         } else {
           const bd = brushDraw(e)
-          if (e.tool === 'pencil' || bd.grain || bd.plan.texture === 'asset') paintPencil(ctx, e, () => cache.pathOf(e), () => cache.stampsOf(e), cache.textures, fa, dark)
-          else if (perPointAlpha(e)) fillAlphaPieces(ctx, cache.alphaOf(e), e.color, fa, dark)
-          else fill(ctx, cache.pathOf(e), e.color, e.tool, fa * bd.alpha * bandAlpha(e.tool), dark || (e.tool === 'highlighter' && hlOver))
+          blended(ctx, e, dark || hlOver, (c) => {
+            if (e.tool === 'pencil' || bd.grain || bd.plan.texture === 'asset') paintPencil(c, e, () => cache.pathOf(e), () => cache.stampsOf(e), cache.textures, fa, dark)
+            else if (perPointAlpha(e)) fillAlphaPieces(c, cache.alphaOf(e), e.color, fa, dark)
+            else fill(c, cache.pathOf(e), e.color, e.tool, fa * bd.alpha * bandAlpha(e.tool), dark || (e.tool === 'highlighter' && hlOver))
+          })
         }
         if (pcs) ctx.restore()
       } catch {
@@ -817,23 +846,25 @@ export function paintPage(
       try {
         const bd = brushDraw(live)
         const cached = !(live as { shape?: unknown }).shape // a shape has no pen points to freeze: built each frame
-        if (live.tool === 'pencil' || bd.grain || bd.plan.texture === 'asset') paintPencil(ctx, live, () => strokePath(live), () => (cached ? cache.live.stampsOf(live) : stampsOf(live)), cache.textures, 1, dark)
-        else if (cached && perPointAlpha(live)) {
-          cache.live.pathOf(live)
-          fillAlphaPieces(ctx, [...cache.live.frozenAlpha, ...cache.live.openAlpha], live.color, 1, dark)
-        } else if (!cached) fill(ctx, strokePath(live), live.color, live.tool, bd.alpha * bandAlpha(live.tool), dark || (live.tool === 'highlighter' && hlOver))
-        else {
-          const lp = cache.live.pathOf(live)
-          if ((live.tool as string) !== 'highlighter' && live.tool !== 'marker' && bd.alpha === 1) {
-            fill(ctx, lp.frozen, live.color, live.tool, 1, dark || (live.tool === 'highlighter' && hlOver))
-            fill(ctx, lp.open, live.color, live.tool, 1, dark || (live.tool === 'highlighter' && hlOver))
-          } else {
-            // one layer, so the overlap of the pieces is not drawn twice
-            const all = new Path2D(lp.frozen)
-            all.addPath(lp.open)
-            fill(ctx, all, live.color, live.tool, bd.alpha * bandAlpha(live.tool), dark || (live.tool === 'highlighter' && hlOver))
+        blended(ctx, live, dark || hlOver, (c) => {
+          if (live.tool === 'pencil' || bd.grain || bd.plan.texture === 'asset') paintPencil(c, live, () => strokePath(live), () => (cached ? cache.live.stampsOf(live) : stampsOf(live)), cache.textures, 1, dark)
+          else if (cached && perPointAlpha(live)) {
+            cache.live.pathOf(live)
+            fillAlphaPieces(c, [...cache.live.frozenAlpha, ...cache.live.openAlpha], live.color, 1, dark)
+          } else if (!cached) fill(c, strokePath(live), live.color, live.tool, bd.alpha * bandAlpha(live.tool), dark || (live.tool === 'highlighter' && hlOver))
+          else {
+            const lp = cache.live.pathOf(live)
+            if ((live.tool as string) !== 'highlighter' && live.tool !== 'marker' && bd.alpha === 1) {
+              fill(c, lp.frozen, live.color, live.tool, 1, dark || (live.tool === 'highlighter' && hlOver))
+              fill(c, lp.open, live.color, live.tool, 1, dark || (live.tool === 'highlighter' && hlOver))
+            } else {
+              // one layer, so the overlap of the pieces is not drawn twice
+              const all = new Path2D(lp.frozen)
+              all.addPath(lp.open)
+              fill(c, all, live.color, live.tool, bd.alpha * bandAlpha(live.tool), dark || (live.tool === 'highlighter' && hlOver))
+            }
           }
-        }
+        })
       } catch {
         // the stroke in progress is skipped for this frame
       }

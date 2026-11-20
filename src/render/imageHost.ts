@@ -8,6 +8,7 @@ import { userAssets, type UserKind } from '../storage/userAssets'
 import { brushReferenced } from '../model/brushAdvanced'
 import { brushAssets } from './brushAssets'
 import { type BrushImportError, importBrushImage } from './brushAssetImport'
+import { type BrushFile, type BrushFileError, exportBrushFile, importBrushFile } from './brushFile'
 import type { CustomError } from '../model/customRules'
 import type { AssetStore } from '../storage/assetStore'
 import type { AssetSync } from '../sync/assetSync'
@@ -32,6 +33,9 @@ export type ImageHost = ImageSource & {
   markConfirmed(hash: string): void
   /** A tip or texture image picked from a file: checked, converted to the ink mask and stored (spec brush-advanced.md). */
   addBrushImage(file: Blob): Promise<{ hash: string } | { error: BrushImportError }>
+  /** A brush as a `.kkjbrush` file (spec brush-advanced.md `brush.advanced.package`); an import stores the assets and marks them for upload. */
+  exportBrush(o: { name: string; tool: string; brush: unknown }): Promise<{ bytes: Uint8Array; fileName: string } | BrushFileError>
+  importBrush(file: Blob): Promise<BrushFile | BrushFileError>
   /** A user cover or paper picked from a file: checked with `custom.accept`, stored on this device, listed. */
   addUser(kind: UserKind, file: Blob): Promise<{ hash: string } | { error: CustomError | 'storeFailed' }>
   /** An object URL of a user image for a picture element; null while it is read or fetched (listeners are told). */
@@ -145,6 +149,19 @@ export function createImageHost(d: { store: AssetStore; sync: AssetSync; io?: Im
         if ('hash' in r) {
           exts.set(r.hash, 'png')
           d.sync.markLocal(r.hash)
+          brushAssets.refresh()
+        }
+        return r
+      } catch {
+        return { error: 'storeFailed' }
+      }
+    },
+    exportBrush: (o) => exportBrushFile(o, d.store).catch(() => ({ error: 'storeFailed' })),
+    async importBrush(file) {
+      try {
+        const r = await importBrushFile(file, d.store)
+        if ('assets' in r) {
+          for (const h of r.assets) (exts.set(h, 'png'), d.sync.markLocal(h))
           brushAssets.refresh()
         }
         return r

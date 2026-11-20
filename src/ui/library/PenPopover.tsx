@@ -1,9 +1,9 @@
-import { PenAdvancedPanel, PenOpacity, PenPresets, PenStampSettings, SliderRow } from './PenAdvanced'
+import { type BrushFiles, PenAdvancedPanel, PenOpacity, PenPresets, PenStampSettings, SliderRow } from './PenAdvanced'
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useI18n } from '../../i18n'
 import { PEN_WIDTH, colorNameKey, paletteFamily, snapWidth, type Pen, type PenTool } from '../../model/pen'
 import { stabilizePoints } from '../../model/brushAdvanced'
-import { advancedParams } from '../../model/brushAdvanced'
+import { advancedParams, brushBlendName } from '../../model/brushAdvanced'
 import { isStampTool } from '../../render/pencilTexture'
 import { penGlyphD } from '../../model/penGlyph'
 import { sharedPenPalette } from '../../storage/penPalette'
@@ -56,6 +56,11 @@ function BrushPreview({ pen }: { pen: Pen }) {
     c.width = W * k
     c.height = H * k
     g.setTransform(k, 0, 0, k, 0, 0)
+    if (brushBlendName(pen.brush) !== 'normal') {
+      // a blend mode needs something under the stroke to show
+      g.fillStyle = getComputedStyle(c).getPropertyValue('--color-border-control') || '#9aa5b1'
+      g.fillRect(0, 0, W, H / 2)
+    }
     const w = Math.min(pen.width * SCALE, (H / 2 - 2 - AMP) / 0.875, (MARGIN - 2) / 0.875)
     try {
       paintStrokeAlone(g, { id: 'preview', type: 'stroke', tool: pen.tool, color: pen.color, width: w, usePressure: pen.usePressure, ...(pen.brush && { brush: pen.brush }), points: stabilizePoints(pen.brush?.stabilizer, previewPts(), false) } as never, textures)
@@ -86,9 +91,11 @@ function previewPath(pen: Pen): string {
  * Modal: the scrim takes the pointer, Tab cycles the stops inside, Esc and a press outside close it.
  * The owner puts focus back on the slot in onClose. Every change is passed on at once.
  */
-export function PenPopover({ pen, anchor, tool, recent, canDelete, onChange, onRecent, onDelete, onClose, shapeRow, onImport }: {
+export function PenPopover({ pen, anchor, tool, recent, canDelete, onChange, onRecent, onDelete, onClose, shapeRow, onImport, files }: {
   /** Stores a picked tip or texture image; absent: the image buttons are left out. */
   onImport?: (file: Blob) => Promise<{ hash: string } | { error: string }>
+  /** Brush file export and import (the presets). */
+  files?: BrushFiles
   /** The shape tool's popover (spec/shape.md): this row replaces the kind row, and the kind switch, texture, pressure, line drawing, advanced, presets and delete are left out. */
   shapeRow?: ReactNode
   pen: Pen
@@ -187,7 +194,7 @@ export function PenPopover({ pen, anchor, tool, recent, canDelete, onChange, onR
   }
 
   return (
-    <PopoverShell anchor={anchor} tool={tool} onClose={onClose} labelledBy={titleId} className="pen-popover" aside={picking || shapeRow ? undefined : <PenPresets pen={pen} onChange={onChange} />} relayout={`${pen.tool}${recent.length}${picking}${advOpen}${pen.brush ? JSON.stringify(pen.brush).length : 0}`}>
+    <PopoverShell anchor={anchor} tool={tool} onClose={onClose} labelledBy={titleId} className="pen-popover" aside={picking || shapeRow ? undefined : <PenPresets pen={pen} onChange={onChange} {...(files && { files })} />} relayout={`${pen.tool}${recent.length}${picking}${advOpen}${pen.brush ? JSON.stringify(pen.brush).length : 0}`}>
         {picking ? (
           <ColorWheelPicker
             color={color}
@@ -323,7 +330,7 @@ export function PenPopover({ pen, anchor, tool, recent, canDelete, onChange, onR
         </button>}
         {advOpen && !shapeRow && <PenAdvancedPanel pen={pen} onChange={onChange} />}
         {advOpen && !shapeRow && <PenStampSettings pen={pen} onChange={onChange} onImport={onImport} />}
-        {pen.tool !== 'highlighter' && pen.tool !== 'tape' && (isStampTool(pen.tool) || pen.tool !== 'marker' && (stampPlan(pen.tool, pen.brush).engine === 'stamps' || advancedParams(pen.tool, pen.brush).texture.kind === 'asset')) ? (
+        {pen.tool !== 'highlighter' && pen.tool !== 'tape' && (isStampTool(pen.tool) || (pen.tool !== 'marker' && (stampPlan(pen.tool, pen.brush).engine === 'stamps' || advancedParams(pen.tool, pen.brush).texture.kind === 'asset' )) || brushBlendName(pen.brush) !== 'normal') ? (
           <BrushPreview pen={pen} />
         ) : (
           <svg className="pen-preview" viewBox={`0 0 ${W} ${H}`} aria-hidden="true">

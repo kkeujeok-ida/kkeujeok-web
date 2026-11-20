@@ -1,6 +1,6 @@
 import { type Note, type NoteReadResult, toWritableJson, validateNote } from './note'
 
-async function pipe(bytes: Uint8Array, stream: CompressionStream | DecompressionStream) {
+export async function pipe(bytes: Uint8Array, stream: CompressionStream | DecompressionStream) {
   const writer = stream.writable.getWriter()
   // Errors surface through the readable side below.
   writer.write(bytes as Uint8Array<ArrayBuffer>).catch(() => {})

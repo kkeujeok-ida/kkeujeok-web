@@ -2,12 +2,18 @@ import { useId, useRef, useState } from 'react'
 import { useI18n } from '../../i18n'
 import { type BrushPatch, brushLegacyTilt, brushResolve, curvesOffOf, patchBrush } from '../../model/brush'
 import { editPoints, opacityPressureCurve, validCurve } from '../../model/curve'
-import type { Pen } from '../../model/pen'
 import { type BrushPreset, sharedBrushPresets } from '../../storage/brushPresets'
 import { CurveEditor } from '../CurveEditor'
 import { isStampTool } from '../../render/pencilTexture'
-import { advancedParams } from '../../model/brushAdvanced'
+import { BLEND_NAMES, advancedParams, brushBlendName } from '../../model/brushAdvanced'
+import { PEN_DEFAULTS, PEN_TOOLS, type Pen, type PenTool } from '../../model/pen'
 import { stampPlan } from '../../render/advancedStamps'
+
+import { downloadBlob } from '../download'
+import type { ImageHost } from '../../render/imageHost'
+
+/** The brush file calls of the image host (spec brush-advanced.md `brush.advanced.package`). */
+export type BrushFiles = Pick<ImageHost, 'exportBrush' | 'importBrush'>
 
 type Props = { pen: Pen; onChange: (patch: Partial<Pen>) => void; /** Stores a picked tip or texture image (spec brush-advanced.md `brush.advanced.asset`); without it no image can be added. */ onImport?: (file: Blob) => Promise<{ hash: string } | { error: string }> }
 
@@ -262,12 +268,21 @@ export function PenStampSettings({ pen, onChange, onImport }: Props) {
         </>
       )}
       {num(t('editor.brush.adv.stabilizer'), 'stabilizer', p.stabilizer, 0, 100, 1, 0, (v) => `${Math.round(v)}`)}
+      {pen.tool !== 'highlighter' && pen.tool !== 'tape' && (
+        <div className="pen-adv-flip" role="radiogroup" aria-label={t('editor.brush.adv.blend')}>
+          {BLEND_NAMES.map((n) => (
+            <button key={n} type="button" role="radio" tabIndex={0} aria-checked={brushBlendName(pen.brush) === n} className="pen-chip" onClick={() => set({ blend: n === 'normal' ? null : n })}>
+              {t(`editor.brush.adv.blend.${n}`)}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   )
 }
 
 /** One preset label: a press applies it; a long press, a right click or the "..." button opens rename and delete. */
-function PresetChip({ p, onUse, onList }: { p: BrushPreset; onUse: () => void; onList: (l: BrushPreset[]) => void }) {
+function PresetChip({ p, onUse, onList, onExport }: { p: BrushPreset; onUse: () => void; onList: (l: BrushPreset[]) => void; onExport?: (p: BrushPreset) => void }) {
   const { t } = useI18n()
   const [menu, setMenu] = useState(false)
   const [name, setName] = useState(p.name)
@@ -311,6 +326,11 @@ function PresetChip({ p, onUse, onList }: { p: BrushPreset; onUse: () => void; o
           <button type="button" tabIndex={0} className="btn" disabled={!name.trim()} onClick={rename}>
             {t('editor.brush.presetRename')}
           </button>
+          {onExport && (
+            <button type="button" tabIndex={0} className="btn" onClick={() => onExport(p)}>
+              {t('editor.brush.fileExport')}
+            </button>
+          )}
           <button type="button" tabIndex={0} className="btn" onClick={() => onList(sharedBrushPresets().remove(p.id))}>
             {t('editor.brush.presetDelete')}
           </button>
@@ -321,8 +341,29 @@ function PresetChip({ p, onUse, onList }: { p: BrushPreset; onUse: () => void; o
 }
 
 /** The preset labels outside the popover, to its right: one per preset plus one "save" label. */
-export function PenPresets({ pen, onChange }: Props) {
+export function PenPresets({ pen, onChange, files }: Props & { files?: BrushFiles }) {
   const { t } = useI18n()
+  const input = useRef<HTMLInputElement>(null)
+  const [error, setError] = useState('')
+  const fail = (r: { error: string; reason?: string }) =>
+    setError(t(`editor.brush.file.err.${r.error}` as Parameters<typeof t>[0]) + (r.reason ? ` (${t(`editor.brush.import.${r.reason}` as Parameters<typeof t>[0])})` : ''))
+  const exportOne = async (p: BrushPreset) => {
+    const r = await files!.exportBrush({ name: p.name, tool: p.tool, brush: p.brush })
+    if ('error' in r) return fail(r)
+    setError('')
+    downloadBlob(r.fileName, r.bytes as BlobPart, 'application/octet-stream')
+  }
+  const importOne = async (f: File | undefined) => {
+    if (!f) return
+    const r = await files!.importBrush(f)
+    if ('error' in r) return fail(r)
+    // an imported brush is a new preset; a tool this client does not know is read as a pen
+    const tool: PenTool = PEN_TOOLS.includes(r.tool as PenTool) ? (r.tool as PenTool) : 'pen'
+    const next = sharedBrushPresets().save(r.name || f.name.replace(/\.kkjbrush$/i, ''), { ...pen, tool, ...PEN_DEFAULTS[tool], brush: r.brush })
+    if (!next) return fail({ error: 'presetsFull' })
+    setError('')
+    setPresets(next)
+  }
   const [presets, setPresets] = useState(() => sharedBrushPresets().read())
   const [naming, setNaming] = useState(false)
   const [name, setName] = useState('')
@@ -341,6 +382,7 @@ export function PenPresets({ pen, onChange }: Props) {
           key={p.id}
           p={p}
           onList={setPresets}
+          {...(files && { onExport: (x: BrushPreset) => void exportOne(x) })}
           onUse={() => onChange({ tool: p.tool, width: p.width, usePressure: p.usePressure, brush: p.brush ? structuredClone(p.brush) : undefined })}
         />
       ))}
@@ -363,6 +405,15 @@ export function PenPresets({ pen, onChange }: Props) {
         <span aria-hidden="true">+ </span>
         {t('editor.brush.presetSave')}
       </button>
+      {files && (
+        <>
+          <input ref={input} type="file" accept=".kkjbrush" hidden tabIndex={-1} onChange={(e) => { void importOne(e.target.files?.[0]); e.target.value = '' }} />
+          <button type="button" tabIndex={0} className="pen-chip" onClick={() => input.current?.click()}>
+            {t('editor.brush.fileImport')}
+          </button>
+        </>
+      )}
+      {error && <div role="alert" className="pen-adv-error">{error}</div>}
     </div>
   )
 }
