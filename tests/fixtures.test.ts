@@ -740,6 +740,8 @@ const PENDING: string[] = [
   'gestures.assign',
   'gestures.axis',
   'gestures.value',
+  // Story 49.1: gestures.doubleTap runner arrives with Story 49.3.
+  'gestures.doubleTap',
   // Library rules (Story 7.1) arrive with the web stories 7.4, 7.6, 7.8, 7.10.
 ]
 
