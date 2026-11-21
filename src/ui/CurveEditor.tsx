@@ -7,7 +7,7 @@ import { strokeOutline, strokeOutlineFor } from '../render/strokeOutline'
 import { penLean } from './library/writer'
 
 const PREVIEW_WIDTH = 6
-const SIZE = 220 // graph side, CSS px (at least 160)
+const SIZE_DEFAULT = 220 // graph side, CSS px (at least 160)
 const EPS = 0.01 // least gap between neighbouring points of a legacy curve
 
 const toPts = (v: readonly number[]): Pt[] => Array.from({ length: Math.floor(v.length / 2) }, (_, i) => [v[2 * i]!, v[2 * i + 1]!])
@@ -39,13 +39,15 @@ export type CurveEditorProps = {
   label?: string
   /** Called at pointer down on the graph, before the edit (a curve switched off turns on here, brush.md "Curve switches"). */
   onTouch?: () => void
+  /** Graph side in CSS px; the advanced panel lays two graphs side by side. */
+  size?: number
 }
 
 /**
  * A curve graph with draggable, keyboard-movable points and an optional pen-only test pad (pen-feel.md, brush.md `brush.curveEdit`).
  * A point list adds a point by touching the line, and deletes an inner point dragged out of the graph or by Delete; there is no value popup.
  */
-export function CurveEditor({ value, onChange, mode = 'pressure', fixedCount, i18n = 'settings.pressureCurve', onReset, curveOf, pad: showPad = true, label, onTouch }: CurveEditorProps) {
+export function CurveEditor({ value, onChange, mode = 'pressure', fixedCount, i18n = 'settings.pressureCurve', onReset, curveOf, pad: showPad = true, label, onTouch, size: SIZE = SIZE_DEFAULT }: CurveEditorProps) {
   const { t } = useI18n()
   const k = (name: string) => t(`${i18n}.${name}` as never)
   const graphLabel = label ?? k('graph')

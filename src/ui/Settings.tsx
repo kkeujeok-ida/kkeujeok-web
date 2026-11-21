@@ -293,7 +293,7 @@ export function Settings({
       GESTURE_IDS.map((g) => [
         g,
         <div key={g} className="settings-group">
-          <label className="option">
+          <label className="option gesture-row">
             <span>{t(`gesture.${g}`)}</span>
             <select
               className="field-input"

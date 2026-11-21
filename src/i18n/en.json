@@ -25,6 +25,8 @@
   "canvas.width": "Width",
   "canvas.height": "Height",
   "canvas.rotateReset": "Reset rotation",
+  "canvas.recent": "Recent",
+  "canvas.addCustom": "Add as custom size",
   "canvas.swap": "Swap width and height",
   "canvas.sizeInvalid": "Enter a whole number.",
   "canvas.sizeTooSmall": "At least {n}.",

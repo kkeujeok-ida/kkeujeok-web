@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { fmt, useI18n } from '../../i18n'
 import { CANVAS_MAX_SIDE, CANVAS_MIN_SIDE, CANVAS_PRESETS, CANVAS_PRESET_NAMES, canvasSize } from '../../model/canvasRules'
+import { CUSTOM_MAX, RECENT_MAX, pushSize, readSizes, writeSizes, type Size } from '../../storage/canvasSizes'
 import { CANVAS_DEFAULT_NAME, MAX_TITLE_LENGTH, normalizeTitle } from '../../model/noteTitle'
 
 type Props = {
@@ -21,6 +22,7 @@ export function NewCanvasDialog({ onCreate, onClose, existingTitles = [] }: Prop
   const [title, setTitle] = useState('')
   const [w, setW] = useState('1080')
   const [h, setH] = useState('1080')
+  const [sizes, setSizes] = useState(readSizes)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
   const busyRef = useRef(false)
@@ -49,6 +51,7 @@ export function NewCanvasDialog({ onCreate, onClose, existingTitles = [] }: Prop
     let ok = false
     try {
       ok = await onCreate({ title, width: num(w), height: num(h), background: { type: 'color', value: WHITE } })
+      if (ok) writeSizes({ ...sizes, recent: pushSize(sizes.recent, [num(w), num(h)], RECENT_MAX) })
     } catch {
       ok = false
     }
@@ -81,6 +84,19 @@ export function NewCanvasDialog({ onCreate, onClose, existingTitles = [] }: Prop
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
   }, [])
+
+  const isPreset = (c: Size) => CANVAS_PRESETS.some(([pw, ph]) => pw === c[0] && ph === c[1])
+  const addCustom = () => {
+    const next = { ...sizes, custom: pushSize(sizes.custom, [num(w), num(h)], CUSTOM_MAX) }
+    setSizes(next)
+    writeSizes(next)
+  }
+  const radio = ([pw, ph]: Size, name?: string) => (
+    <label key={`${pw}x${ph}`} className="option">
+      <input type="radio" name={ids.size} checked={num(w) === pw && num(h) === ph} disabled={busy} onChange={() => (setW(String(pw)), setH(String(ph)))} />
+      {pw}×{ph} {name && <span className="canvas-preset-name">({name})</span>}
+    </label>
+  )
 
   const side = (id: string, label: string, v: string, set: (s: string) => void) => {
     const err = sideError(v)
@@ -144,19 +160,20 @@ export function NewCanvasDialog({ onCreate, onClose, existingTitles = [] }: Prop
         </div>
         <fieldset className="settings-group">
           <legend>{t('canvas.size')}</legend>
-          {CANVAS_PRESETS.map(([pw, ph], i) => (
-            <label key={`${pw}x${ph}`} className="option">
-              <input type="radio" name={ids.size} checked={num(w) === pw && num(h) === ph} disabled={busy} onChange={() => (setW(String(pw)), setH(String(ph)))} />
-              {pw}×{ph} <span className="canvas-preset-name">({CANVAS_PRESET_NAMES[i]})</span>
-            </label>
-          ))}
+          {CANVAS_PRESETS.map(([pw, ph], i) => radio([pw, ph], CANVAS_PRESET_NAMES[i]))}
+          {sizes.custom.filter((c) => !isPreset(c)).map((c) => radio(c))}
+          {sizes.recent.filter((c) => !isPreset(c) && !sizes.custom.some((x) => x[0] === c[0] && x[1] === c[1])).length > 0 && <div className="canvas-recent-caption">{t('canvas.recent')}</div>}
+          {sizes.recent.filter((c) => !isPreset(c) && !sizes.custom.some((x) => x[0] === c[0] && x[1] === c[1])).map((c) => radio(c))}
           <div className="canvas-sizes">
             {side(ids.w, t('canvas.width'), w, setW)}
-            {side(ids.h, t('canvas.height'), h, setH)}
-            <button type="button" className="btn canvas-swap" disabled={busy} aria-label={t('canvas.swap')} title={t('canvas.swap')} onClick={() => (setW(h), setH(w))}>
+            <button type="button" className="canvas-swap" disabled={busy} aria-label={t('canvas.swap')} title={t('canvas.swap')} onClick={() => (setW(h), setH(w))}>
               <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
                 <path d="M6.99 11L3 15l3.99 4v-3H14v-2H6.99v-3zM21 9l-3.99-4v3H10v2h7.01v3L21 9z" />
               </svg>
+            </button>
+            {side(ids.h, t('canvas.height'), h, setH)}
+            <button type="button" className="canvas-swap" disabled={busy || !valid || isPreset([num(w), num(h)]) || sizes.custom.length >= CUSTOM_MAX} aria-label={t('canvas.addCustom')} title={t('canvas.addCustom')} onClick={addCustom}>
+              +
             </button>
           </div>
         </fieldset>

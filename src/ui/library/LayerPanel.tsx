@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
+import { memo, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { fmt, useI18n, type Key } from '../../i18n'
 import { BLENDS, MAX_LAYERS, NAME_MAX, onlyLayer, type Layer } from '../../model/layers'
 import type { Page } from '../../model/note'
@@ -16,38 +16,46 @@ const ICON = {
   grip: 'M11 18c0 1.1-.9 2-2 2s-2-.9-2-2 .9-2 2-2 2 .9 2 2zm-2-8c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0-6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm6 4c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z',
 }
 
-/** The layer alone on its page, small. Redrawn when the page's elements change. */
-function Thumb({ page, layer }: { page: Page; layer: Layer }) {
-  const cv = useRef<HTMLCanvasElement>(null)
-  const h = Math.max(8, Math.round((THUMB_W * page.height) / page.width) || 60)
-  useEffect(() => {
-    const c = cv.current
-    let ctx: CanvasRenderingContext2D | null = null
-    try {
-      ctx = c?.getContext('2d') ?? null
-    } catch {
-      /* no canvas support: an empty thumbnail */
-    }
-    if (!c || !ctx) return
-    ctx.clearRect(0, 0, c.width, c.height)
-    const cache = new StrokePathCache()
-    try {
-      paintPage(ctx, onlyLayer(page, layer.id), fitViewport(c.width, c.height, page.width, page.height), cache)
-    } catch {
-      /* a thumbnail that cannot be drawn stays empty */
-    }
-    cache.dispose()
-  }, [page.elements, page.layers, page.width, page.height, layer.id, h])
-  return <canvas ref={cv} className="layer-thumb" width={THUMB_W} height={h} aria-hidden="true" />
-}
-
-const cut = (s: string) => [...s].slice(0, NAME_MAX).join('')
 
 /**
- * The layer panel (spec/layers.md, Story 37.5): rows top layer first with thumbnail, name, eye and opacity; the active layer is underlined.
- * Reorder by dragging the grip or with the up/down buttons (Alt+Up/Down on a row too). Every change is one op by the owner.
+ * The layer alone on its page, small. Redrawn once the page's elements have stopped changing (debounced, so a stroke or a zoom never
+ * waits for N thumbnails) and only when its own inputs changed (memo).
  */
-export function LayerPanel({ layers, active, page, readOnly, onActive, onAdd, onDuplicate, onDelete, onMergeDown, onMove, onRename, onVisible, onOpacity, onBlend, onClose }: {
+const Thumb = memo(
+  function Thumb({ page, layer }: { page: Page; layer: Layer }) {
+    const cv = useRef<HTMLCanvasElement>(null)
+    const h = Math.max(8, Math.round((THUMB_W * page.height) / page.width) || 60)
+    useEffect(() => {
+      const id = window.setTimeout(() => {
+        const c = cv.current
+        let ctx: CanvasRenderingContext2D | null = null
+        try {
+          ctx = c?.getContext('2d') ?? null
+        } catch {
+          /* no canvas support: an empty thumbnail */
+        }
+        if (!c || !ctx) return
+        ctx.clearRect(0, 0, c.width, c.height)
+        const cache = new StrokePathCache()
+        try {
+          paintPage(ctx, onlyLayer(page, layer.id), fitViewport(c.width, c.height, page.width, page.height), cache)
+        } catch {
+          /* a thumbnail that cannot be drawn stays empty */
+        }
+        cache.dispose()
+      }, 250)
+      return () => clearTimeout(id)
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- the page is read through its elements, layers and size
+    }, [page.elements, page.layers, page.width, page.height, layer.id, h])
+    return <canvas ref={cv} className="layer-thumb" width={THUMB_W} height={h} aria-hidden="true" />
+  },
+  (a, b) => a.page.elements === b.page.elements && a.page.layers === b.page.layers && a.page.width === b.page.width && a.page.height === b.page.height && a.layer.id === b.layer.id,
+)
+
+const cut = (s: string) => [...s].slice(0, NAME_MAX).join('')
+const sameLayers = (a: Layer[], b: Layer[]) => a.length === b.length && a.every((l, i) => l.id === b[i]!.id && l.name === b[i]!.name && l.visible === b[i]!.visible && l.opacity === b[i]!.opacity && l.blend === b[i]!.blend)
+
+type Props = {
   /** Bottom first, as in the file. */
   layers: Layer[]
   active: string
@@ -64,19 +72,40 @@ export function LayerPanel({ layers, active, page, readOnly, onActive, onAdd, on
   onOpacity: (id: string, opacity: number) => void
   onBlend: (id: string, blend: string) => void
   onClose: () => void
-}) {
+}
+
+/**
+ * The layer panel (spec/layers.md): a column of layer thumbnails (eye top right, the opacity number under it) and one "+" button.
+ * A thumbnail opens a bubble to the left of the panel: name, blend, opacity, duplicate, merge down, delete. Reorder by dragging the grip
+ * (Alt+Up/Down on it too). Every change is one op by the owner. Memoised on what it shows, so the editor's pan and zoom renders skip it.
+ */
+export const LayerPanel = memo(LayerPanelView, (a, b) => a.page === b.page && a.active === b.active && a.readOnly === b.readOnly && sameLayers(a.layers, b.layers))
+
+function LayerPanelView({ layers, active, page, readOnly, onActive, onAdd, onDuplicate, onDelete, onMergeDown, onMove, onRename, onVisible, onOpacity, onBlend, onClose }: Props) {
   const { t } = useI18n()
-  const titleId = useId()
   const list = useRef<HTMLUListElement>(null)
+  const panel = useRef<HTMLElement>(null)
+  const bubbleBox = useRef<HTMLDivElement>(null)
   const [drag, setDrag] = useState<{ id: string; to: number } | null>(null)
-  const [opOpen, setOpOpen] = useState<string | null>(null) // the layer whose opacity slider and field are open
+  const [bubble, setBubble] = useState<{ id: string; top: number; right: number } | null>(null)
   const n = layers.length
   const nameOf = (l: Layer, i: number) => (l.name === '' ? fmt(t('layers.defaultName'), { n: i + 1 }) : l.name)
   const rows = layers.map((l, i) => ({ l, i })).reverse() // top first
+  const open = bubble ? layers.findIndex((l) => l.id === bubble.id) : -1
+  useEffect(() => {
+    if (!bubble) return
+    const on = (e: PointerEvent) => {
+      const el = e.target as Element
+      if (!bubbleBox.current?.contains(el) && !el.closest('.layer-pick')) setBubble(null)
+    }
+    document.addEventListener('pointerdown', on)
+    return () => document.removeEventListener('pointerdown', on)
+  }, [bubble])
   const onKey = (e: KeyboardEvent) => {
     if (e.key === 'Escape') {
       e.preventDefault()
-      onClose()
+      if (bubble) setBubble(null)
+      else onClose()
     }
   }
   const step = (e: KeyboardEvent, id: string, i: number) => {
@@ -92,118 +121,114 @@ export function LayerPanel({ layers, active, page, readOnly, onActive, onAdd, on
     if (at < 0) at = els.length - 1
     return n - 1 - Math.max(0, at)
   }
+  const icon = (d: string) => (
+    <svg className="icon" viewBox="0 0 24 24" aria-hidden="true">
+      <path d={d} fill="currentColor" />
+    </svg>
+  )
+  const bl = open >= 0 ? layers[open]! : null
+  const blName = bl ? nameOf(bl, open) : ''
   return (
-    <aside className="po-panel layer-panel" data-overlay="" aria-labelledby={titleId} onKeyDown={onKey}>
-      <div className="po-header">
-        <h2 id={titleId} className="po-title">
-          {t('layers.title')}
-        </h2>
-        <button type="button" className="toolbar-action" aria-label={t('layers.close')} title={t('layers.close')} onClick={onClose}>
-          <svg className="icon" viewBox="0 0 16 16" aria-hidden="true">
-            <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.75" fill="none" />
-          </svg>
-        </button>
-      </div>
+    <aside ref={panel} className="po-panel layer-panel" data-overlay="" aria-label={t('layers.title')} onKeyDown={onKey}>
       <ul ref={list} className="po-list layer-list" aria-label={t('layers.title')}>
         {rows.map(({ l, i }) => {
           const name = nameOf(l, i)
           const on = l.id === active
           return (
             <li key={l.id} className="layer-row" data-active={on || undefined} data-drop={drag && drag.to === i && drag.id !== l.id ? (drag.to > layers.findIndex((x) => x.id === drag.id) ? 'above' : 'below') : undefined}>
-              <div className="layer-main">
+              <button
+                type="button"
+                className="layer-grip toolbar-action"
+                aria-label={fmt(t('layers.drag'), { name })}
+                title={t('layers.dragTip')}
+                aria-disabled={readOnly || n < 2 || undefined}
+                onKeyDown={(e) => step(e, l.id, i)}
+                onPointerDown={(e) => {
+                  if (readOnly || n < 2 || e.button !== 0) return
+                  e.currentTarget.setPointerCapture(e.pointerId)
+                  setDrag({ id: l.id, to: i })
+                }}
+                onPointerMove={(e) => drag?.id === l.id && setDrag({ id: l.id, to: targetAt(e.clientY) })}
+                onPointerUp={() => {
+                  if (drag?.id === l.id && drag.to !== i) onMove(l.id, drag.to)
+                  setDrag(null)
+                }}
+                onPointerCancel={() => setDrag(null)}
+              >
+                {icon(ICON.grip)}
+              </button>
+              <div className="layer-cell">
                 <button
                   type="button"
-                  className="layer-grip toolbar-action"
-                  aria-label={fmt(t('layers.drag'), { name })}
-                  title={t('layers.dragTip')}
-                  aria-disabled={readOnly || n < 2 || undefined}
-                  onKeyDown={(e) => step(e, l.id, i)}
-                  onPointerDown={(e) => {
-                    if (readOnly || n < 2 || e.button !== 0) return
-                    e.currentTarget.setPointerCapture(e.pointerId)
-                    setDrag({ id: l.id, to: i })
+                  className="layer-pick"
+                  aria-pressed={on}
+                  aria-expanded={bubble?.id === l.id}
+                  aria-label={fmt(t(on ? 'layers.activeRow' : 'layers.pick'), { name })}
+                  onClick={(e) => {
+                    onActive(l.id)
+                    const r = e.currentTarget.getBoundingClientRect()
+                    const right = window.innerWidth - (panel.current?.getBoundingClientRect().left ?? window.innerWidth) + 8
+                    setBubble((b) => (b?.id === l.id ? null : { id: l.id, top: r.top + r.height / 2, right }))
                   }}
-                  onPointerMove={(e) => drag?.id === l.id && setDrag({ id: l.id, to: targetAt(e.clientY) })}
-                  onPointerUp={() => {
-                    if (drag?.id === l.id && drag.to !== i) onMove(l.id, drag.to)
-                    setDrag(null)
-                  }}
-                  onPointerCancel={() => setDrag(null)}
                 >
-                  <svg className="icon" viewBox="0 0 24 24" aria-hidden="true">
-                    <path d={ICON.grip} fill="currentColor" />
-                  </svg>
-                </button>
-                <button type="button" className="layer-pick" aria-pressed={on} aria-label={fmt(t(on ? 'layers.activeRow' : 'layers.pick'), { name })} onClick={() => onActive(l.id)}>
                   <Thumb page={page} layer={l} />
                 </button>
-                <input
-                  key={`${l.id}:${l.name}`}
-                  className="layer-name"
-                  aria-label={t('layers.name')}
-                  aria-current={on || undefined}
-                  defaultValue={l.name === '' ? '' : l.name}
-                  placeholder={nameOf(l, i)}
-                  readOnly={readOnly}
-                  onFocus={() => onActive(l.id)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') e.currentTarget.blur()
-                  }}
-                  onBlur={(e) => {
-                    const v = cut(e.currentTarget.value)
-                    if (v !== l.name) onRename(l.id, v)
-                  }}
-                />
-                <button type="button" className="toolbar-action" aria-pressed={l.visible} aria-label={fmt(t(l.visible ? 'layers.hide' : 'layers.show'), { name })} title={fmt(t(l.visible ? 'layers.hide' : 'layers.show'), { name })} aria-disabled={readOnly || undefined} onClick={() => !readOnly && onVisible(l.id, !l.visible)}>
-                  <svg className="icon" viewBox="0 0 24 24" aria-hidden="true">
-                    <path d={l.visible ? ICON.eye : ICON.eyeOff} fill="currentColor" />
-                  </svg>
-                </button>
-              </div>
-              <div className="layer-sub">
-                <button type="button" className="btn layer-pct" aria-expanded={opOpen === l.id} aria-label={fmt(t('layers.opacity'), { name }) + ', ' + fmt(t('layers.opacityValue'), { p: Math.round(l.opacity * 100) })} disabled={readOnly} onClick={() => setOpOpen(opOpen === l.id ? null : l.id)}>
-                  {Math.round(l.opacity * 100)}%
-                </button>
-                <select className="layer-blend" aria-label={fmt(t('layers.blend'), { name })} value={(BLENDS as readonly string[]).includes(l.blend) ? l.blend : 'normal'} disabled={readOnly} onChange={(e) => onBlend(l.id, e.target.value)}>
-                  {BLENDS.map((b) => (
-                    <option key={b} value={b}>
-                      {t(`layers.blend.${b}` as Key)}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              {opOpen === l.id && <Opacity key={`${l.id}:${l.opacity}`} value={l.opacity} label={fmt(t('layers.opacity'), { name })} text={fmt(t('layers.opacityValue'), { p: Math.round(l.opacity * 100) })} disabled={readOnly} onCommit={(v) => onOpacity(l.id, v)} />}
-              {on && (
-                <div className="layer-actions">
-                  <button type="button" className="toolbar-action" aria-label={t('layers.duplicate')} title={t('layers.duplicate')} aria-disabled={readOnly || n >= MAX_LAYERS || undefined} onClick={() => !readOnly && n < MAX_LAYERS && onDuplicate(l.id)}>
-                    <svg className="icon" viewBox="0 0 24 24" aria-hidden="true">
-                      <path d={ICON.copy} fill="currentColor" />
-                    </svg>
+                <div className="layer-side">
+                  <button type="button" className="layer-eye" aria-pressed={l.visible} aria-label={fmt(t(l.visible ? 'layers.hide' : 'layers.show'), { name })} title={fmt(t(l.visible ? 'layers.hide' : 'layers.show'), { name })} aria-disabled={readOnly || undefined} onClick={() => !readOnly && onVisible(l.id, !l.visible)}>
+                    {icon(l.visible ? ICON.eye : ICON.eyeOff)}
                   </button>
-                  <button type="button" className="toolbar-action" aria-label={t('layers.mergeDown')} title={t('layers.mergeDown')} aria-disabled={readOnly || i === 0 || undefined} onClick={() => !readOnly && i > 0 && onMergeDown(l.id)}>
-                    <svg className="icon" viewBox="0 0 24 24" aria-hidden="true">
-                      <path d={ICON.merge} fill="currentColor" />
-                    </svg>
-                  </button>
-                  <button type="button" className="toolbar-action" aria-label={t('layers.delete')} title={t('layers.delete')} aria-disabled={readOnly || n < 2 || undefined} onClick={() => !readOnly && n > 1 && onDelete(l.id)}>
-                    <svg className="icon" viewBox="0 0 24 24" aria-hidden="true">
-                      <path d={ICON.del} fill="currentColor" />
-                    </svg>
-                  </button>
+                  <span className="layer-pct" title={fmt(t('layers.opacityValue'), { p: Math.round(l.opacity * 100) })}>
+                    {Math.round(l.opacity * 100)}
+                  </span>
                 </div>
-              )}
+              </div>
             </li>
           )
         })}
       </ul>
       <div className="layer-foot">
-        <button type="button" className="btn" aria-disabled={readOnly || n >= MAX_LAYERS || undefined} onClick={() => !readOnly && n < MAX_LAYERS && onAdd()}>
-          <svg className="icon" viewBox="0 0 24 24" aria-hidden="true">
-            <path d={ICON.add} fill="currentColor" />
-          </svg>
-          {t('layers.add')}
+        <button type="button" className="layer-add" aria-label={t('layers.add')} title={t('layers.add')} aria-disabled={readOnly || n >= MAX_LAYERS || undefined} onClick={() => !readOnly && n < MAX_LAYERS && onAdd()}>
+          {icon(ICON.add)}
         </button>
       </div>
+      {bl && bubble && (
+        <div ref={bubbleBox} className="layer-bubble" role="group" aria-label={blName} style={{ top: Math.max(12, Math.min(bubble.top - 24, window.innerHeight - 300)), right: bubble.right }}>
+          <input
+            key={`${bl.id}:${bl.name}`}
+            className="layer-name"
+            aria-label={t('layers.name')}
+            defaultValue={bl.name}
+            placeholder={nameOf(bl, open)}
+            readOnly={readOnly}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') e.currentTarget.blur()
+            }}
+            onBlur={(e) => {
+              const v = cut(e.currentTarget.value)
+              if (v !== bl.name) onRename(bl.id, v)
+            }}
+          />
+          <select className="layer-blend" aria-label={fmt(t('layers.blend'), { name: blName })} value={(BLENDS as readonly string[]).includes(bl.blend) ? bl.blend : 'normal'} disabled={readOnly} onChange={(e) => onBlend(bl.id, e.target.value)}>
+            {BLENDS.map((b) => (
+              <option key={b} value={b}>
+                {t(`layers.blend.${b}` as Key)}
+              </option>
+            ))}
+          </select>
+          <Opacity key={`${bl.id}:${bl.opacity}`} value={bl.opacity} label={fmt(t('layers.opacity'), { name: blName })} text={fmt(t('layers.opacityValue'), { p: Math.round(bl.opacity * 100) })} disabled={readOnly} onCommit={(v) => onOpacity(bl.id, v)} />
+          <div className="layer-actions">
+            <button type="button" className="toolbar-action" aria-label={t('layers.duplicate')} title={t('layers.duplicate')} aria-disabled={readOnly || n >= MAX_LAYERS || undefined} onClick={() => !readOnly && n < MAX_LAYERS && onDuplicate(bl.id)}>
+              {icon(ICON.copy)}
+            </button>
+            <button type="button" className="toolbar-action" aria-label={t('layers.mergeDown')} title={t('layers.mergeDown')} aria-disabled={readOnly || open === 0 || undefined} onClick={() => !readOnly && open > 0 && (setBubble(null), onMergeDown(bl.id))}>
+              {icon(ICON.merge)}
+            </button>
+            <button type="button" className="toolbar-action" aria-label={t('layers.delete')} title={t('layers.delete')} aria-disabled={readOnly || n < 2 || undefined} onClick={() => !readOnly && n > 1 && (setBubble(null), onDelete(bl.id))}>
+              {icon(ICON.del)}
+            </button>
+          </div>
+        </div>
+      )}
     </aside>
   )
 }

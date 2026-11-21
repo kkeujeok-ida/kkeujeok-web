@@ -230,9 +230,12 @@ export function pencilStampsV2(o: {
       const off = (2 * u1 - 1) * kd.off * w
       let cx = lerp(xs, g, sp) + off * -ty, cy = lerp(ys, g, sp) + off * tx
       if (scatter > 0) {
-        const r = scatter * w * Math.sqrt(u1)
-        cx += r * Math.cos(2 * Math.PI * u2)
-        cy += r * Math.sin(2 * Math.PI * u2)
+        // Own mixed draws: u1/u2 are shared with the offset and angle, which biased the scatter direction.
+        const sr = fmix32(x0 ^ 0x85ebca6b) / 4294967296
+        const st = fmix32(x0 ^ 0xc2b2ae35) / 4294967296
+        const r = scatter * w * Math.sqrt(sr)
+        cx += r * Math.cos(2 * Math.PI * st)
+        cy += r * Math.sin(2 * Math.PI * st)
       }
       out.push({
         x: round2(cx),

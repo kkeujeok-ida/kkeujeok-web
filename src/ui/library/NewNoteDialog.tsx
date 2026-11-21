@@ -186,16 +186,18 @@ export function NewNoteDialog({ defaults, images, onCreate, onClose }: Props) {
         </div>
         <fieldset className="settings-group bg-group">
           <legend>{t('library.pageBackground')}</legend>
+          <UserImageTiles kind="paper" part="add" images={images} name={ids.bg} disabled={busy} isSelected={(h) => customPaper === h} onPick={(h) => (setFailed(false), setCustomPaper(h))} />
           {BACKGROUNDS.map((b) => (
             <label key={b} className="option option-tile">
               <input
                 type="radio"
                 name={ids.bg}
                 value={b}
-                checked={background === b}
+                checked={!customPaper && background === b}
                 disabled={busy}
                 onChange={() => {
                   setFailed(false)
+                  setCustomPaper(null)
                   setBackground(b)
                 }}
               />
@@ -203,11 +205,21 @@ export function NewNoteDialog({ defaults, images, onCreate, onClose }: Props) {
               {t(BACKGROUND_LABEL[b])}
             </label>
           ))}
+          <UserImageTiles
+            kind="paper"
+            part="list"
+            images={images}
+            name={ids.bg}
+            disabled={busy}
+            isSelected={(h) => customPaper === h}
+            onPick={(h) => (setFailed(false), setCustomPaper(h))}
+            onRemoved={(h) => setCustomPaper((c) => (c === h ? null : c))}
+          />
         </fieldset>
-        <fieldset className="settings-group">
+        <fieldset className="settings-group bg-group">
           <legend>{t('library.paper')}</legend>
           {PAPERS.map((p) => (
-            <label key={p} className="option">
+            <label key={p} className="option option-tile">
               <input
                 type="radio"
                 name={ids.paper}
@@ -220,18 +232,10 @@ export function NewNoteDialog({ defaults, images, onCreate, onClose }: Props) {
                   setPaper(p)
                 }}
               />
+              <BackgroundPreview kind={background} orientation={orientation} paper={p} />
               {t(`library.paper.${p}`)}
             </label>
           ))}
-          <UserImageTiles
-            kind="paper"
-            images={images}
-            name={ids.paper}
-            disabled={busy}
-            isSelected={(h) => customPaper === h}
-            onPick={(h) => (setFailed(false), setCustomPaper(h))}
-            onRemoved={(h) => setCustomPaper((c) => (c === h ? null : c))}
-          />
           {!customPaper && paper === 'black' && <p className="one-line-hint">{t('library.paper.blackHint')}</p>}
         </fieldset>
         <CoverRadios

@@ -16,8 +16,8 @@ const i18n = () => createI18n({ navigatorLanguage: 'ko-KR', storage: { getItem: 
 
 const ptr = (el: Element, type: string, clientX: number, clientY: number) =>
   act(() => void el.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX, clientY })))
-// the graph box is 220 px and its rect is at 0,0 in jsdom: (x, y) in 0..1 with y up
-const at = (x: number, y: number) => [x * 220, (1 - y) * 220] as const
+// the graph box is 220 px (160 in the advanced panel) and its rect is at 0,0 in jsdom: (x, y) in 0..1 with y up
+const at = (x: number, y: number, s = 220) => [x * s, (1 - y) * s] as const
 
 function mountGraph(init: number[][], props: object = {}) {
   const host = document.createElement('div')
@@ -99,8 +99,8 @@ function mountPanel(init: Pen) {
   return { host, seen, switches, graphs }
 }
 
-describe('advanced settings (one column, curve switches)', () => {
-  test('pen: four blocks in order, always open, one column, no slider', () => {
+describe('advanced settings (two columns, curve switches)', () => {
+  test('pen: four blocks in order, always open, two columns, no slider', () => {
     const { host, switches, graphs } = mountPanel(pen0)
     expect(switches().map((s) => s.textContent)).toEqual(['두께 필압 커브', '두께 기울기 커브', '불투명도 필압 커브', '불투명도 기울기 커브'])
     expect(graphs()).toHaveLength(4)
@@ -136,7 +136,7 @@ describe('advanced settings (one column, curve switches)', () => {
 
   test('touching a switched-off graph turns it on and edits it in the same gesture', () => {
     const { seen, graphs } = mountPanel({ ...pen0, brush: { opacityPressureCurve: [[0, 0], [1, 1]], curvesOff: ['opacityPressure', 'sizeTilt'] } })
-    ptr(graphs()[2]!, 'pointerdown', ...at(0.5, 0.5))
+    ptr(graphs()[2]!, 'pointerdown', ...at(0.5, 0.5, 160))
     const b = seen.pen.brush as Record<string, unknown>
     expect(b.curvesOff).toEqual(['sizeTilt'])
     expect(b.opacityPressureCurve).toEqual([[0, 0], [0.5, 0.5], [1, 1]])

@@ -155,7 +155,7 @@ export function PenAdvancedPanel({ pen, onChange }: Props) {
               </span>
             </button>
             <div className={on ? 'pen-adv-graph' : 'pen-adv-graph is-off'}>
-              <CurveEditor value={editPoints(curve) ?? start} pad={false} i18n={c.i18n} label={title} onTouch={turnOn} onChange={(v) => set({ [c.field]: v })} />
+              <CurveEditor value={editPoints(curve) ?? start} pad={false} size={160} i18n={c.i18n} label={title} onTouch={turnOn} onChange={(v) => set({ [c.field]: v })} />
             </div>
           </div>
         )
@@ -349,13 +349,17 @@ export function PenPresets({ pen, onChange, files }: Props & { files?: BrushFile
   const { t } = useI18n()
   const input = useRef<HTMLInputElement>(null)
   const [error, setError] = useState('')
+  const [shareFile, setShareFile] = useState<File | null>(null)
   const fail = (r: { error: string; reason?: string }) =>
     setError(t(`editor.brush.file.err.${r.error}` as Parameters<typeof t>[0]) + (r.reason ? ` (${t(`editor.brush.import.${r.reason}` as Parameters<typeof t>[0])})` : ''))
-  const exportOne = async (p: BrushPreset) => {
+  const exportOne = async (p: Pick<BrushPreset, 'name' | 'tool' | 'brush'>) => {
     const r = await files!.exportBrush({ name: p.name, tool: p.tool, brush: p.brush })
     if ('error' in r) return fail(r)
     setError('')
     downloadBlob(r.fileName, r.bytes as BlobPart, 'application/octet-stream')
+    // After the save to the device, a share option when the browser can share files.
+    const f = new File([r.bytes as BlobPart], r.fileName, { type: 'application/octet-stream' })
+    setShareFile(typeof navigator.canShare === 'function' && navigator.canShare({ files: [f] }) ? f : null)
   }
   const importOne = async (f: File | undefined) => {
     if (!f) return
@@ -381,15 +385,6 @@ export function PenPresets({ pen, onChange, files }: Props & { files?: BrushFile
   }
   return (
     <div className="pen-presets" role="group" aria-label={t('editor.brush.presets')}>
-      {presets.map((p) => (
-        <PresetChip
-          key={p.id}
-          p={p}
-          onList={setPresets}
-          {...(files && { onExport: (x: BrushPreset) => void exportOne(x) })}
-          onUse={() => onChange({ tool: p.tool, width: p.width, usePressure: p.usePressure, brush: p.brush ? structuredClone(p.brush) : undefined })}
-        />
-      ))}
       {naming && (
         <input
           type="text"
@@ -410,14 +405,31 @@ export function PenPresets({ pen, onChange, files }: Props & { files?: BrushFile
         {t('editor.brush.presetSave')}
       </button>
       {files && (
-        <>
+        <div className="pen-presets-row">
           <input ref={input} type="file" accept=".kkjbrush" hidden tabIndex={-1} onChange={(e) => { void importOne(e.target.files?.[0]); e.target.value = '' }} />
+          <button type="button" tabIndex={0} className="pen-chip" onClick={() => void exportOne({ name: t(`editor.tool.${pen.tool}`), tool: pen.tool, brush: pen.brush })}>
+            {t('editor.brush.fileExport')}
+          </button>
           <button type="button" tabIndex={0} className="pen-chip" onClick={() => input.current?.click()}>
             {t('editor.brush.fileImport')}
           </button>
-        </>
+        </div>
+      )}
+      {shareFile && (
+        <button type="button" tabIndex={0} className="pen-chip" onClick={() => void navigator.share({ files: [shareFile] }).catch(() => {})}>
+          {t('export.share')}
+        </button>
       )}
       {error && <div role="alert" className="pen-adv-error">{error}</div>}
+      {presets.map((p) => (
+        <PresetChip
+          key={p.id}
+          p={p}
+          onList={setPresets}
+          {...(files && { onExport: (x: BrushPreset) => void exportOne(x) })}
+          onUse={() => onChange({ tool: p.tool, width: p.width, usePressure: p.usePressure, brush: p.brush ? structuredClone(p.brush) : undefined })}
+        />
+      ))}
     </div>
   )
 }

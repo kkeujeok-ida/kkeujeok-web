@@ -3711,3 +3711,231 @@ input[type='range'] {
   flex-direction: column;
   align-items: stretch;
 }
+
+/* Settings: a gesture row is the label on the left and its dropdown right-aligned at a fitting width. */
+.settings-item .option.gesture-row {
+  justify-content: space-between;
+  width: 100%;
+}
+
+.gesture-row select.field-input {
+  flex: none;
+  width: 14rem;
+  max-width: 60%;
+}
+
+/* New canvas: the swap button sits between width and height, no border; the "+" adds a custom size. */
+.canvas-sizes {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+
+.canvas-sizes .canvas-swap {
+  flex: none;
+  margin-top: 1.6rem;
+  border: 0;
+  background: none;
+  color: var(--color-ink-primary);
+  cursor: pointer;
+}
+
+.canvas-sizes .canvas-swap:disabled {
+  color: var(--color-ink-disabled);
+  cursor: default;
+}
+
+.canvas-recent-caption {
+  margin-top: var(--spacing-2);
+  color: var(--color-ink-secondary);
+  font-size: var(--typography-caption-font-size);
+}
+
+/* New note and cover choice: one horizontally scrolling row of picture tiles (Android ChoiceRow); user images can be dragged to reorder. */
+.new-note .bg-group {
+  flex-wrap: nowrap;
+  min-width: 0;
+  overflow-x: auto;
+  padding-bottom: var(--spacing-1);
+}
+
+.new-note .bg-group > * {
+  flex: none;
+}
+
+.user-tile {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  cursor: grab;
+}
+
+.add-tile {
+  flex-direction: column;
+  justify-content: center;
+  align-self: stretch;
+  min-width: var(--spacing-hit-min-web);
+  border: 1px solid var(--color-border-control);
+}
+
+/* Panels: buttons and dropdowns carry no border and no fill, like the Android widgets. */
+:is(.layer-panel, .layer-bubble, .pen-popover, .pen-advanced-card, .pen-popover-aside, .new-note) :is(.btn:not(.btn-primary, .add-tile), select) {
+  border: 0;
+  background: transparent;
+  color: var(--color-ink-primary);
+}
+
+:is(.layer-bubble, .pen-popover, .pen-advanced-card, .new-note) select option {
+  background: var(--color-surface-raised);
+}
+
+.pen-chip,
+.pen-chip-save {
+  border: 0;
+  background: transparent;
+}
+
+.pen-chip-preset {
+  background: var(--color-accent);
+}
+
+/* Advanced brush: the toggles are right-aligned with no fill; curves two to a row; the library column is left-aligned. */
+.pen-advanced-toggle {
+  background: none;
+  color: var(--color-accent-text);
+}
+
+.pen-library-toggle {
+  align-self: flex-end;
+}
+
+.pen-advanced-card {
+  width: min(24rem, 60vw);
+  max-height: var(--aside-max, calc(100vh - var(--spacing-3) * 2));
+}
+
+.pen-adv-col {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: var(--spacing-3);
+  row-gap: var(--spacing-4);
+  align-items: start;
+}
+
+.pen-adv-col .pen-popover-switch {
+  min-height: 32px;
+}
+
+.pen-presets {
+  align-items: flex-start;
+  width: 132px;
+}
+
+.pen-presets-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-1);
+}
+
+/* Layer panel: a column of thumbnails and a "+"; settings open in a bubble to its left. */
+.layer-panel {
+  width: 96px;
+}
+
+.layer-panel .layer-list {
+  align-items: center;
+  gap: var(--spacing-3);
+}
+
+.layer-panel .layer-row {
+  flex-direction: row;
+  align-items: center;
+  gap: 0;
+  padding: 0;
+  border: 0;
+}
+
+.layer-cell {
+  position: relative;
+  flex: none;
+}
+
+.layer-side {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.layer-eye {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--color-surface-raised) 80%, transparent);
+  color: var(--color-ink-primary);
+  cursor: pointer;
+}
+
+.layer-eye .icon {
+  width: 16px;
+  height: 16px;
+}
+
+.layer-panel .layer-pct {
+  min-width: 0;
+  padding: 0 4px;
+  border-radius: var(--rounded-sm);
+  background: color-mix(in srgb, var(--color-surface-raised) 80%, transparent);
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.layer-foot {
+  display: flex;
+  justify-content: center;
+}
+
+.layer-add {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-ink-primary);
+  cursor: pointer;
+}
+
+.layer-bubble {
+  position: fixed;
+  z-index: 7;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+  box-sizing: border-box;
+  width: min(15rem, calc(100vw - 120px));
+  max-height: calc(100vh - var(--spacing-3) * 2);
+  overflow-y: auto;
+  padding: var(--components-popover-padding);
+  border-radius: var(--components-popover-rounded);
+  background: var(--components-popover-background);
+  box-shadow: var(--components-popover-shadow);
+}
+
+.layer-bubble .layer-name {
+  flex: none;
+  border-bottom: 1px solid var(--color-border-hairline);
+}
+
+.layer-bubble .layer-blend {
+  max-width: none;
+  min-height: 36px;
+}

@@ -11,6 +11,7 @@ const tailAt = (p: Placement & { w: number; h: number }) => {
   return { left: p.left + p.w, top: p.top + along }
 }
 
+const ASIDE_MIN_H = 240 // least height the aside keeps below its top
 const ASIDE_MIN = 160 // the narrowest the aside may get before it scrolls sideways
 
 /**
@@ -31,12 +32,6 @@ export function PopoverShell({ anchor, tool, onClose, labelledBy, className, rel
   const box = useRef<HTMLDivElement>(null)
   const lefty = useSyncExternalStore(subscribeLeftHanded, getLeftHanded)
   const [pos, setPos] = useState<Placement & { w: number; h: number }>()
-  const asideBox = useRef<HTMLDivElement>(null)
-  const [asideH, setAsideH] = useState(0)
-  useLayoutEffect(() => {
-    const h = asideBox.current?.offsetHeight ?? 0
-    if (h !== asideH) setAsideH(h)
-  }) // the aside's height depends on its content; settles after one pass
   // Measured after render (the height depends on the content) and again on resize or when `relayout` changes.
   const place = () => {
     const bar = anchor?.closest('[role="toolbar"]')?.getBoundingClientRect()
@@ -89,13 +84,14 @@ export function PopoverShell({ anchor, tool, onClose, labelledBy, className, rel
         const roomR = window.innerWidth - (pos.left + pos.w + 8) - 12, roomL = pos.left - 8 - 12
         const toLeft = pos.side === 'left' || (roomR < ASIDE_MIN && roomL > roomR)
         const room = Math.max(ASIDE_MIN, toLeft ? roomL : roomR)
+        // Top-aligned with the bubble (like Android); a tall aside scrolls inside the room below it.
+        const asideTop = Math.max(12, Math.min(pos.top, window.innerHeight - ASIDE_MIN_H - 12))
         return (
           <div
-            ref={asideBox}
             className="pen-popover-aside"
             role="group"
             aria-labelledby={labelledBy}
-            style={{ ...(toLeft ? { right: window.innerWidth - pos.left + 8 } : { left: pos.left + pos.w + 8 }), top: Math.max(12, Math.min(pos.top, window.innerHeight - asideH - 12)), maxWidth: room }}
+            style={{ ...(toLeft ? { right: window.innerWidth - pos.left + 8 } : { left: pos.left + pos.w + 8 }), top: asideTop, maxWidth: room, ['--aside-max' as string]: `${window.innerHeight - asideTop - 12}px` }}
           >
             {aside}
           </div>

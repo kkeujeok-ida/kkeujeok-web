@@ -52,6 +52,14 @@ export const userAssets = {
     const s = state()
     save({ ...s, [kind]: s[kind].filter((a) => a.hash !== hash) })
   },
+  /** Moves the `from`-th entry to index `to` (drag in the choice row). */
+  move(kind: UserKind, from: number, to: number) {
+    const s = state()
+    const l = [...s[kind]]
+    if (from === to || from < 0 || to < 0 || from >= l.length || to >= l.length) return
+    l.splice(to, 0, l.splice(from, 1)[0]!)
+    save({ ...s, [kind]: l })
+  },
   /** Checks the file with `custom.accept` and stores it as an ordinary asset; the same image twice is one entry. */
   async add(kind: UserKind, file: Blob, store: AssetStore): Promise<{ asset: UserAsset } | { error: CustomError }> {
     const bytes = new Uint8Array(await file.arrayBuffer())

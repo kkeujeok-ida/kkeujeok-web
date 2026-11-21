@@ -34,14 +34,17 @@ type Props = {
   onPick: (hash: string) => void
   /** An image was removed from the list. */
   onRemoved?: (hash: string) => void
+  /** `add`: only the add tile (first in its row); `list`: only the images; default both. */
+  part?: 'add' | 'list' | 'all'
 }
 
-export function UserImageTiles({ kind, images, name, disabled, isSelected, onPick, onRemoved }: Props) {
+export function UserImageTiles({ kind, images, name, disabled, isSelected, onPick, onRemoved, part = 'all' }: Props) {
   const { t } = useI18n()
   const list = useUserList(kind, images)
   const file = useRef<HTMLInputElement>(null)
   const [error, setError] = useState('')
   const [removing, setRemoving] = useState<string | null>(null)
+  const drag = useRef(-1)
   if (!images?.addUser || !images.userUrl) return null
   const add = async (f: File | undefined) => {
     if (!f) return
@@ -51,11 +54,19 @@ export function UserImageTiles({ kind, images, name, disabled, isSelected, onPic
   }
   return (
     <>
-      {list.map((a, i) => {
+      {part !== 'add' && list.map((a, i) => {
         const url = images.userUrl!(a.hash)
         const label = fmt(t('custom.imageName'), { n: i + 1 })
         return (
-          <span key={a.hash} className="user-tile">
+          <span
+            key={a.hash}
+            className="user-tile"
+            draggable={!disabled}
+            onDragStart={() => (drag.current = i)}
+            onDragOver={(e) => drag.current >= 0 && e.preventDefault()}
+            onDrop={() => (userAssets.move(kind, drag.current, i), (drag.current = -1))}
+            onDragEnd={() => (drag.current = -1)}
+          >
             <label className="option option-tile">
               <input type="radio" name={name} value={a.hash} checked={isSelected(a.hash)} disabled={disabled} onChange={() => onPick(a.hash)} />
               {url ? <img className="cover-option-art" src={url} alt="" draggable={false} /> : <span className="cover-option-art cover-option-none" aria-hidden="true" />}
@@ -67,14 +78,19 @@ export function UserImageTiles({ kind, images, name, disabled, isSelected, onPic
           </span>
         )
       })}
-      <input ref={file} type="file" accept="image/png,image/jpeg" hidden onChange={(e) => (void add(e.target.files?.[0]), (e.target.value = ''))} />
-      <button type="button" className="btn" aria-disabled={disabled} onClick={() => !disabled && file.current?.click()}>
-        {t(kind === 'cover' ? 'custom.addCover' : 'custom.addPaper')}
-      </button>
-      <div aria-live="polite" className="dialog-error">
-        {error}
-      </div>
-      {removing && (
+      {part !== 'list' && (
+        <>
+          <input ref={file} type="file" accept="image/png,image/jpeg" hidden onChange={(e) => (void add(e.target.files?.[0]), (e.target.value = ''))} />
+          <button type="button" className="btn add-tile" aria-disabled={disabled} onClick={() => !disabled && file.current?.click()}>
+            <span aria-hidden="true">+</span>
+            {t(kind === 'cover' ? 'custom.addCover' : 'custom.addPaper')}
+          </button>
+          <div aria-live="polite" className="dialog-error">
+            {error}
+          </div>
+        </>
+      )}
+      {part !== 'add' && removing && (
         // Keys are for this confirmation only: Esc must not also close the sheet underneath.
         <div onKeyDown={(e) => e.stopPropagation()}>
           <ConfirmDialog

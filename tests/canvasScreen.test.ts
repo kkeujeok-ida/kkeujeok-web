@@ -112,7 +112,7 @@ test('two-finger twist turns a canvas and Reset rotation puts it upright', async
   expect(label('Reset rotation')).toBeNull()
 })
 
-test('layers are a canvas feature: the button opens a panel with no up/down, an opacity number and a merge-down; a note has no button (Epic 54)', async () => {
+test('layers are a canvas feature: the button opens a panel with a thumbnail column and a bubble for the settings; a note has no button (Epic 54)', async () => {
   await mount(canvasNote())
   const btn = m!.q<HTMLElement>('button[aria-label="Layers"]')
   expect(btn).not.toBeNull()
@@ -121,12 +121,12 @@ test('layers are a canvas feature: the button opens a panel with no up/down, an 
   const panel = m!.q('.layer-panel')!
   expect(panel).not.toBeNull()
   expect(panel.querySelector('[title="Move up"], [title="Move down"]')).toBeNull()
-  expect(panel.querySelector('.layer-opacity')).toBeNull() // the slider is behind the number
-  const pct = panel.querySelector<HTMLElement>('.layer-pct')!
-  expect(pct.textContent).toBe('100%')
-  act(() => void pct.dispatchEvent(new MouseEvent('click', { bubbles: true })))
-  expect(m!.q('.layer-panel .layer-opacity')).not.toBeNull()
-  expect(m!.q('.layer-panel .layer-opacity-num')).not.toBeNull()
+  expect(panel.querySelector('.layer-opacity')).toBeNull() // the settings are in the bubble
+  expect(panel.querySelector('.layer-pct')!.textContent).toBe('100') // the number only
+  expect(panel.querySelector('.layer-bubble')).toBeNull()
+  act(() => void panel.querySelector<HTMLElement>('.layer-pick')!.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+  expect(m!.q('.layer-panel .layer-bubble .layer-opacity')).not.toBeNull()
+  expect(m!.q('.layer-panel .layer-bubble .layer-opacity-num')).not.toBeNull()
   expect(m!.q('.pen-popover-scrim')).toBeNull() // not modal: nothing dims the canvas
 })
 
