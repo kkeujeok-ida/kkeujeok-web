@@ -269,13 +269,17 @@ export function PenStampSettings({ pen, onChange, onImport }: Props) {
       )}
       {num(t('editor.brush.adv.stabilizer'), 'stabilizer', p.stabilizer, 0, 100, 1, 0, (v) => `${Math.round(v)}`)}
       {pen.tool !== 'highlighter' && pen.tool !== 'tape' && (
-        <div className="pen-adv-flip" role="radiogroup" aria-label={t('editor.brush.adv.blend')}>
-          {BLEND_NAMES.map((n) => (
-            <button key={n} type="button" role="radio" tabIndex={0} aria-checked={brushBlendName(pen.brush) === n} className="pen-chip" onClick={() => set({ blend: n === 'normal' ? null : n })}>
-              {t(`editor.brush.adv.blend.${n}`)}
-            </button>
-          ))}
-        </div>
+        // Story 52.2: only the current blend shows; the list opens on a press.
+        <label className="pen-adv-blend">
+          <span>{t('editor.brush.adv.blend')}</span>
+          <select tabIndex={0} className="layer-blend" value={brushBlendName(pen.brush)} onChange={(e) => set({ blend: e.target.value === 'normal' ? null : e.target.value })}>
+            {BLEND_NAMES.map((n) => (
+              <option key={n} value={n}>
+                {t(`editor.brush.adv.blend.${n}`)}
+              </option>
+            ))}
+          </select>
+        </label>
       )}
     </div>
   )

@@ -3297,6 +3297,31 @@ input[type='range'] {
   overflow-y: auto;
 }
 
+/* Story 52.1/52.2: the advanced settings beside the bubble; a right gutter keeps a scroll grip clear of the sliders and graphs. */
+.pen-adv-blend {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-3);
+}
+
+.pen-advanced-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+  box-sizing: border-box;
+  flex: none;
+  width: min(22rem, 60vw);
+  max-height: calc(100vh - var(--spacing-3) * 2);
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  padding: var(--components-popover-padding);
+  padding-right: calc(var(--components-popover-padding) + var(--spacing-4));
+  border-radius: var(--components-popover-rounded);
+  background: var(--components-popover-background);
+  box-shadow: var(--components-popover-shadow);
+}
+
 /* One vertical column of curve blocks (switch, title, graph), always open, inside the popover width: no sideways growth. */
 .pen-adv-col {
   display: flex;

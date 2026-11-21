@@ -194,7 +194,18 @@ export function PenPopover({ pen, anchor, tool, recent, canDelete, onChange, onR
   }
 
   return (
-    <PopoverShell anchor={anchor} tool={tool} onClose={onClose} labelledBy={titleId} className="pen-popover" aside={picking || shapeRow ? undefined : <PenPresets pen={pen} onChange={onChange} {...(files && { files })} />} relayout={`${pen.tool}${recent.length}${picking}${advOpen}${pen.brush ? JSON.stringify(pen.brush).length : 0}`}>
+    <PopoverShell anchor={anchor} tool={tool} onClose={onClose} labelledBy={titleId} className="pen-popover" aside={picking || shapeRow ? undefined : (
+      <>
+        {/* Story 52.1: the advanced settings open beside the bubble, like Android, never below it. */}
+        {advOpen && (
+          <div className="pen-advanced-card">
+            <PenAdvancedPanel pen={pen} onChange={onChange} />
+            <PenStampSettings pen={pen} onChange={onChange} onImport={onImport} />
+          </div>
+        )}
+        <PenPresets pen={pen} onChange={onChange} {...(files && { files })} />
+      </>
+    )} relayout={`${pen.tool}${recent.length}${picking}${advOpen}${pen.brush ? JSON.stringify(pen.brush).length : 0}`}>
         {picking ? (
           <ColorWheelPicker
             color={color}
@@ -328,8 +339,6 @@ export function PenPopover({ pen, anchor, tool, recent, canDelete, onChange, onR
             <span className="switch-thumb" />
           </span>
         </button>}
-        {advOpen && !shapeRow && <PenAdvancedPanel pen={pen} onChange={onChange} />}
-        {advOpen && !shapeRow && <PenStampSettings pen={pen} onChange={onChange} onImport={onImport} />}
         {pen.tool !== 'highlighter' && pen.tool !== 'tape' && (isStampTool(pen.tool) || (pen.tool !== 'marker' && (stampPlan(pen.tool, pen.brush).engine === 'stamps' || advancedParams(pen.tool, pen.brush).texture.kind === 'asset' )) || brushBlendName(pen.brush) !== 'normal') ? (
           <BrushPreview pen={pen} />
         ) : (
