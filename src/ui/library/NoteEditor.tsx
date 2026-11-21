@@ -2073,10 +2073,10 @@ export function NoteEditor({
               layers={isCanvas}
               color={fillColor}
               recent={recent}
-              onColor={(hex) => {
+              onColor={(hex, final = true) => {
                 sharedFillColor().write(hex)
                 setFillColor(hex.toLowerCase())
-                setRecent(recentStore.push(hex.toLowerCase()))
+                if (final) setRecent(recentStore.push(hex.toLowerCase()))
               }}
               tolerance={fillOpts.tolerance}
               gap={fillOpts.gap}

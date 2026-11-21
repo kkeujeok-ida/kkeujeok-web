@@ -2651,6 +2651,7 @@ export class Writer {
     if (this.pick?.pointer === e.pointerId) {
       this.pick = null
       this.redraw()
+      this.onPickEnd(null) // a cancelled press still uses the eyedropper up: the earlier tool comes back
     }
     if (this.fillTap?.pointer === e.pointerId) this.fillTap = null
     if (this.tapeTap?.pointer === e.pointerId) this.tapeTap = null

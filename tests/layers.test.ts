@@ -48,3 +48,10 @@ describe('hidden layers and plain pages', () => {
     expect(isPlainLayers({ layers: [L('x'), L('y')] })).toBe(false)
   })
 })
+
+test('mergeDown returns the layer it leaves, which becomes the active one (Story 54.1)', async () => {
+  const { applyLayerOp } = await import('../src/model/layers')
+  const page = note([stroke('a', 'low'), stroke('b', 'up')], [L('low'), L('up')]).pages[0]!
+  const r = applyLayerOp(page as never, { op: 'mergeDown', id: 'up' }, ctx(1))
+  expect('activeLayerId' in r && r.activeLayerId).toBe('low')
+})

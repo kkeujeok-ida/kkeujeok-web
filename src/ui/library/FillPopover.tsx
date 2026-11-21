@@ -12,7 +12,8 @@ export function FillPopover({ layers = true, color, recent, onColor, tolerance, 
   /** The bucket's own color `#rrggbb` (spec/fill.md), the recent colors and the pick. */
   color: string
   recent: readonly string[]
-  onColor: (hex: string) => void
+  /** `final` false while a custom color is still being dragged: it applies but is not a recent color yet. */
+  onColor: (hex: string, final?: boolean) => void
   tolerance: number
   gap: number
   /** Where the region is found (spec/layers.md, Story 37.10). */
@@ -38,7 +39,7 @@ export function FillPopover({ layers = true, color, recent, onColor, tolerance, 
           </button>
         ))}
         <label className="pen-color-cell pen-custom-cell">
-          <input type="color" value={color} aria-label={t('editor.colorCustom')} onChange={(e) => onColor(e.target.value)} />
+          <input type="color" value={color} aria-label={t('editor.colorCustom')} onChange={(e) => onColor(e.target.value, false)} onBlur={(e) => onColor(e.target.value)} />
         </label>
       </div>
       {layers && <div className="pen-tool-switch" role="radiogroup" aria-label={t('editor.fillSource')}>
