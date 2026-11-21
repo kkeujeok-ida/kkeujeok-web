@@ -10,7 +10,7 @@ type Obj = Record<string, any>
 export type Layer = Obj & { id: string; name: string; visible: boolean; opacity: number; blend: string }
 type PageLike = Obj & { elements: unknown[]; seq: number }
 type LayerCtx = { rev: string; now: string; editedBy: string; lastSeenRemoteSeq: number; ids?: string[] }
-export type LayerResult = { page: any; inverse: { op: 'restoreLayers'; layers: Layer[]; elements: unknown[] }; warning?: 'visualChange' } | { error: string }
+export type LayerResult = { page: any; inverse: { op: 'restoreLayers'; layers: Layer[]; elements: unknown[] }; warning?: 'visualChange'; /** `mergeDown` only: the layer the merge left, which the client makes the active one. */ activeLayerId?: string } | { error: string }
 
 type Lp = { layers?: unknown; [k: string]: unknown }
 const isObj = (v: unknown): v is Obj => v !== null && typeof v === 'object' && !Array.isArray(v)
@@ -105,7 +105,7 @@ export function applyLayerOp(page: PageLike, op: Obj, ctx: LayerCtx): LayerResul
   const before = normalizePage(page)
   const find = (id: unknown) => p.layers.findIndex((l: Layer) => l.id === id)
   const fail = (error: string): LayerResult => ({ error })
-  const done = (extra: { warning?: 'visualChange' } = {}): LayerResult => {
+  const done = (extra: { warning?: 'visualChange'; activeLayerId?: string } = {}): LayerResult => {
     stamp(p as PageLike, ctx)
     return { page: p, inverse: { op: 'restoreLayers', layers: before.layers as Layer[], elements: before.elements }, ...extra }
   }
@@ -189,7 +189,7 @@ export function applyLayerOp(page: PageLike, op: Obj, ctx: LayerCtx): LayerResul
         els[k] = moved[n]!
       })
       layers.splice(i, 1)
-      return done(visual ? { warning: 'visualChange' } : {})
+      return done({ ...(visual ? { warning: 'visualChange' as const } : {}), activeLayerId: low.id })
     }
     case 'moveElements': {
       if (find(op.layerId) < 0) return fail('notFound')

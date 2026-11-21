@@ -1816,10 +1816,11 @@ describe('pen pressure toggle', () => {
     }
     // tools and kinds (one row), advanced button, width row, opacity row, palette, (recent is empty), switches, delete, presets, back to the tool
     const row = ['pen-width-slider', 'pen-step pen-step-down', 'pen-step']
-    expect(seen).toEqual(['pen-advanced-toggle', ...row, ...row, 'palette', 'pen-popover-switch', 'pen-popover-switch', 'pen-popover-delete', 'pen-chip pen-chip-save'])
+    // the preset column (save, import) is behind the library button now (Story 53.5)
+    expect(seen).toEqual(['pen-advanced-toggle', 'pen-advanced-toggle pen-library-toggle', ...row, ...row, 'palette', 'pen-popover-switch', 'pen-popover-switch', 'pen-popover-delete'])
     expect(document.activeElement).toBe(first)
     tab(first, true)
-    expect(document.activeElement).toBe(q('.pen-chip-save'))
+    expect(document.activeElement).toBe(q('.pen-popover-delete'))
     act(() => void q('.pen-popover-scrim')!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })))
     expect(dialog()).toBeNull()
     expect(storedUp(m)).toBe(false)

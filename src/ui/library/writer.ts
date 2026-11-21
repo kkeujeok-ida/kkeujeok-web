@@ -2757,10 +2757,13 @@ export class Writer {
     const page = this.current?.page
     if (!page || this.readOnly || this.leaving || this.busy()) return 'notApplied'
     this.commitEdit()
+    // The merge leaves the lower layer, which becomes the active one (spec/layers.md "After a merge").
+    const stack = pageLayers(page)
+    const lower = op.op === 'mergeDown' ? stack[stack.findIndex((l) => l.id === op.id) - 1]?.id : undefined
     const ids = op.op === 'duplicateLayer' ? Array.from({ length: page.elements.length + 1 }, newId) : undefined
     const err = this.applyEdit({ ...op, pageId: page.id }, ids ? { ids } : {})
     if (!err && (op.op === 'addLayer' || op.op === 'duplicateLayer')) this.activeLayers.set(page.id, (op.op === 'addLayer' ? op.id : op.newId) as string)
-    if (!err && op.op === 'mergeDown') this.activeLayers.delete(page.id)
+    if (!err && op.op === 'mergeDown') lower ? this.activeLayers.set(page.id, lower) : this.activeLayers.delete(page.id)
     if (!err) this.onChange()
     return err
   }

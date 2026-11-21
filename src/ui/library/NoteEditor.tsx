@@ -640,7 +640,7 @@ export function NoteEditor({
     loaded?.writer.setTool(tool)
   }, [loaded, tool])
   useEffect(() => {
-    if (loaded) [loaded.writer.fillTolerance, loaded.writer.fillGap, loaded.writer.fillSource] = [fillOpts.tolerance, fillOpts.gap, fillOpts.source]
+    if (loaded) [loaded.writer.fillTolerance, loaded.writer.fillGap, loaded.writer.fillSource] = [fillOpts.tolerance, fillOpts.gap, isCanvas ? fillOpts.source : 'all'] // layers are for a canvas only
   }, [loaded, fillOpts])
   useEffect(() => {
     if (loaded) loaded.writer.fillColor = fillColor
@@ -1654,7 +1654,7 @@ export function NoteEditor({
                 >
                   <ViewComboIcon mode={shown} />
                 </button>}
-                <button
+                {isCanvas && <button
                   ref={layerBtn}
                   type="button"
                   className="btn editor-back"
@@ -1669,7 +1669,7 @@ export function NoteEditor({
                   <svg className="icon" viewBox="0 0 24 24" aria-hidden="true">
                     <path d="M11.99 18.54l-7.37-5.73L3 14.07l9 7 9-7-1.63-1.27-7.38 5.74zM12 16l7.36-5.73L21 9l-9-7-9 7 1.63 1.27L12 16z" fill="currentColor" />
                   </svg>
-                </button>
+                </button>}
                 {!isCanvas && <button
                   ref={pageBtn}
                   type="button"
@@ -1854,7 +1854,7 @@ export function NoteEditor({
                 onCut={() => (loaded.writer.cutSelection(), canvas.current?.focus())}
                 onDelete={() => (loaded.writer.deleteSelection(), canvas.current?.focus())}
                 onLeave={() => canvas.current?.focus()}
-                {...(layerState && layerState.layers.length > 1 && {
+                {...(isCanvas && layerState && layerState.layers.length > 1 && {
                   layers: [...layerState.layers].map((l, i) => ({ id: l.id, name: layerName(l, i) })).reverse(),
                   onMoveToLayer: (id: string) => {
                     const name = layerName(layerState.layers.find((l) => l.id === id)!, layerState.layers.findIndex((l) => l.id === id))
@@ -1920,7 +1920,7 @@ export function NoteEditor({
               </span>
             )}
           </div>
-          {layerOpen && layerState && (
+          {layerOpen && layerState && isCanvas && (
             <LayerPanel
               layers={layerState.layers}
               active={layerState.active}
@@ -2070,6 +2070,7 @@ export function NoteEditor({
           )}
           {fillPop && !readOnly && (
             <FillPopover
+              layers={isCanvas}
               color={fillColor}
               recent={recent}
               onColor={(hex) => {

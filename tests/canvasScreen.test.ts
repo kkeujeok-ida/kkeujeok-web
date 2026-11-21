@@ -111,3 +111,29 @@ test('two-finger twist turns a canvas and Reset rotation puts it upright', async
   await settle()
   expect(label('Reset rotation')).toBeNull()
 })
+
+test('layers are a canvas feature: the button opens a panel with no up/down, an opacity number and a merge-down; a note has no button (Epic 54)', async () => {
+  await mount(canvasNote())
+  const btn = m!.q<HTMLElement>('button[aria-label="Layers"]')
+  expect(btn).not.toBeNull()
+  act(() => void btn!.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+  await settle()
+  const panel = m!.q('.layer-panel')!
+  expect(panel).not.toBeNull()
+  expect(panel.querySelector('[title="Move up"], [title="Move down"]')).toBeNull()
+  expect(panel.querySelector('.layer-opacity')).toBeNull() // the slider is behind the number
+  const pct = panel.querySelector<HTMLElement>('.layer-pct')!
+  expect(pct.textContent).toBe('100%')
+  act(() => void pct.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+  expect(m!.q('.layer-panel .layer-opacity')).not.toBeNull()
+  expect(m!.q('.layer-panel .layer-opacity-num')).not.toBeNull()
+  expect(m!.q('.pen-popover-scrim')).toBeNull() // not modal: nothing dims the canvas
+})
+
+test('a note has no layer button', async () => {
+  const r = createCanvas({ title: 'n', existingTitles: [], width: 400, height: 300, background: 'transparent', noteId: NID, pageId: PA, pageRev: 'r1', metaRev: 'm1', orderRev: 'o1', now: '2026-01-01T00:00:00.000Z', editedBy: 'x' })
+  if (!('note' in r)) throw new Error(r.error)
+  delete (r.note.meta as { kind?: string }).kind // a plain note
+  await mount(r.note)
+  expect(m!.q('button[aria-label="Layers"]')).toBeNull()
+})

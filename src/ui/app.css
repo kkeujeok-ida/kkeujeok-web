@@ -3595,7 +3595,7 @@ input[type='range'] {
 
 /* Epic 37: the layer panel (spec/layers.md). */
 .layer-panel {
-  width: 260px;
+  width: 232px;
 }
 
 .layer-list {
@@ -3671,6 +3671,20 @@ input[type='range'] {
 .layer-opacity {
   flex: 1;
   min-width: 0;
+}
+
+.layer-opacity-edit {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+}
+
+.layer-opacity-num {
+  width: 4rem;
+}
+
+.layer-pct {
+  min-width: 3.5rem;
 }
 
 .layer-blend {

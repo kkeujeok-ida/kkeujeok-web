@@ -9,9 +9,8 @@ const ICON = {
   add: 'M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z',
   copy: 'M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z',
   del: 'M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM8 9h8v10H8V9zm7.5-5l-1-1h-5l-1 1H5v2h14V4h-3.5z',
-  merge: 'M17 20.41L18.41 19 15 15.59 13.59 17 17 20.41zM7.5 8H11v5.59L5.59 19 7 20.41l6-6V8h3.5L12 3.5 7.5 8z',
-  up: 'M7 14l5-5 5 5z',
-  down: 'M7 10l5 5 5-5z',
+  // an arrow pointing down onto a line: merge into the layer below
+  merge: 'M16 13h-3V3h-2v10H8l4 4 4-4zM4 19v2h16v-2H4z',
   eye: 'M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z',
   eyeOff: 'M12 7c2.76 0 5 2.24 5 5 0 .65-.13 1.26-.36 1.83l2.92 2.92c1.51-1.26 2.7-2.89 3.43-4.75-1.73-4.39-6-7.5-11-7.5-1.4 0-2.74.25-3.98.7l2.16 2.16C10.74 7.13 11.35 7 12 7zM2 4.27l2.28 2.28.46.46C3.08 8.3 1.78 10.02 1 12c1.73 4.39 6 7.5 11 7.5 1.55 0 3.03-.3 4.38-.84l.42.42L19.73 22 21 20.73 3.27 3 2 4.27zM7.53 9.8l1.55 1.55c-.05.21-.08.43-.08.65 0 1.66 1.34 3 3 3 .22 0 .44-.03.65-.08l1.55 1.55c-.67.33-1.41.53-2.2.53-2.76 0-5-2.24-5-5 0-.79.2-1.53.53-2.2zm4.31-.78l3.15 3.15.02-.16c0-1.66-1.34-3-3-3l-.17.01z',
   grip: 'M11 18c0 1.1-.9 2-2 2s-2-.9-2-2 .9-2 2-2 2 .9 2 2zm-2-8c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0-6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm6 4c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z',
@@ -70,6 +69,7 @@ export function LayerPanel({ layers, active, page, readOnly, onActive, onAdd, on
   const titleId = useId()
   const list = useRef<HTMLUListElement>(null)
   const [drag, setDrag] = useState<{ id: string; to: number } | null>(null)
+  const [opOpen, setOpOpen] = useState<string | null>(null) // the layer whose opacity slider and field are open
   const n = layers.length
   const nameOf = (l: Layer, i: number) => (l.name === '' ? fmt(t('layers.defaultName'), { n: i + 1 }) : l.name)
   const rows = layers.map((l, i) => ({ l, i })).reverse() // top first
@@ -161,7 +161,9 @@ export function LayerPanel({ layers, active, page, readOnly, onActive, onAdd, on
                 </button>
               </div>
               <div className="layer-sub">
-                <Opacity key={`${l.id}:${l.opacity}`} value={l.opacity} label={fmt(t('layers.opacity'), { name })} text={fmt(t('layers.opacityValue'), { p: Math.round(l.opacity * 100) })} disabled={readOnly} onCommit={(v) => onOpacity(l.id, v)} />
+                <button type="button" className="btn layer-pct" aria-expanded={opOpen === l.id} aria-label={fmt(t('layers.opacity'), { name }) + ', ' + fmt(t('layers.opacityValue'), { p: Math.round(l.opacity * 100) })} disabled={readOnly} onClick={() => setOpOpen(opOpen === l.id ? null : l.id)}>
+                  {Math.round(l.opacity * 100)}%
+                </button>
                 <select className="layer-blend" aria-label={fmt(t('layers.blend'), { name })} value={(BLENDS as readonly string[]).includes(l.blend) ? l.blend : 'normal'} disabled={readOnly} onChange={(e) => onBlend(l.id, e.target.value)}>
                   {BLENDS.map((b) => (
                     <option key={b} value={b}>
@@ -169,17 +171,8 @@ export function LayerPanel({ layers, active, page, readOnly, onActive, onAdd, on
                     </option>
                   ))}
                 </select>
-                <button type="button" className="toolbar-action" aria-label={fmt(t('layers.up'), { name })} title={t('layers.upTip')} aria-disabled={readOnly || i === n - 1 || undefined} onClick={() => !readOnly && i < n - 1 && onMove(l.id, i + 1)}>
-                  <svg className="icon" viewBox="0 0 24 24" aria-hidden="true">
-                    <path d={ICON.up} fill="currentColor" />
-                  </svg>
-                </button>
-                <button type="button" className="toolbar-action" aria-label={fmt(t('layers.down'), { name })} title={t('layers.downTip')} aria-disabled={readOnly || i === 0 || undefined} onClick={() => !readOnly && i > 0 && onMove(l.id, i - 1)}>
-                  <svg className="icon" viewBox="0 0 24 24" aria-hidden="true">
-                    <path d={ICON.down} fill="currentColor" />
-                  </svg>
-                </button>
               </div>
+              {opOpen === l.id && <Opacity key={`${l.id}:${l.opacity}`} value={l.opacity} label={fmt(t('layers.opacity'), { name })} text={fmt(t('layers.opacityValue'), { p: Math.round(l.opacity * 100) })} disabled={readOnly} onCommit={(v) => onOpacity(l.id, v)} />}
               {on && (
                 <div className="layer-actions">
                   <button type="button" className="toolbar-action" aria-label={t('layers.duplicate')} title={t('layers.duplicate')} aria-disabled={readOnly || n >= MAX_LAYERS || undefined} onClick={() => !readOnly && n < MAX_LAYERS && onDuplicate(l.id)}>
@@ -215,7 +208,7 @@ export function LayerPanel({ layers, active, page, readOnly, onActive, onAdd, on
   )
 }
 
-/** A 0..100 slider that sends one value when the drag or key run ends (one undo step). */
+/** A 0..100 slider and a number field that send one value when the drag, key run or entry ends (one undo step; no preview while dragging, a known point). */
 function Opacity({ value, label, text, disabled, onCommit }: { value: number; label: string; text: string; disabled: boolean; onCommit: (v: number) => void }) {
   const [v, setV] = useState(Math.round(value * 100))
   const dirty = useRef(false)
@@ -225,23 +218,41 @@ function Opacity({ value, label, text, disabled, onCommit }: { value: number; la
     onCommit(v / 100)
   }
   return (
-    <input
-      type="range"
-      className="layer-opacity"
-      min={0}
-      max={100}
-      step={1}
-      value={v}
-      disabled={disabled}
-      aria-label={label}
-      aria-valuetext={text.replace(/\d+/, String(v))}
-      onChange={(e) => {
-        dirty.current = true
-        setV(Number(e.target.value))
-      }}
-      onPointerUp={commit}
-      onKeyUp={commit}
-      onBlur={commit}
-    />
+    <div className="layer-opacity-edit">
+      <input
+        type="range"
+        className="layer-opacity"
+        min={0}
+        max={100}
+        step={1}
+        value={v}
+        disabled={disabled}
+        aria-label={label}
+        aria-valuetext={text.replace(/\d+/, String(v))}
+        onChange={(e) => {
+          dirty.current = true
+          setV(Number(e.target.value))
+        }}
+        onPointerUp={commit}
+        onKeyUp={commit}
+        onBlur={commit}
+      />
+      <input
+        type="number"
+        className="layer-opacity-num"
+        min={0}
+        max={100}
+        step={1}
+        value={v}
+        disabled={disabled}
+        aria-label={label}
+        onChange={(e) => {
+          dirty.current = true
+          setV(Math.min(100, Math.max(0, Math.round(Number(e.target.value)) || 0)))
+        }}
+        onKeyDown={(e) => e.key === 'Enter' && commit()}
+        onBlur={commit}
+      />
+    </div>
   )
 }
