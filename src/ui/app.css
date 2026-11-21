@@ -1501,6 +1501,14 @@ h1 {
 }
 
 /* A short note rises from below the page, stays, and sinks again. */
+.export-notice {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-3);
+  border-radius: var(--rounded-md);
+  pointer-events: auto;
+}
+
 .snackbar-toast {
   animation: snackbar-toast 3s ease-in-out both;
 }

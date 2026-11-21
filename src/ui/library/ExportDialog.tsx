@@ -6,7 +6,7 @@ import { fmt, useI18n, type Key } from '../../i18n'
 import { exportRange, type RangeError } from '../../export/exportRules'
 import type { PdfJob } from '../../export/pdfExport'
 import { sharedAssetStore } from '../../sync/imageWiring'
-import { downloadBlob } from '../download'
+import { saveExport } from '../exportNotice'
 
 type Mode = 'all' | 'current' | 'custom'
 type Phase = { kind: 'choose' } | { kind: 'making'; done: number; total: number } | { kind: 'failed'; missing: boolean; pdf?: boolean }
@@ -85,7 +85,7 @@ export function ExportDialog({ mode: purpose = 'export', note, current, images, 
       })
       if (!r.ok) return setPhase({ kind: 'failed', missing: r.error === 'assetMissing', pdf: !!r.pdfAssets?.length })
       if (printing) await (await import('../../export/printPdf')).printBlob(r.blob)
-      else downloadBlob(r.fileName, r.blob, 'application/pdf')
+      else saveExport(r.fileName, r.blob, 'application/pdf')
       onClose()
     } catch (e) {
       if (cancelled && e instanceof cancelled) onClose()

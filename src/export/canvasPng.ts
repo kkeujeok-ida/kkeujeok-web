@@ -2,7 +2,7 @@
 import type { Note } from '../model/note'
 import { canvasExportSize, canvasGround } from '../model/canvasRules'
 import { sharedAssetStore } from '../sync/imageWiring'
-import { downloadBlob } from '../ui/download'
+import { saveExport } from '../ui/exportNotice'
 import { renderPageRaster } from './pageRaster'
 
 /** Over the pixel limit, or the browser could not draw it: the caller asks for a smaller canvas. */
@@ -15,5 +15,5 @@ export async function exportCanvasPng(note: Note, background: boolean): Promise<
   if ('error' in size) throw new CanvasExportTooLarge()
   const bytes = await renderPageRaster(page as never, size.pixelWidth, size.pixelHeight, sharedAssetStore(), { scale, alpha: size.alpha })
   if (!bytes) throw new CanvasExportTooLarge()
-  downloadBlob(`${note.meta.title.replace(/[\/:*?"<>|]/g, '_') || 'canvas'}@${scale}x.png`, bytes as BlobPart, 'image/png')
+  saveExport(`${note.meta.title.replace(/[\/:*?"<>|]/g, '_') || 'canvas'}@${scale}x.png`, bytes as BlobPart, 'image/png')
 }

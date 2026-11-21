@@ -24,6 +24,7 @@ import { defaultImageHost } from '../sync/imageWiring'
 import { defaultFolderService, defaultOtherTime, defaultUploadCoordinator, defaultVersions, useUploadTriggers } from '../sync/uploadWiring'
 import { requestResolve } from './library/resolveRequest'
 import { ReviveSnackbar } from './sync/ReviveSnackbar'
+import { ExportNotice } from './exportNotice'
 import { SyncUiProvider } from './sync/syncUi'
 
 export const SIDEBAR_EXPANDED_MIN_WIDTH = 840
@@ -215,6 +216,7 @@ function Shell({ auth, root: rootProp, uploads: uploadsProp, receiver: receiverP
         )}
       </main>
     </div>
+    <ExportNotice />
     <ReviveSnackbar />
     {reviveShown && (
       <div role="status" className="snackbar revive-snackbar">
