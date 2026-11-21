@@ -17,13 +17,16 @@ import { cpIndex, formatAt, formatRange, retextRuns, type TextFormat } from '../
 import { COLOR_DEFAULT, SIZE_DEFAULT, WIDTH_MIN, cpLen, isBlankText, layoutText, normalizeNewlines, normalizeRuns, textHeight, type Run } from '../../model/textLayout'
 import { imageInitialSize } from '../../model/imageRules'
 import type { ImageHost } from '../../render/imageHost'
-import { ERASER_WIDTH, type EraserMode } from '../../storage/eraserSettings'
+import { type EraserMode } from '../../storage/eraserSettings'
+import { ERASER_RANGE, TEXT_RANGE, getGestures, getToolSizes } from '../../storage/gestures'
+import { gesturesAxis, gesturesValue, gesturesDoubleTap, type GestureId } from '../../model/gestures'
+import { brushResolve } from '../../model/brush'
 import { EraseScan, applyOp, erasePieces } from '../../ops/ops'
 import { type Layer, onlyLayer, pageLayers, shownElements } from '../../model/layers'
 import { ROTATE_GAP, paintSelection, selectionColors } from '../../render/selectionPainter'
 import type { Op } from '../../ops/ops'
 import type { Page, Stroke } from '../../model/note'
-import { defaultShapePen, type Pen } from '../../model/pen'
+import { PEN_WIDTH, defaultShapePen, type Pen } from '../../model/pen'
 import { type History, touched } from '../../ops/history'
 import type { Note } from '../../model/note'
 import { canvasMode } from '../../model/canvasRules'
@@ -92,6 +95,9 @@ export type FitMode = 'width' | 'page' | 'free'
 type Mode = 'none' | 'stroke' | 'idle' | 'gesture' | 'ignored' | 'pen' | 'pan' | 'lasso' | 'xform' | 'erase'
 type PickState = { pointer: number; sx: number; sy: number; scale: number; w: number; h: number; px: Uint8Array | null; loaded: Promise<void>; x: number; y: number }
 export type Tool = 'pen' | 'eraser' | 'lasso' | 'text' | 'shape' | 'fill' | 'pick'
+/** What a size/opacity gesture changes (spec/gestures.md gestures.value targets); `value` is the number the editor writes. */
+export type GestureValue = { target: 'penWidth' | 'opacity' | 'eraser' | 'text'; value: number }
+type GestureTarget = { target: GestureValue['target']; start: number; lo: number; hi: number; step: number }
 /** An eraser gesture: one press to release is one operation. `path` is in the coordinates of the page it started on; `preview` is that page's elements with the struck strokes marked (drawn translucent). */
 type Erase = { id: number; type: string; temporary: boolean; pageId: string | null; ox: number; oy: number; path: number[][]; scan: EraseScan | null; scanned: number; preview: ReturnType<EraseScan['targets']> | null; src: Page | null }
 /** What an eraser gesture did: `touched` is false when it hit no stroke; `temporary` is a pen-button erase under another tool. */
@@ -99,6 +105,7 @@ export type ErasedInfo = { pointerType: string; touched: boolean; temporary: boo
 /** A press and release this close together (ms) and this near (CSS px) are a double click. */
 const DOUBLE_MS = 450
 const DOUBLE_SLOP = 8
+const TAP_SLOP = 10 // a tap that travels farther is not a tap (as the Android client)
 /** A text box being edited (Story 4.10). `el` holds the box without its text and runs; `before` is the stored content of an existing box. */
 type Edit = {
   pageId: string
@@ -202,7 +209,14 @@ export class Writer {
   private firstDown = 0
   private penId = -1
   private pan: { id: number; x: number; y: number } | null = null
-  private gesture: { a: number; b: number; s0: number; d0: number; p0: [number, number] } | null = null
+  private gesture: { a: number; b: number; s0: number; d0: number; p0: [number, number]; f0: [number, number]; v0: PageViewport; rot0: number } | null = null
+  /** Three or four fingers landed together (spec/gestures.md): `start` is where each landed; `target` is set when a vertical axis locks on a size/opacity binding. */
+  private multi: { n: number; start: Map<number, { x: number; y: number }>; axis: 'none' | 'horizontal' | 'vertical'; off: boolean; cancelled: boolean; target: GestureTarget | null; dy0: number; value: number } | null = null
+  /** The size/opacity gesture shows `v` (live) and, with `final`, asks the editor to write it; null hides the text without writing. */
+  onGestureValue: (v: GestureValue | null, final?: boolean) => void = () => {}
+  /** The press of the finger that may be a first or second tap of a one-finger double tap, and the previous tap (spec/gestures.md). */
+  private tap: { x: number; y: number; down: number; moved: boolean; onTarget: boolean } | null = null
+  private tapPrev: { x: number; y: number; up: number } | null = null
   private hand = false
   private handUsed = false
   private viewport: PageViewport = { scale: 1, offsetX: 0, offsetY: 0 }
@@ -211,7 +225,7 @@ export class Writer {
   private laidOut = false
   private layoutKey = ''
   private ins: ViewInsets = { gap: 0, extraBottom: 0 }
-  private anim: { from: PageViewport; to: PageViewport; t0: number; raf: number; turn: boolean } | null = null
+  private anim: { from: PageViewport; to: PageViewport; t0: number; raf: number; turn: boolean; rot?: { from: number; to: number } } | null = null
   private wheelLock = new WheelLock()
   /** A finger or pen drag moved a turned view (it snaps when every contact is up): the unit it started on and its last speed along the axis. */
   private dragged: { unit: number; v: number; t: number } | null = null
@@ -607,6 +621,7 @@ export class Writer {
     const a = this.anim
     if (!a) return
     this.stopAnim()
+    if (a.rot) this.rot = a.rot.to
     this.setView(a.to, this.fitMode)
   }
 
@@ -621,7 +636,7 @@ export class Writer {
   }
 
   /** Moves to `to`; at once when the system asks for no motion. Not under a stroke or a drag. */
-  private goTo(to: PageViewport, fit: FitMode, turn = false): void {
+  private goTo(to: PageViewport, fit: FitMode, turn = false, rotTo?: number): void {
     if (this.busy()) return
     const from = this.viewport
     this.stopAnim()
@@ -629,7 +644,10 @@ export class Writer {
       typeof globalThis.matchMedia !== 'function' ||
       typeof globalThis.requestAnimationFrame !== 'function' ||
       globalThis.matchMedia('(prefers-reduced-motion: reduce)').matches
-    if (still) return this.setView(to, fit)
+    if (still) {
+      if (rotTo !== undefined) this.rot = rotTo
+      return this.setView(to, fit)
+    }
     this.fitMode = fit
     const step = (now: number) => {
       const a = this.anim
@@ -643,11 +661,12 @@ export class Writer {
         offsetX: lerp(a.from.offsetX, a.to.offsetX),
         offsetY: lerp(a.from.offsetY, a.to.offsetY),
       }
+      if (a.rot) this.rot = lerp(a.rot.from, a.rot.to)
       this.redraw()
       this.onView(this.info())
       a.raf = globalThis.requestAnimationFrame(step)
     }
-    this.anim = { from, to, t0: globalThis.performance?.now() ?? 0, raf: 0, turn }
+    this.anim = { from, to, t0: globalThis.performance?.now() ?? 0, raf: 0, turn, ...(rotTo !== undefined && { rot: { from: this.rot, to: rotTo } }) }
     this.anim.raf = globalThis.requestAnimationFrame(step)
     this.onView(this.info())
   }
@@ -870,7 +889,7 @@ export class Writer {
       const [rx, ry] = this.local(this.pointer.x, this.pointer.y)
       ctx.save()
       ctx.beginPath()
-      ctx.arc(rx, ry, (ERASER_WIDTH * vp.scale) / 2, 0, Math.PI * 2)
+      ctx.arc(rx, ry, (getToolSizes().eraser * vp.scale) / 2, 0, Math.PI * 2)
       ctx.lineWidth = 1
       ctx.strokeStyle = selectionColors(c).outline
       ctx.stroke()
@@ -1529,7 +1548,7 @@ export class Writer {
   /** A new empty box with its top-left at (x, y) of the page, half the page wide, in edit. */
   private startNew(slot: Slot, x: number, y: number): void {
     const width = slot.page.width / 2
-    const el: El = { id: newId(), type: 'text', x, y, width, rotation: 0, size: SIZE_DEFAULT, color: COLOR_DEFAULT, bold: false, italic: false }
+    const el: El = { id: newId(), type: 'text', x, y, width, rotation: 0, size: getToolSizes().text, color: COLOR_DEFAULT, bold: false, italic: false }
     this.startEdit(slot, el, true)
   }
 
@@ -2258,7 +2277,7 @@ export class Writer {
 
   private scanOf(page: Page, path: number[][]): EraseScan | null {
     if (path.length === 0) return null
-    const sc = new EraseScan(page, ERASER_WIDTH, this.eraserMode === 'partial')
+    const sc = new EraseScan(page, getToolSizes().eraser, this.eraserMode === 'partial')
     for (const p of path) sc.push(p)
     return sc
   }
@@ -2274,10 +2293,10 @@ export class Writer {
     let touched = false
     if (page && d.path.length > 0 && !this.readOnly) {
       const partial = this.eraserMode === 'partial'
-      const hits = erasePieces(page, d.path, ERASER_WIDTH)
+      const hits = erasePieces(page, d.path, getToolSizes().eraser)
       const count = partial ? hits.reduce((n, h) => n + h.pieces.length, 0) : 0
       const err = this.history.doOp(
-        { op: partial ? 'erasePartial' : 'eraseStrokes', pageId: page.id, path: d.path, width: ERASER_WIDTH },
+        { op: partial ? 'erasePartial' : 'eraseStrokes', pageId: page.id, path: d.path, width: getToolSizes().eraser },
         { ...this.ctx(), ids: Array.from({ length: count }, newId) },
       )
       if (err) this.message('strokeNotAdded')
@@ -2317,7 +2336,120 @@ export class Writer {
     } else if ((this.mode === 'stroke' || this.mode === 'idle') && this.touches.size === 2) {
       // Over a stroke a later finger is ignored; where nothing was drawn it always starts a gesture.
       if (this.mode === 'idle' || e.timeStamp - this.firstDown <= SECOND_FINGER_MS) this.startGesture(this.firstId, e.pointerId)
+    } else if (this.mode === 'gesture') this.moreFingers(e)
+    if (this.touches.size > 1) this.tap = null
+    else if (this.penOnly && this.mode === 'idle') this.tap = { x: e.clientX, y: e.clientY, down: e.timeStamp, moved: false, onTarget: this.tapOnTarget(e) }
+  }
+
+  /** The press lands on something that takes the tap itself: a text box, a tape, a handle, or a fill / eyedropper tool. */
+  private tapOnTarget(e: PointerEvent): boolean {
+    if (this.tool === 'fill' || this.tool === 'pick') return true
+    if (this.onHandle(e)) return true
+    const s = this.under(e)
+    const p = s && this.point(e, e.timeStamp, undefined, s)
+    if (!s || !p) return false
+    const els = shownElements(s.page) as El[]
+    return selectTap(els.filter(isTextBox), [p[0]!, p[1]!]) !== null || tapeAt(els, [p[0]!, p[1]!]) !== null
+  }
+
+  /** A finger that ends a one-finger tap: the second of two quick taps takes the view back to fit width (gestures.doubleTap). */
+  private tapEnd(e: PointerEvent): void {
+    const t = this.tap
+    this.tap = null
+    if (!t || t.moved || this.mode !== 'idle' || e.pointerId !== this.firstId || this.touches.size !== 1 || this.leaving) return void (this.tapPrev = null)
+    const prev = this.tapPrev
+    if (prev && gesturesDoubleTap({ first: prev, second: { x: t.x, y: t.y, down: t.down }, kind: 'touch', fingers: 1, fingerWrites: !this.penOnly, tool: this.tool, onTarget: t.onTarget }).fire) {
+      this.tapPrev = null
+      return this.fitUpright()
     }
+    this.tapPrev = { x: t.x, y: t.y, up: e.timeStamp }
+  }
+
+  /** Display only: fit width and, on a canvas, rotation 0 together. Nothing when already so. */
+  private fitUpright(): void {
+    if (!this.page || this.busy()) return
+    const to = this.fitFor('width')
+    const cur = this.anim?.to ?? this.viewport
+    const same = (a: number, b: number) => Math.abs(a - b) < 1e-6
+    if (same(cur.scale, to.scale) && same(cur.offsetX, to.offsetX) && same(cur.offsetY, to.offsetY) && this.rot === 0) return
+    this.forced = null
+    this.goTo(to, 'width', false, 0)
+  }
+
+  /** A later finger while a gesture runs: within the landing window it makes the touch a 3- or 4-finger one; after it, the touch is off. */
+  private moreFingers(e: PointerEvent): void {
+    const m = this.multi
+    const inWindow = e.timeStamp - this.firstDown <= SECOND_FINGER_MS
+    if (!m) {
+      const g = this.gesture
+      if (!g || this.touches.size < 3 || this.touches.size > 4 || !inWindow) return // a late third finger is ignored, as before
+      // The two fingers moved next to nothing in the landing window: put the view back and start over.
+      this.viewport = g.v0
+      this.rot = g.rot0
+      this.twist = null
+      this.gesture = null
+      this.redraw()
+      this.onView(this.info())
+      this.multi = { n: this.touches.size, start: new Map([...this.touches].map(([id, p]) => [id, { ...p }])), axis: 'none', off: false, cancelled: false, target: null, dy0: 0, value: 0 }
+      return
+    }
+    if (m.off) return
+    if (inWindow && m.axis === 'none' && this.touches.size === m.n + 1 && this.touches.size <= 4) {
+      m.n++
+      m.start.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    } else {
+      m.off = true // a later finger turns the touch off until every finger is up
+      this.onGestureValue(null)
+    }
+  }
+
+  /** The size/opacity target of the current tool, or null when the tool ignores it. */
+  private gestureTarget(action: 'brushSize' | 'opacity'): GestureTarget | null {
+    if (this.tool === 'eraser') return action === 'brushSize' ? { target: 'eraser', start: getToolSizes().eraser, ...ERASER_RANGE } : null
+    if (this.tool === 'text') return action === 'brushSize' ? { target: 'text', start: getToolSizes().text, ...TEXT_RANGE } : null
+    if (this.tool !== 'pen') return null // lasso, shape, fill, eyedropper: nothing
+    const pen = this.pen()
+    if (action === 'brushSize') return { target: 'penWidth', start: pen.width, lo: PEN_WIDTH[pen.tool].min, hi: PEN_WIDTH[pen.tool].max, step: 0.1 }
+    if (pen.tool === 'highlighter' || pen.tool === 'tape') return null // fixed opacity
+    return { target: 'opacity', start: brushResolve(pen.tool, pen.brush).opacity, lo: 0.05, hi: 1, step: 0.01 }
+  }
+
+  /** Mean displacement of the fingers since they landed. */
+  private multiMove(): void {
+    const m = this.multi
+    if (!m || m.off) return
+    let dx = 0, dy = 0
+    for (const [id, s] of m.start) {
+      const p = this.touches.get(id)
+      if (p) {
+        dx += p.x - s.x
+        dy += p.y - s.y
+      }
+    }
+    dx /= m.start.size
+    dy /= m.start.size
+    if (m.axis === 'none') {
+      m.axis = gesturesAxis({ dx, dy })
+      if (m.axis === 'vertical') {
+        const action = getGestures()[`${m.n === 3 ? 'three' : 'four'}Vertical` as GestureId]
+        m.dy0 = dy
+        m.target = action === 'brushSize' || action === 'opacity' ? this.gestureTarget(action) : null
+      }
+      // noteMove on a horizontal axis: web has no previous / next note, so nothing happens.
+    }
+    const t = m.target
+    if (m.axis !== 'vertical' || !t) return
+    m.value = gesturesValue({ start: t.start, dy: dy - m.dy0, lo: t.lo, hi: t.hi, step: t.step }).value
+    this.onGestureValue({ target: t.target, value: m.value })
+  }
+
+  /** Every finger of a 3/4-finger touch is handled when the first one lifts: write the value, or drop it when cancelled. */
+  private endMulti(): void {
+    const m = this.multi
+    this.multi = null
+    if (!m) return
+    if (m.off || m.cancelled || !m.target || m.axis !== 'vertical') return void (m.target && this.onGestureValue(null))
+    this.onGestureValue({ target: m.target.target, value: m.value }, true)
   }
 
   private startGesture(a: number, b: number): void {
@@ -2329,12 +2461,16 @@ export class Writer {
     const pa = this.touches.get(a)!
     const pb = this.touches.get(b)!
     const [fx, fy] = this.local((pa.x + pb.x) / 2, (pa.y + pb.y) / 2)
+    this.multi = null
     this.gesture = {
       a,
       b,
       s0: this.viewport.scale,
       d0: Math.max(1, Math.hypot(pa.x - pb.x, pa.y - pb.y)),
       p0: toPage(this.viewport, fx, fy),
+      f0: [fx, fy],
+      v0: this.viewport,
+      rot0: this.rot,
     }
   }
 
@@ -2346,8 +2482,10 @@ export class Writer {
     this.forced = null
     if (this.viewMode.pagination === 'turn') this.dragged ??= { unit: this.turnAt(), v: 0, t: 0 }
     this.twistView()
-    const [fx, fy] = this.local((pa.x + pb.x) / 2, (pa.y + pb.y) / 2)
-    const s = snapScale((g.s0 * Math.hypot(pa.x - pb.x, pa.y - pb.y)) / g.d0, this.fitFor('width').scale, this.minZoom)
+    const b = getGestures()
+    // twoPinch / twoDrag only split what the two fingers do (spec/gestures.md): none keeps the scale, or the start point.
+    const [fx, fy] = b.twoDrag === 'pan' ? this.local((pa.x + pb.x) / 2, (pa.y + pb.y) / 2) : g.f0
+    const s = b.twoPinch === 'zoom' ? snapScale((g.s0 * Math.hypot(pa.x - pb.x, pa.y - pb.y)) / g.d0, this.fitFor('width').scale, this.minZoom) : g.s0
     this.changeView(this.clamp({ scale: s, offsetX: fx - g.p0[0] * s, offsetY: fy - g.p0[1] * s }))
   }
 
@@ -2370,12 +2508,17 @@ export class Writer {
     if (e.buttons === 0 && e.pointerType !== 'touch' && this.ownedBy(e.pointerId)) return this.onCancel(e)
     const t = this.touches.get(e.pointerId)
     if (t) {
+      if (this.tap && e.pointerId === this.firstId && Math.hypot(e.clientX - this.tap.x, e.clientY - this.tap.y) > TAP_SLOP) this.tap.moved = true
       const [px, py] = [t.x, t.y]
       t.x = e.clientX
       t.y = e.clientY
       // A pen is known: one finger drags the view.
       if (this.penOnly && this.mode === 'idle' && this.touches.size === 1 && e.pointerId === this.firstId) {
         this.drag(px - e.clientX, py - e.clientY)
+        return
+      }
+      if (this.mode === 'gesture' && this.multi) {
+        this.multiMove()
         return
       }
       if (this.mode === 'gesture' && (e.pointerId === this.gesture?.a || e.pointerId === this.gesture?.b)) {
@@ -2426,6 +2569,7 @@ export class Writer {
   }
 
   private onUp(e: PointerEvent): void {
+    if (e.pointerType === 'touch') this.tapEnd(e)
     const pk = this.pick
     if (pk?.pointer === e.pointerId) {
       pk.x = e.clientX
@@ -2496,6 +2640,9 @@ export class Writer {
   }
 
   private onCancel(e: PointerEvent): void {
+    this.tap = null
+    this.tapPrev = null
+    if (this.multi) this.multi.cancelled = true
     if (this.pick?.pointer === e.pointerId) {
       this.pick = null
       this.redraw()
@@ -2531,6 +2678,9 @@ export class Writer {
       this.mode = 'none'
     } else if (this.mode === 'pen' && this.penId === id) {
       this.mode = 'none'
+    } else if (this.mode === 'gesture' && this.multi?.start.has(id)) {
+      this.endMulti()
+      this.mode = 'ignored'
     } else if (this.mode === 'gesture' && (id === this.gesture?.a || id === this.gesture?.b)) {
       this.gesture = null
       this.mode = 'ignored'

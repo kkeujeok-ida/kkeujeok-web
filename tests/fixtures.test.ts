@@ -19,6 +19,7 @@ import { advancedStamps } from '../src/render/advancedStamps'
 import { brushAlpha, brushLegacyTilt, brushResolve } from '../src/model/brush'
 import { type CurveEditOp, curveEdit, curveEval, curveToPoints, opacityPressureCurve } from '../src/model/curve'
 import { fillPick, fillRegion } from '../src/model/fillRegion'
+import { gesturesAssign, gesturesAxis, gesturesDoubleTap, gesturesResolve, gesturesValue } from '../src/model/gestures'
 import { smoothPoints } from '../src/model/smooth'
 import { settingsActiveSection, settingsSearch, settingsSections, type ActiveInput } from '../src/model/settingsLayout'
 import { holdResize, recognizeShape, recognizeTilted, shapeCorners, shapeFromDrag, shapeOutline, shapePoints, shapeResize, shapeRotate, type Shape } from '../src/model/shape'
@@ -488,6 +489,14 @@ const runners: Record<string, (c: Case) => void | Promise<void>> = {
     expect(got).toHaveLength(want.length)
     for (const [k, p] of got.entries()) for (const [j, v] of want[k]!.entries()) expect(Math.abs(p[j]! - v)).toBeLessThanOrEqual(tolerance! + 1e-12)
   },
+  'gestures.resolve': ({ input, expected }) => void expect(gesturesResolve(input)).toEqual(expected),
+  'gestures.assign': ({ input, expected }) => void expect(gesturesAssign(input as Parameters<typeof gesturesAssign>[0])).toEqual(expected),
+  'gestures.axis': ({ input, expected }) => void expect(gesturesAxis(input as { dx: number; dy: number })).toEqual(expected),
+  'gestures.value': ({ input, expected, tolerance }) => {
+    const got = gesturesValue(input as Parameters<typeof gesturesValue>[0]).value
+    expect(Math.abs(got - (expected as { value: number }).value)).toBeLessThanOrEqual(tolerance ?? 0)
+  },
+  'gestures.doubleTap': ({ input, expected }) => void expect(gesturesDoubleTap(input as Parameters<typeof gesturesDoubleTap>[0])).toEqual(expected),
   'settings.sections': ({ input, expected }) => void expect(settingsSections(input as { signedIn: boolean; platform: 'android' | 'web' })).toEqual(expected),
   'settings.search': ({ input, expected }) => void expect(settingsSearch(input as Parameters<typeof settingsSearch>[0])).toEqual(expected),
   'settings.activeSection': ({ input, expected }) => void expect(settingsActiveSection(input as ActiveInput)).toEqual(expected),
@@ -735,13 +744,6 @@ const PENDING: string[] = [
   // note.penKinds, stroke.outline.fountain), 24.5 (pencil), 24.7 (tape).
   // Epic 25/26 (Stories 25.1, 26.1): runners arrive with the 25.x and 26.x web stories.
   'note.shape',
-  // Epic 48 (Story 48.1): gestures.* runners arrive with Story 48.4.
-  'gestures.resolve',
-  'gestures.assign',
-  'gestures.axis',
-  'gestures.value',
-  // Story 49.1: gestures.doubleTap runner arrives with Story 49.3.
-  'gestures.doubleTap',
   // Library rules (Story 7.1) arrive with the web stories 7.4, 7.6, 7.8, 7.10.
 ]
 

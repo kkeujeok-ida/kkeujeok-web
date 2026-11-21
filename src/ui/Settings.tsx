@@ -18,6 +18,8 @@ import { PressureCurveSetting } from './PressureCurveSetting'
 import { ConfirmDialog } from './ConfirmDialog'
 import { downloadBlob } from './download'
 import { settingsActiveSection, settingsSearch, settingsSections } from '../model/settingsLayout'
+import { GESTURE_IDS, actionsFor, gesturesAssign, gesturesResolve, type GestureId } from '../model/gestures'
+import { getGestures, setGestures, subscribeGestures } from '../storage/gestures'
 
 const CHOICES: { value: Choice; label: Key }[] = [
   { value: 'system', label: 'settings.language.system' },
@@ -47,6 +49,8 @@ export function Settings({
   const leftHanded = useSyncExternalStore(subscribeLeftHanded, getLeftHanded, getLeftHanded)
   const straighten = useSyncExternalStore(subscribeStraighten, getStraighten, getStraighten)
   const smooth = useSyncExternalStore(subscribeSmooth, getSmooth, getSmooth)
+  const gestures = useSyncExternalStore(subscribeGestures, getGestures, getGestures)
+  const [moved, setMoved] = useState('') // the one-line "moved from" notice
   const [help, setHelp] = useState(false)
   const helpBtn = useRef<HTMLButtonElement>(null)
   const wasHelp = useRef(false)
@@ -127,8 +131,7 @@ export function Settings({
   useEffect(() => title.current?.focus(), [])
 
   // Web has no penOnly/penDiag items; the account section sits behind the sign-in gate.
-  // The gestures section has no web UI until Story 48.4.
-  const sections = settingsSections({ signedIn: true, platform: 'web' }).filter((s) => s.id !== 'gestures')
+  const sections = settingsSections({ signedIn: true, platform: 'web' })
   const [active, setActive] = useState<string>(sections[0]!.id)
   const [query, setQuery] = useState('')
   const searching = query.trim() !== ''
@@ -200,6 +203,8 @@ export function Settings({
     straighten: t('settings.straighten'),
     smooth: t('settings.smooth'),
     pressureCurve: t('settings.pressureCurve'),
+    ...Object.fromEntries(GESTURE_IDS.map((g) => [g, t(`gesture.${g}`)])),
+    gesturesReset: t('gesture.reset'),
     visibleTools: t('settings.visibleTools'),
     penPalette: t('settings.palette'),
     help: t('settings.help'),
@@ -284,6 +289,42 @@ export function Settings({
       </fieldset>
     ),
     pressureCurve: <PressureCurveSetting />,
+    ...Object.fromEntries(
+      GESTURE_IDS.map((g) => [
+        g,
+        <div key={g} className="settings-group">
+          <label className="option">
+            <span>{t(`gesture.${g}`)}</span>
+            <select
+              className="field-input"
+              aria-label={fmt(t('gesture.row'), { gesture: t(`gesture.${g}`), action: t(`gesture.action.${gestures[g]}`) })}
+              value={gestures[g]}
+              onChange={(e) => {
+                const r = gesturesAssign({ bindings: gestures, gesture: g, action: e.target.value })
+                if (r.error) return
+                setGestures(r.bindings) // the whole resolved object
+                setMoved(r.cleared.length ? fmt(t('gesture.moved'), { action: t(`gesture.action.${e.target.value as 'none'}`), gesture: r.cleared.map((c) => t(`gesture.${c}`)).join(', ') }) : '')
+              }}
+            >
+              {actionsFor(g as GestureId).map((a) => (
+                <option key={a} value={a}>
+                  {t(`gesture.action.${a}`)}
+                </option>
+              ))}
+            </select>
+          </label>
+          {gestures[g] === 'noteMove' && <p className="settings-note">{t('gesture.webNoteMove')}</p>}
+        </div>,
+      ]),
+    ),
+    gesturesReset: (
+      <div className="settings-group">
+        <button type="button" className="btn" onClick={() => { setGestures(gesturesResolve(null)); setMoved('') }}>
+          {t('gesture.reset')}
+        </button>
+        <p role="status" className="settings-note">{moved}</p>
+      </div>
+    ),
     visibleTools: (
       <div className="settings-group" role="group" aria-labelledby="visible-tools-label">
         <span id="visible-tools-label">{t('settings.visibleTools')}</span>

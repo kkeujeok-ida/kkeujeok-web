@@ -3465,6 +3465,16 @@ input[type='range'] {
   margin-inline-start: 0;
 }
 
+.settings-item .settings-note {
+  margin: 0 0 0 var(--spacing-4);
+  color: var(--color-ink-secondary);
+  font-size: var(--typography-label-font-size);
+}
+
+.settings-item select.field-input {
+  min-height: var(--spacing-hit-min-web);
+}
+
 /* Settings search: hidden items stay mounted. */
 .settings [hidden] {
   display: none;

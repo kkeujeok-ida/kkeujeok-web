@@ -8,5 +8,5 @@ test('ko and en have the same keys and no empty text', () => {
 
 test('ko texts that equal en are only names, symbols or placeholders', () => {
   const same = Object.keys(resources.ko).filter((k) => resources.ko[k as keyof typeof resources.ko] === resources.en[k as keyof typeof resources.en])
-  expect(same.sort()).toEqual(['app.name', 'conflict.editedAt', 'editor.colorHex', 'settings.language.en', 'settings.language.ko'].sort())
+  expect(same.sort()).toEqual(['app.name', 'conflict.editedAt', 'editor.colorHex', 'gesture.value.percent', 'gesture.value.size', 'settings.language.en', 'settings.language.ko'].sort())
 })

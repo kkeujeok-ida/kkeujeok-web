@@ -2,7 +2,9 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalSto
 import { newId } from '../../model/ids'
 import { SNACKBAR_MS } from '../snackbar'
 import { fmt, useI18n, type Key } from '../../i18n'
-import { PEN_TOOLS, switchKind, type Pen, type PenTool } from '../../model/pen'
+import { PEN_TOOLS, snapWidth, switchKind, type Pen, type PenTool } from '../../model/pen'
+import { patchBrush } from '../../model/brush'
+import { setToolSizes } from '../../storage/gestures'
 import { addSlot, indexAfterMove, indexAfterRemove, moveSlot, pickByTool, removeSlot } from '../../model/penSlotList'
 import { isPdfBackground } from '../../model/pdfRules'
 import { elementClipboard } from '../../model/elementClipboard'
@@ -57,7 +59,7 @@ import { canvasMode } from '../../model/canvasRules'
 import { CanvasPngDialog } from './CanvasPngDialog'
 import type { ImageHost } from '../../render/imageHost'
 import { SHAPE_KINDS, type ShapeKind } from '../../model/shape'
-import { ARROW_STEP, Writer, ZOOM_STEP, type EditInfo, type ErasedInfo, type Tool, type SelectionBox, type TapeNode, type ViewInfo, type WriterMessage } from './writer'
+import { ARROW_STEP, Writer, ZOOM_STEP, type EditInfo, type ErasedInfo, type GestureValue, type Tool, type SelectionBox, type TapeNode, type ViewInfo, type WriterMessage } from './writer'
 
 /** The noteId of a `#/notes/{noteId}` hash, else null. */
 export function parseNoteRoute(hash: string): string | null {
@@ -199,6 +201,10 @@ export function NoteEditor({
   const eraserRef = useRef(eraser)
   eraserRef.current = eraser
   const erasedRef = useRef<(i: ErasedInfo) => void>(() => {})
+  // The size / opacity gesture's value text, just under the toolbar (spec/gestures.md Feedback).
+  const [gestureText, setGestureText] = useState<{ text: string; top: number } | null>(null)
+  const gestureTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const gestureRef = useRef<(v: GestureValue | null, final?: boolean) => void>(() => {})
   erasedRef.current = (i) => {
     // Back to the pen: a pen touched a stroke with the eraser tool (not a button erase, not the mouse).
     if (i.pointerType === 'pen' && i.touched && !i.temporary && eraserRef.current.returnToPen) setTool('pen')
@@ -339,6 +345,7 @@ export function NoteEditor({
                 commitSlots(l.map((p, j) => (j === i ? { ...p, color: hex } : p)))
                 setRecent(recentStore.push(hex))
               }
+              w.onGestureValue = (v, final) => live && gestureRef.current(v, final)
               w.onBlocked = () => {
                 if (!live) return
                 setBlocked((n) => n + 1)
@@ -709,6 +716,34 @@ export function NoteEditor({
     setPens(next)
     setDeleted(null)
   }
+  gestureRef.current = (v, final) => {
+    clearTimeout(gestureTimer.current)
+    if (!v) return setGestureText(null)
+    const shown = v.target === 'opacity' ? String(Math.round(v.value * 100)) : v.target === 'text' ? String(v.value) : v.value.toFixed(1)
+    const text = fmt(t(v.target === 'opacity' ? 'gesture.value.percent' : 'gesture.value.size'), { v: shown })
+    const r = toolbar.current?.getBoundingClientRect()
+    setGestureText({ text, top: r && r.width >= r.height ? Math.min(r.bottom + 8, window.innerHeight - 48) : 56 })
+    if (!final) return
+    setAnnounce(text) // polite, once, not on every update
+    if (v.target === 'eraser') setToolSizes({ eraser: v.value })
+    else if (v.target === 'text') setToolSizes({ text: v.value })
+    else {
+      const l = penStore.read()
+      const i = selectedRef.current
+      const cur = l[i]
+      if (cur) {
+        const { brush: _old, ...rest } = cur
+        const brush = patchBrush(cur.tool, cur.brush, { opacity: Math.round(v.value * 100) / 100 })
+        const next: Pen = v.target === 'penWidth' ? { ...cur, width: snapWidth(v.value, cur.tool) } : { ...rest, ...(brush && { brush }) }
+        commitSlots(l.map((p, j) => (j === i ? next : p)))
+      }
+    }
+    // It stays about 600 ms after the touch ends; with reduced motion it goes at once.
+    const still = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (still) setGestureText(null)
+    else gestureTimer.current = setTimeout(() => setGestureText(null), 600)
+  }
+  useEffect(() => () => clearTimeout(gestureTimer.current), [])
   const focusSlot = (i: number) => setTimeout(() => toolbar.current?.querySelector<HTMLElement>(`[data-slot="${i}"]`)?.focus(), 0)
   const addPenSlot = () => {
     if (readOnly) return
@@ -1928,6 +1963,11 @@ export function NoteEditor({
             <p ref={hintEl} className="one-line-hint one-line-hint-pen" style={hintAt ?? { visibility: 'hidden' }}>
               {t('hint.penEdit')}
             </p>
+          )}
+          {gestureText && (
+            <div className="snackbar gesture-value" aria-hidden="true" style={{ top: gestureText.top, bottom: 'auto' }}>
+              {gestureText.text}
+            </div>
           )}
           {sheet && <ShortcutSheet onClose={() => setSheet(false)} />}
           {deleted && (
