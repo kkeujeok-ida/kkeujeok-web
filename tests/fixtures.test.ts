@@ -392,6 +392,12 @@ const runners: Record<string, (c: Case) => void | Promise<void>> = {
     expect(got.stamps).toHaveLength(want.stamps.length)
     for (const [k, w] of want.stamps.entries()) expect(same(got.stamps[k]!, w, tol), `stamp ${k}: ${JSON.stringify(got.stamps[k])} vs ${JSON.stringify(w)}`).toBe(true)
   },
+  'brush.jitter': ({ input, expected, tolerance }) => {
+    const got = advancedStamps(input as never).stamps.map((s) => s.angle)
+    const want = (expected as { angles: number[] }).angles
+    expect(got).toHaveLength(want.length)
+    got.forEach((a, k) => expect(Math.abs(a - want[k]!), `stamp ${k}: ${a} vs ${want[k]}`).toBeLessThanOrEqual(tolerance! + 1e-9))
+  },
   'brush.advanced.stabilize': ({ input, expected, tolerance }) => {
     const i = input as { fn?: string; short?: { stabilizer: number; points: number[][]; live?: boolean }; long?: { stabilizer: number; points: number[][]; live?: boolean }; stabilizer: number; points: number[][]; live?: boolean }
     const run = (m: { stabilizer: number; points: number[][]; live?: boolean }) => stabilizePoints(m.stabilizer, m.points, m.live ?? false)

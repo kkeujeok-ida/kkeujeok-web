@@ -111,6 +111,17 @@ export const STAMP_KINDS: Record<string, StampKind> = {
 /** The row of a pen, fountain or pencil stroke with a custom tip (spec/brush-advanced.md "Engine and row"). */
 export const CUSTOM_ROW: StampKind = K('asset', 1, 0.6, 1.3, 1, 0, 0, 0, false, 1, 0, 0.5, 0.5, 0.25, 0.1, 1, 0, 0)
 /** The advanced overrides of a stamp walk (brush.advanced.stamps); every field absent gives `brush.kinds.stamps`. */
+/** The murmur3 finalizer: neighbouring stamp seeds give unlike draws. */
+function fmix32(h: number): number {
+  h >>>= 0
+  h ^= h >>> 16
+  h = Math.imul(h, 0x85ebca6b) >>> 0
+  h ^= h >>> 13
+  h = Math.imul(h, 0xc2b2ae35) >>> 0
+  h ^= h >>> 16
+  return h >>> 0
+}
+
 export type StampAdv = { sizeJ?: number | null; aJ?: number | null; scatter?: number | null; angleJ?: number | null; spacing?: number | null; rotation?: number; tipScale?: number }
 /** True for a tool drawn with the stamp engine (pencil and the six stamp kinds). */
 export const isStampTool = (tool: unknown): boolean => typeof tool === 'string' && Object.hasOwn(STAMP_KINDS, tool)
@@ -200,6 +211,7 @@ export function pencilStampsV2(o: {
     if (live && !(s < total - 1e-9 && s + 0.3 * step < total - 1e-9)) break
     for (let m = 0; m < kd.count; m++) {
       let x = (seed ^ (k * kd.count + m)) >>> 0 || 1
+      const x0 = x
       const draw = () => {
         x = (x ^ (x << 13)) >>> 0
         x = (x ^ (x >>> 17)) >>> 0
@@ -226,7 +238,8 @@ export function pencilStampsV2(o: {
         x: round2(cx),
         y: round2(cy),
         size: round2(kd.sizeMul * w * (1 - sizeJ / 2 + sizeJ * u4) * tipScale),
-        angle: round2((turn + 360 * angleJ * u2) % 360),
+        // An explicit angleJitter spreads both ways, from its own mixed draw (spec/brush-advanced.md, Epic 53); a row default keeps its old values.
+        angle: round2(adv.angleJ != null ? (((turn + 180 * angleJ * ((2 * fmix32(x0 ^ 0x9e3779b9)) / 4294967296 - 1)) % 360) + 360) % 360 : (turn + 360 * angleJ * u2) % 360),
         alpha: Math.round(Math.min(1, kd.a * (1 - aJ / 2 + aJ * u5) * lerp(os, g, sp)) * 10000) / 10000,
         variant: Math.min(kd.v - 1, Math.floor(u3 * kd.v)),
       })
