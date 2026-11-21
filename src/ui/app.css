@@ -1577,6 +1577,44 @@ h1 {
   overflow: hidden;
 }
 
+.cover-thumb-fit {
+  position: relative;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.cover-thumb-page {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  box-sizing: border-box;
+  display: flex;
+  overflow: hidden;
+  border: 1px solid var(--components-cover-card-fallback-border);
+  border-radius: var(--components-cover-card-rounded);
+  background: var(--components-cover-card-fallback-background);
+  box-shadow: var(--components-cover-card-shadow);
+}
+
+.canvas-swap {
+  align-self: flex-end;
+  min-width: var(--spacing-hit-min, 44px);
+  min-height: var(--spacing-hit-min, 44px);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.canvas-swap svg {
+  width: 20px;
+  height: 20px;
+}
+
+.canvas-preset-name {
+  color: var(--color-ink-secondary);
+}
+
 .cover-thumb-canvas {
   display: block;
   align-self: stretch;

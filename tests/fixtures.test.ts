@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { afterAll, describe, expect, test } from 'vitest'
 import { gzipSync } from 'node:zlib'
 import { decodeKkj, encodeKkj } from '../src/model/kkjCodec'
-import { normalizeTitle } from '../src/model/noteTitle'
+import { CANVAS_DEFAULT_NAME, normalizeTitle } from '../src/model/noteTitle'
 import { SUPPORTED_FORMAT_VERSION, type Note, type Page } from '../src/model/note'
 import { round2 } from '../src/model/number'
 import { PEN_DEFAULTS, PEN_PALETTE, PEN_WIDTH, colorNameKey, defaultPenSlots, paletteFamily, switchKind, type Pen, type PenTool } from '../src/model/pen'
@@ -28,7 +28,7 @@ import { highlighterOutline } from '../src/render/highlighterOutline'
 import { applyLayerOp, composite, normalizePage } from '../src/model/layers'
 import { History } from '../src/ops/history'
 import { type Ctx, type Op, applyOp, createCanvas, createNote } from '../src/ops/ops'
-import { canvasExportSize, canvasMode, canvasSize } from '../src/model/canvasRules'
+import { canvasExportSize, canvasMode, canvasPresetLabel, canvasSize } from '../src/model/canvasRules'
 import { pageOutOfBounds } from '../src/model/pageBounds'
 import { selectLasso, selectRect, selectTap, type El, type P } from '../src/model/select'
 import { dockAtPointer } from '../src/ui/library/toolbarDock'
@@ -206,6 +206,10 @@ const runners: Record<string, (c: Case) => void | Promise<void>> = {
   },
   'canvas.create': ({ input, expected }) => {
     expect(createCanvas(input as Parameters<typeof createCanvas>[0])).toEqual(expected)
+  },
+  'canvas.newName': ({ input, expected }) => {
+    const i = input as { fn: string; width: number; height: number; title: string; existingTitles: string[] }
+    expect(i.fn === 'presetLabel' ? canvasPresetLabel(i.width, i.height) : normalizeTitle(i.title, i.existingTitles, CANVAS_DEFAULT_NAME)).toEqual(expected)
   },
   'canvas.ops': opRunner,
   'ops.createNote': ({ input, expected }) => {

@@ -1,12 +1,14 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { fmt, useI18n } from '../../i18n'
 import { CANVAS_MAX_SIDE, CANVAS_MIN_SIDE, CANVAS_PRESETS, CANVAS_PRESET_NAMES, canvasSize } from '../../model/canvasRules'
-import { MAX_TITLE_LENGTH } from '../../model/noteTitle'
+import { CANVAS_DEFAULT_NAME, MAX_TITLE_LENGTH, normalizeTitle } from '../../model/noteTitle'
 
 type Props = {
   /** Resolves false when the canvas could not be saved. */
   onCreate: (v: { title: string; width: number; height: number; background: unknown }) => Promise<boolean>
   onClose: () => void
+  /** Titles of the notes on this device, for the placeholder number. */
+  existingTitles?: readonly string[]
 }
 
 const WHITE = '#ffffff'
@@ -14,7 +16,7 @@ const WHITE = '#ffffff'
 const num = (v: string) => (v.trim() === '' ? NaN : Number(v))
 
 // Story 33.3: modal sheet like NewNoteDialog (focus starts on the title and is trapped; Esc and [cancel] do nothing while saving).
-export function NewCanvasDialog({ onCreate, onClose }: Props) {
+export function NewCanvasDialog({ onCreate, onClose, existingTitles = [] }: Props) {
   const { t } = useI18n()
   const [title, setTitle] = useState('')
   const [w, setW] = useState('1080')
@@ -122,6 +124,7 @@ export function NewCanvasDialog({ onCreate, onClose }: Props) {
             id={ids.title}
             type="text"
             className="field-input"
+            placeholder={normalizeTitle('', existingTitles, CANVAS_DEFAULT_NAME) ?? ''}
             value={title}
             readOnly={busy}
             autoComplete="off"
@@ -144,14 +147,16 @@ export function NewCanvasDialog({ onCreate, onClose }: Props) {
           {CANVAS_PRESETS.map(([pw, ph], i) => (
             <label key={`${pw}x${ph}`} className="option">
               <input type="radio" name={ids.size} checked={num(w) === pw && num(h) === ph} disabled={busy} onChange={() => (setW(String(pw)), setH(String(ph)))} />
-              {CANVAS_PRESET_NAMES[i]} {pw}×{ph}
+              {pw}×{ph} <span className="canvas-preset-name">({CANVAS_PRESET_NAMES[i]})</span>
             </label>
           ))}
           <div className="canvas-sizes">
             {side(ids.w, t('canvas.width'), w, setW)}
             {side(ids.h, t('canvas.height'), h, setH)}
-            <button type="button" className="btn" disabled={busy} onClick={() => (setW(h), setH(w))}>
-              {t('canvas.swap')}
+            <button type="button" className="btn canvas-swap" disabled={busy} aria-label={t('canvas.swap')} title={t('canvas.swap')} onClick={() => (setW(h), setH(w))}>
+              <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
+                <path d="M6.99 11L3 15l3.99 4v-3H14v-2H6.99v-3zM21 9l-3.99-4v3H10v2h7.01v3L21 9z" />
+              </svg>
             </button>
           </div>
         </fieldset>

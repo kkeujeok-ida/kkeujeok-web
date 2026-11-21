@@ -3,7 +3,7 @@ import { type Fill, type Note, type Page, type Stroke, SUPPORTED_FORMAT_VERSION,
 import { addPage, deletePage, duplicatePage, insertPages, movePages, setPageBackground, setPageOrder, setPageOrientation, setPaper } from './pageOps'
 import { canvasMode, canvasSize, validCanvasBackground } from '../model/canvasRules'
 import { LAYER_OPS, applyLayerOp, hiddenTest } from '../model/layers'
-import { normalizeTitle } from '../model/noteTitle'
+import { CANVAS_DEFAULT_NAME, normalizeTitle } from '../model/noteTitle'
 import { round2 } from '../model/number'
 import { isKnownShape, shapeCorners, shapePoints, transformShape } from '../model/shape'
 import { PEN_WIDTH, type PenTool } from '../model/pen'
@@ -72,7 +72,7 @@ const PAGE_OPS = ['addPage', 'deletePage', 'insertPages', 'duplicatePage', 'move
 
 /** Spec `canvas.create`: a one-page canvas; errors in the spec's order. */
 export function createCanvas(a: { title: string; existingTitles: string[]; width: number; height: number; background: unknown; noteId: string; pageId: string; pageRev: string; metaRev: string; orderRev: string; now: string; editedBy: string }): OpResult {
-  const title = normalizeTitle(a.title, a.existingTitles)
+  const title = normalizeTitle(a.title, a.existingTitles, CANVAS_DEFAULT_NAME)
   if (title === null) return { error: 'titleTooLong' }
   if (!canvasSize(a.width, a.height).ok) return { error: 'invalidSize' }
   if (!validCanvasBackground(a.background)) return { error: 'invalidBackground' }

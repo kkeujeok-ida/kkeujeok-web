@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type
 import type { NoteReceiver, ReceiveState } from '../../sync/noteReceiver'
 import type { Page } from '../../model/note'
 import { isPdfBackground } from '../../model/pdfRules'
+import { canvasThumbBox } from '../../model/canvasRules'
 import { StrokePathCache, fitViewport, paintPage } from '../../render/pagePainter'
 import { savesSettled, takeUnsaved } from '../../storage/saveQueue'
 import { fmt, useI18n } from '../../i18n'
@@ -850,6 +851,7 @@ export function Library({ openStore = defaultOpenStore, defaults = sharedDefault
       {canvasSheet && (
         <NewCanvasDialog
           onCreate={createCanvas}
+          existingTitles={lib.items.flatMap((i) => (i.title === null ? [] : [i.title]))}
           onClose={() => {
             if (!entering.current) setCanvasSheet(false)
           }}
@@ -1064,14 +1066,14 @@ export function Library({ openStore = defaultOpenStore, defaults = sharedDefault
 
 // The first page on the card, drawn by the writing screen's renderer. A page
 // that cannot be drawn leaves an empty card.
-function Thumb({ page, coverId, images }: { page: Page | undefined; coverId?: string | null; images?: Partial<ImageHost> | undefined }) {
+function Thumb({ page, coverId, images, canvas }: { page: Page | undefined; coverId?: string | null; images?: Partial<ImageHost> | undefined; canvas?: boolean | undefined }) {
   const user = useUserCoverUrl(coverId, images)
   const art = coverUrl(coverId) ?? user
-  return art ? <CoverArt url={art} /> : <PageThumb page={page} images={images} />
+  return art ? <CoverArt url={art} /> : <PageThumb page={page} images={images} canvas={canvas} />
 }
 
 /** The first page; a PDF page shows its PDF under the strokes once the PDF is on this device (never fetched for a thumbnail). */
-function PageThumb({ page, images }: { page: Page | undefined; images?: Partial<ImageHost> | undefined }) {
+function PageThumb({ page, images, canvas }: { page: Page | undefined; images?: Partial<ImageHost> | undefined; canvas?: boolean | undefined }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const pdfHost = images?.pdf && images.subscribe && images.thumbPdf ? (images as ImageHost) : undefined
   useEffect(() => {
@@ -1100,6 +1102,17 @@ function PageThumb({ page, images }: { page: Page | undefined; images?: Partial<
     if (pdfHost && page && isPdfBackground(page.background)) pdfHost.thumbPdf(page.background.asset)
     return () => (ro?.disconnect(), un?.(), cache.dispose())
   }, [page, pdfHost])
+  // Story 50.3: a canvas keeps its own ratio inside the card box (like Android), not the note's 3:4.
+  if (canvas && page && page.width > 0 && page.height > 0) {
+    const box = canvasThumbBox(page.width, page.height)
+    return (
+      <span className="cover-thumb cover-thumb-fit" aria-hidden="true">
+        <span className="cover-thumb-page" style={{ width: `${box.width}%`, height: `${box.height}%` }}>
+          <canvas ref={ref} className="cover-thumb-canvas" />
+        </span>
+      </span>
+    )
+  }
   return (
     <span className="cover-thumb" aria-hidden="true">
       <canvas ref={ref} className="cover-thumb-canvas" />
@@ -1228,7 +1241,7 @@ function Card({
       <li>
         <div className="cover-card cover-card-disabled" aria-disabled="true" aria-labelledby={titleId} aria-describedby={described} title={item.title}>
           <span className="cover-thumb-wrap">
-            <Thumb page={item.page} coverId={item.coverId} images={images} />
+            <Thumb page={item.page} coverId={item.coverId} images={images} canvas={item.canvas} />
             {canvasBadge}
             {badge && <SyncBadge label={badge} />}
           </span>
@@ -1281,7 +1294,7 @@ function Card({
         }}
       >
         <span className="cover-thumb-wrap">
-          <Thumb page={item.page} coverId={item.coverId} images={images} />
+          <Thumb page={item.page} coverId={item.coverId} images={images} canvas={item.canvas} />
           {canvasBadge}
             {badge && <SyncBadge label={badge} />}
         </span>
