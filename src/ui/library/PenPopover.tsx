@@ -118,6 +118,7 @@ export function PenPopover({ pen, anchor, tool, recent, canDelete, onChange, onR
   const recents = useRef<(HTMLButtonElement | null)[]>([])
   const titleId = useId()
   const [advOpen, setAdvOpen] = useState(false)
+  const [libOpen, setLibOpen] = useState(false) // the preset column alone (Story 53.5)
   const labelId = useId()
   const live = useRef({ onChange, onRecent })
   live.current = { onChange, onRecent }
@@ -194,7 +195,7 @@ export function PenPopover({ pen, anchor, tool, recent, canDelete, onChange, onR
   }
 
   return (
-    <PopoverShell anchor={anchor} tool={tool} onClose={onClose} labelledBy={titleId} className="pen-popover" aside={picking || shapeRow ? undefined : (
+    <PopoverShell anchor={anchor} tool={tool} onClose={onClose} labelledBy={titleId} className="pen-popover" aside={picking || shapeRow || !(advOpen || libOpen) ? undefined : (
       <>
         {/* Story 52.1: the advanced settings open beside the bubble, like Android, never below it. */}
         {advOpen && (
@@ -203,9 +204,9 @@ export function PenPopover({ pen, anchor, tool, recent, canDelete, onChange, onR
             <PenStampSettings pen={pen} onChange={onChange} onImport={onImport} />
           </div>
         )}
-        <PenPresets pen={pen} onChange={onChange} {...(files && { files })} />
+        {(advOpen || libOpen) && <PenPresets pen={pen} onChange={onChange} {...(files && { files })} />}
       </>
-    )} relayout={`${pen.tool}${recent.length}${picking}${advOpen}${pen.brush ? JSON.stringify(pen.brush).length : 0}`}>
+    )} relayout={`${pen.tool}${recent.length}${picking}${advOpen}${libOpen}${pen.brush ? JSON.stringify(pen.brush).length : 0}`}>
         {picking ? (
           <ColorWheelPicker
             color={color}
@@ -265,11 +266,16 @@ export function PenPopover({ pen, anchor, tool, recent, canDelete, onChange, onR
             {shapeRow ? t('editor.shape') : t(`editor.tool.${pen.tool}`)}
           </h2>
           {!shapeRow && (
-            <button type="button" tabIndex={0} className="pen-advanced-toggle" aria-expanded={advOpen} onClick={() => setAdvOpen(!advOpen)}>
+            <button type="button" tabIndex={0} className="pen-advanced-toggle" aria-expanded={advOpen} onClick={() => (setAdvOpen(!advOpen), !advOpen && setLibOpen(false))}>
               {t('editor.brush.advanced')}
             </button>
           )}
         </div>
+        {!shapeRow && (
+          <button type="button" tabIndex={0} className="pen-advanced-toggle pen-library-toggle" aria-expanded={libOpen} onClick={() => (setLibOpen(!libOpen), !libOpen && setAdvOpen(false))}>
+            {t('editor.brush.library')}
+          </button>
+        )}
         <SliderRow
           label={t('editor.strokeWidth')}
           text={pen.width.toFixed(1)}

@@ -661,6 +661,7 @@
   "trash.back": "휴지통으로 돌아가기",
   "trash.cancel": "취소",
   "trash.pageLabel": "{n}쪽",
+  "editor.brush.library": "브러시 라이브러리",
   "editor.brush.advanced": "고급 브러시 설정",
   "editor.brush.texture": "질감",
   "editor.brush.textureNone": "없음",

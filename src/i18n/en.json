@@ -661,6 +661,7 @@
   "trash.back": "Back to the trash",
   "trash.cancel": "Cancel",
   "trash.pageLabel": "Page {n}",
+  "editor.brush.library": "Brush library",
   "editor.brush.advanced": "Advanced brush settings",
   "editor.brush.texture": "Texture",
   "editor.brush.textureNone": "None",
