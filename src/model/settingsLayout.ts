@@ -1,10 +1,11 @@
 // Settings layout rules from spec/settings.md (sections and scroll highlight).
-export type SectionId = 'general' | 'input' | 'tools' | 'support' | 'account'
+export type SectionId = 'general' | 'input' | 'gestures' | 'tools' | 'support' | 'account'
 export type Section = { id: SectionId; items: string[] }
 
 const SECTIONS: Section[] = [
   { id: 'general', items: ['language', 'theme'] },
   { id: 'input', items: ['leftHanded', 'penOnly', 'straighten', 'smooth', 'pressureCurve'] },
+  { id: 'gestures', items: ['twoPinch', 'twoDrag', 'threeHorizontal', 'threeVertical', 'fourHorizontal', 'fourVertical', 'gesturesReset'] },
   { id: 'tools', items: ['visibleTools', 'penPalette'] },
   { id: 'support', items: ['help', 'privacy', 'exportLog', 'penDiag'] },
   { id: 'account', items: ['logOut', 'disconnect'] },

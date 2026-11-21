@@ -127,7 +127,8 @@ export function Settings({
   useEffect(() => title.current?.focus(), [])
 
   // Web has no penOnly/penDiag items; the account section sits behind the sign-in gate.
-  const sections = settingsSections({ signedIn: true, platform: 'web' })
+  // The gestures section has no web UI until Story 48.4.
+  const sections = settingsSections({ signedIn: true, platform: 'web' }).filter((s) => s.id !== 'gestures')
   const [active, setActive] = useState<string>(sections[0]!.id)
   const [query, setQuery] = useState('')
   const searching = query.trim() !== ''
