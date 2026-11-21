@@ -211,7 +211,7 @@ export function PenToolbar({ onShapeEdit, onFillEdit, pens, selected, onSelect, 
               aria-disabled={readOnly || undefined}
               title={readOnly ? t('editor.readOnlyTip') : label}
               data-slot={i}
-              className={(on ? 'pen-slot pen-slot-selected' : 'pen-slot') + (pen.lineMode ? ' pen-slot-line' : '') + (dx?.from === i ? ' pen-slot-dragging' : '')}
+              className={(on ? 'pen-slot pen-slot-selected' : 'pen-slot') + (dx?.from === i ? ' pen-slot-dragging' : '')}
               style={dx?.from === i ? { transform: vertical ? `translateY(${dx.dx}px)` : `translateX(${dx.dx}px)` } : undefined}
               {...rv(`slot-${i}`)}
               onFocus={(e) => e.currentTarget.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })}
@@ -240,7 +240,7 @@ export function PenToolbar({ onShapeEdit, onFillEdit, pens, selected, onSelect, 
               {(() => {
                 const ic = penIcon(pen.tool, pen.color, pen.width, pen.brush?.texture as string | undefined)
                 return (
-                  <svg className="pen-nib" viewBox="0 0 20 36" aria-hidden="true">
+                  <svg className={pen.lineMode ? 'pen-nib pen-nib-ruler' : 'pen-nib'} viewBox={pen.lineMode ? '0 0 28 36' : '0 0 20 36'} aria-hidden="true">
                     <path
                       d={penGlyphD(ic.silhouette)}
                       fill={ic.bodyColor}
@@ -251,14 +251,11 @@ export function PenToolbar({ onShapeEdit, onFillEdit, pens, selected, onSelect, 
                     />
                     <rect x="3" y="10" width="14" height={ic.bandStep * 1.5} fill="currentColor" />
                     {ic.grain && GRAIN_DOTS.map(([x, y]) => <circle key={`${x},${y}`} cx={x} cy={y} r="1" fill="currentColor" />)}
+                    {/* Line drawing: the ruler is part of the nib's own drawing (glued to its right edge, same line width, no top line), so it turns with it. */}
+                    {pen.lineMode && <path d="M17 0V30H25V0M17 6H21M17 12H21M17 18H21M17 24H21" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round" strokeLinecap="round" />}
                   </svg>
                 )
               })()}
-              {pen.lineMode && (
-                <svg className="pen-ruler" viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M21 6H3c-1.1 0-2 .9-2 2v8c0 1.1.9 2 2 2h18c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm0 10H3V8h2v4h2V8h2v4h2V8h2v4h2V8h2v4h2V8h2v8z" fill="currentColor" />
-                </svg>
-              )}
               <span className="pen-width" aria-hidden="true">{pen.width.toFixed(1)}</span>
               {on && (
                 <svg className="pen-caret" viewBox="0 0 8 4" aria-hidden="true">

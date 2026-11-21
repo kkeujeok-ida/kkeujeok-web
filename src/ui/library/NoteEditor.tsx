@@ -19,6 +19,8 @@ import { openNoteStore, type NoteStore } from '../../storage/noteStore'
 import { acquireNoteLock } from '../../storage/noteLock'
 import { sharedPenSlots, type PenSlotsStore } from '../../storage/penSlots'
 import { sharedShapePen } from '../../storage/shapePen'
+import { sharedFillColor } from '../../storage/fillColor'
+import { toolStep } from '../../model/toolRules'
 import { sharedRecentColors, type RecentColorsStore } from '../../storage/recentColors'
 import { savesSettled } from '../../storage/saveQueue'
 import { registerOpenNote } from '../../sync/openNotes'
@@ -185,6 +187,9 @@ export function NoteEditor({
   const [eraserPop, setEraserPop] = useState(false)
   const [shapePop, setShapePop] = useState(false)
   const [fillPop, setFillPop] = useState(false)
+  const [fillColor, setFillColor] = useState(() => sharedFillColor().read())
+  // The tool the eyedropper came from (spec/fill.md `tools.fillEyedropper`).
+  const pickFromRef = useRef<Tool | null>(null)
   const [layerOpen, setLayerOpen] = useState(false)
   const [mergeAsk, setMergeAsk] = useState<string | null>(null)
   const layerBtn = useRef<HTMLButtonElement>(null)
@@ -337,12 +342,21 @@ export function NoteEditor({
               // Pages with an unresolved conflict are read-only from the first frame (Story 3.20).
               if (sync) w.history.setLocked(unresolvedOf(sync.info).map((c) => String(c.pageId)))
               // The eyedropper release: the color goes to the selected pen slot and into the recent colors.
-              w.onPick = (hex) => {
+              w.onPickEnd = (hex) => {
                 if (!live) return
-                const l = penStore.read()
-                const i = selectedRef.current
-                if (!l[i]) return
-                commitSlots(l.map((p, j) => (j === i ? { ...p, color: hex } : p)))
+                const step = toolStep({ tool: 'pick', pickFrom: pickFromRef.current }, { type: 'pickEnd', color: hex })
+                pickFromRef.current = null
+                setTool(step.tool as Tool) // the eyedropper is used once: the earlier tool comes back
+                if (!hex) return
+                if (step.colorTarget === 'fill') {
+                  sharedFillColor().write(hex)
+                  setFillColor(hex)
+                } else {
+                  const l = penStore.read()
+                  const i = selectedRef.current
+                  if (!l[i]) return
+                  commitSlots(l.map((p, j) => (j === i ? { ...p, color: hex } : p)))
+                }
                 setRecent(recentStore.push(hex))
               }
               w.onGestureValue = (v, final) => live && gestureRef.current(v, final)
@@ -628,6 +642,9 @@ export function NoteEditor({
   useEffect(() => {
     if (loaded) [loaded.writer.fillTolerance, loaded.writer.fillGap, loaded.writer.fillSource] = [fillOpts.tolerance, fillOpts.gap, fillOpts.source]
   }, [loaded, fillOpts])
+  useEffect(() => {
+    if (loaded) loaded.writer.fillColor = fillColor
+  }, [loaded, fillColor])
   useEffect(() => {
     if (loaded) loaded.writer.shapeKind = shapeKind
   }, [loaded, shapeKind])
@@ -1583,7 +1600,10 @@ export function NoteEditor({
                 setPopover(i)
               }}
               tool={tool}
-              onToolChange={setTool}
+              onToolChange={(next) => {
+                if (next === 'pick' && tool !== 'pick') pickFromRef.current = tool
+                setTool(next)
+              }}
               onShapeEdit={() => !readOnly && !loaded.writer.busy() && setShapePop(true)}
               onFillEdit={() => !readOnly && !loaded.writer.busy() && setFillPop(true)}
               eraserMode={eraser.mode}
@@ -2050,6 +2070,13 @@ export function NoteEditor({
           )}
           {fillPop && !readOnly && (
             <FillPopover
+              color={fillColor}
+              recent={recent}
+              onColor={(hex) => {
+                sharedFillColor().write(hex)
+                setFillColor(hex.toLowerCase())
+                setRecent(recentStore.push(hex.toLowerCase()))
+              }}
               tolerance={fillOpts.tolerance}
               gap={fillOpts.gap}
               source={fillOpts.source}

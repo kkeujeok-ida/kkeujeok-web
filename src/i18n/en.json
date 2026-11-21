@@ -275,6 +275,7 @@
   "editor.eraserSayPartial": "Erase part of strokes",
   "editor.fill": "Paint bucket",
   "editor.fillTip": "Paint bucket (fills an area with the pen color)",
+  "editor.fillColor": "Color",
   "editor.fillOptions": "Paint bucket options",
   "editor.fillTolerance": "Tolerance",
   "editor.fillToleranceDown": "Decrease tolerance",

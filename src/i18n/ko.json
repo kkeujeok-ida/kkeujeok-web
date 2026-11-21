@@ -275,6 +275,7 @@
   "editor.eraserSayPartial": "부분 지우기",
   "editor.fill": "페인트통",
   "editor.fillTip": "페인트통 (선택한 펜 색으로 영역 채우기)",
+  "editor.fillColor": "색",
   "editor.fillOptions": "페인트통 설정",
   "editor.fillTolerance": "허용 오차",
   "editor.fillToleranceDown": "허용 오차 줄이기",

@@ -60,9 +60,9 @@ const bar = (tool: 'pen' | 'shape', pens = [{ ...defaultPenSlots[0]!, lineMode: 
 test('toolbar: ruler only on the line-draw slot, named; shape tool deselects the slots; icon shapes are filled', () => {
   const host = bar('pen')
   const slots = host.querySelectorAll<HTMLElement>('.pen-slot')
-  expect(slots[0]!.querySelector('.pen-ruler')).not.toBeNull()
+  expect(slots[0]!.querySelector('.pen-nib-ruler')).not.toBeNull()
   expect(slots[0]!.getAttribute('aria-label')).toContain('Straight lines on')
-  expect(slots[1]!.querySelector('.pen-ruler')).toBeNull()
+  expect(slots[1]!.querySelector('.pen-nib-ruler')).toBeNull()
   expect(slots[0]!.getAttribute('aria-checked')).toBe('true')
   const icon = host.querySelectorAll('[data-tool="shape"] path')
   expect(icon).toHaveLength(3)

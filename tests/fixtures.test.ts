@@ -11,6 +11,7 @@ import { decodeKkj, encodeKkj } from '../src/model/kkjCodec'
 import { CANVAS_DEFAULT_NAME, normalizeTitle } from '../src/model/noteTitle'
 import { SUPPORTED_FORMAT_VERSION, type Note, type Page } from '../src/model/note'
 import { round2 } from '../src/model/number'
+import { toolStep, type ToolEvent, type ToolState } from '../src/model/toolRules'
 import { PEN_DEFAULTS, PEN_PALETTE, PEN_WIDTH, colorNameKey, defaultPenSlots, paletteFamily, switchKind, type Pen, type PenTool } from '../src/model/pen'
 import { resources } from '../src/i18n'
 import { drawPressure, radiusFactor } from '../src/model/pressureCurve'
@@ -210,6 +211,10 @@ const runners: Record<string, (c: Case) => void | Promise<void>> = {
   'canvas.newName': ({ input, expected }) => {
     const i = input as { fn: string; width: number; height: number; title: string; existingTitles: string[] }
     expect(i.fn === 'presetLabel' ? canvasPresetLabel(i.width, i.height) : normalizeTitle(i.title, i.existingTitles, CANVAS_DEFAULT_NAME)).toEqual(expected)
+  },
+  'tools.fillEyedropper': ({ input, expected }) => {
+    const i = input as { state: ToolState; event: ToolEvent }
+    expect(toolStep(i.state, i.event)).toEqual(expected)
   },
   'canvas.ops': opRunner,
   'ops.createNote': ({ input, expected }) => {

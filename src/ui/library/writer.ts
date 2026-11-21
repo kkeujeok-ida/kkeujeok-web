@@ -300,14 +300,16 @@ export class Writer {
   /** Paint bucket options (spec/fill.md): a device choice, not stored in the note. */
   fillTolerance = 16
   fillGap = 0
+  /** The paint bucket's own color (spec/fill.md), `#rrggbb`: never the pen's. */
+  fillColor = '#000000'
   /** The region source: the active layer's own elements, or everything visible (spec/layers.md, Story 37.10). */
   fillSource: 'active' | 'all' = 'all'
   private fillTap: { pointer: number; x: number; y: number; pageId: string; at: [number, number] } | null = null
   private filling = false
   /** The eyedropper press going on: the Light raster of its page (null until drawn, or when it failed) and the finger. */
   private pick: PickState | null = null
-  /** The eyedropper released on a colour (lower-case #rrggbb): the owner makes it the pen colour. */
-  onPick: (hex: string) => void = () => {}
+  /** The eyedropper press ended: the colour (lower-case #rrggbb), or null for a transparent spot or a failed read. The owner gives the colour to a tool and selects the earlier tool again (`tools.fillEyedropper`). */
+  onPickEnd: (hex: string | null) => void = () => {}
   private tapeTap: { pointer: number; id: string; x: number; y: number; t: number } | null = null
   private lastTapes = ''
   private tapeBox = new WeakMap<object, { left: number; top: number; right: number; bottom: number }>()
@@ -1636,10 +1638,13 @@ export class Writer {
     await pk.loaded
     if (this.pick === pk) this.pick = null
     this.redraw()
-    if (!pk.px) return this.message('fillFailed')
+    if (!pk.px) {
+      this.message('fillFailed')
+      return this.onPickEnd(null)
+    }
     const c = this.pickColor(pk)
-    if (c === null) return this.message('eyedropperTransparent') // transparent, or released off the page
-    this.onPick(c)
+    if (c === null) this.message('eyedropperTransparent') // transparent, or released off the page
+    this.onPickEnd(c)
   }
 
   /** The loupe: the pixels around the finger magnified in a circle, and a chip with the colour a release would pick. */
@@ -1711,7 +1716,7 @@ export class Writer {
       if (!page) return
       const scale = Math.min(2, Math.sqrt(4e6 / (page.width * page.height)))
       const wPx = Math.ceil(page.width * scale), hPx = Math.ceil(page.height * scale)
-      const color = this.pen().color.slice(0, 7)
+      const color = this.fillColor.slice(0, 7)
       const tolerance = this.fillTolerance, gap = this.fillGap
       const [{ renderPageRaster }, { sharedAssetStore }] = await Promise.all([import('../../export/pageRaster'), import('../../sync/imageWiring')])
       const layerId = this.layerField(page).layerId

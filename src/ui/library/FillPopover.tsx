@@ -1,11 +1,16 @@
 import { useId } from 'react'
 import { useI18n } from '../../i18n'
 import { FILL_GAP_MAX } from '../../model/fillRegion'
+import { PEN_PALETTE } from '../../model/pen'
 import { SliderRow } from './PenAdvanced'
 import { PopoverShell } from './PopoverShell'
 
 /** The paint bucket options (spec/fill.md): tolerance 0..255 and gap closing 0..FILL_GAP_MAX px; a change applies at once. */
-export function FillPopover({ tolerance, gap, source, anchor, tool, onChange, onSource, onClose }: {
+export function FillPopover({ color, recent, onColor, tolerance, gap, source, anchor, tool, onChange, onSource, onClose }: {
+  /** The bucket's own color `#rrggbb` (spec/fill.md), the recent colors and the pick. */
+  color: string
+  recent: readonly string[]
+  onColor: (hex: string) => void
   tolerance: number
   gap: number
   /** Where the region is found (spec/layers.md, Story 37.10). */
@@ -23,6 +28,17 @@ export function FillPopover({ tolerance, gap, source, anchor, tool, onChange, on
       <h2 id={titleId} className="pen-popover-title">
         {t('editor.fillOptions')}
       </h2>
+      <div className="pen-caption">{t('editor.fillColor')}</div>
+      <div className="pen-recent" role="radiogroup" aria-label={t('editor.fillColor')}>
+        {[...new Set([...recent, ...PEN_PALETTE.pen.colors])].map((hex) => (
+          <button key={hex} type="button" role="radio" aria-checked={hex === color} aria-label={hex.toUpperCase()} title={hex.toUpperCase()} className="pen-color-cell" onClick={() => onColor(hex)}>
+            <span className="pen-swatch" style={{ background: hex, ...(hex === color && { outline: '3px solid var(--color-accent)' }) }} />
+          </button>
+        ))}
+        <label className="pen-color-cell pen-custom-cell">
+          <input type="color" value={color} aria-label={t('editor.colorCustom')} onChange={(e) => onColor(e.target.value)} />
+        </label>
+      </div>
       <div className="pen-tool-switch" role="radiogroup" aria-label={t('editor.fillSource')}>
         {(['active', 'all'] as const).map((k) => (
           <button key={k} type="button" role="radio" aria-checked={source === k} tabIndex={0} onClick={() => k !== source && onSource(k)}>
