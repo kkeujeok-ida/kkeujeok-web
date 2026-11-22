@@ -1,5 +1,5 @@
 // The built-in tool icon files (spec/tool-icon-svg.md), read once and checked on every load.
-import { parseToolIcon, type ToolIcon } from './toolIcon'
+import { isNibIcon, parseToolIcon, type ToolIcon } from './toolIcon'
 
 const files = import.meta.glob<string>('../../design_tokens/tool-icons/*.svg', { query: '?raw', import: 'default', eager: true })
 const cache = new Map<string, ToolIcon | null>()
@@ -17,11 +17,8 @@ export function toolIcon(id: string): ToolIcon {
   return load(id) ?? load('pen')!
 }
 
-/** The width range (pt) of a tool's icon, for `bandStep` (spec/pen-icon.md). */
-export function toolWidthRange(id: string): [number, number] {
-  const i = toolIcon(id)
-  return [i.widthMin ?? 0.5, i.widthMax ?? 10]
-}
+/** Whether this id is a pen nib icon (a 24 x 36 file). */
+export const isNibId = (id: string): boolean => load(id) !== null && isNibIcon(toolIcon(id))
 
 export const hasToolIcon = (id: string): boolean => load(id) !== null
 

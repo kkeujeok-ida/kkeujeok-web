@@ -1,5 +1,5 @@
 import { penIcon } from '../model/penGlyph'
-import { hasToolIcon, toolIcon, toolIconIds } from '../model/toolIcons'
+import { isNibId, toolIcon, toolIconIds } from '../model/toolIcons'
 import { ToolIconShapes } from './library/ToolIconShapes'
 
 export const PENTIPS_PATH = '/test/pentips'
@@ -13,7 +13,7 @@ const COLORS = ['#e53935', '#1e88e5', '#43a047']
  * or edited file shows up on its own (Vite hot reload).
  */
 export function PenTipsTest() {
-  const ids = toolIconIds().filter((id) => hasToolIcon(id) && toolIcon(id).widthMin !== null)
+  const ids = toolIconIds().filter((id) => isNibId(id))
   return (
     <div style={{ padding: 24, color: 'var(--kk-color-ink-primary, #111)', background: 'var(--kk-color-surface, #fff)', minHeight: '100vh' }}>
       <h1 style={{ fontSize: 18, margin: '0 0 16px' }}>Pen tips ({ids.length})</h1>
@@ -28,7 +28,7 @@ export function PenTipsTest() {
                 const ic = penIcon(id, color, 2)
                 return (
                   <svg key={color} viewBox="0 0 24 36" width={72} height={108} role="img" aria-label={`${id} ${color}`}>
-                    <ToolIconShapes id={id} body={color} bandStep={ic.bandStep} grain={ic.grain} />
+                    <ToolIconShapes id={id} body={color} grain={ic.grain} />
                   </svg>
                 )
               })}

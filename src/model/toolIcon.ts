@@ -2,7 +2,7 @@
 // reading (`toolicon.parse`). A file is data: only the numbers and strings this module returns
 // are ever drawn, the file text is never put into the page.
 
-export type ToolIconRole = 'outline' | 'body' | 'face' | 'ink' | 'band' | 'grain'
+export type ToolIconRole = 'outline' | 'body' | 'face' | 'ink' | 'grain'
 export type ToolIconShape =
   | { role: ToolIconRole; type: 'path'; d: string }
   | { role: ToolIconRole; type: 'rect'; x: number; y: number; width: number; height: number }
@@ -10,8 +10,6 @@ export type ToolIconShape =
 export interface ToolIcon {
   viewBox: [number, number, number, number]
   name: string | null
-  widthMin: number | null
-  widthMax: number | null
   shapes: ToolIconShape[]
 }
 export type ToolIconCheck = { ok: true } | { ok: false; code: string }
@@ -22,9 +20,9 @@ const MAX_ELEMENTS = 100
 const MAX_DEPTH = 6
 const MAX_PATH_NUMBERS = 2000
 const VIEW_BOXES = ['0 0 24 36', '0 0 32 36', '0 0 24 24']
-const ROLES = ['body', 'face', 'ink', 'band', 'grain']
+const ROLES = ['body', 'face', 'ink', 'grain']
 const ATTRS: Record<string, string[]> = {
-  svg: ['xmlns', 'viewBox', 'data-kk-name', 'data-kk-width-min', 'data-kk-width-max'],
+  svg: ['xmlns', 'viewBox', 'data-kk-name'],
   g: ['id'],
   path: ['id', 'd'],
   rect: ['id', 'x', 'y', 'width', 'height'],
@@ -106,17 +104,6 @@ function parseXml(svg: string): Document {
   return doc
 }
 
-function widthPair(root: Element): [number, number] | null {
-  const a = root.getAttribute('data-kk-width-min')
-  const b = root.getAttribute('data-kk-width-max')
-  if (a === null && b === null) return null
-  if (a === null || b === null || !NUMBER.test(a) || !NUMBER.test(b)) throw new Fail('badMeta')
-  const lo = Number(a)
-  const hi = Number(b)
-  if (!(lo > 0 && lo < hi && hi <= 200)) throw new Fail('badMeta')
-  return [lo, hi]
-}
-
 function read(svg: string): ToolIcon {
   if (new TextEncoder().encode(svg).length > MAX_BYTES) throw new Fail('tooBig')
   if (/<!doctype|<!entity/i.test(svg)) throw new Fail('forbiddenDoctype')
@@ -166,7 +153,6 @@ function read(svg: string): ToolIcon {
       ids.add(id)
       if (ROLES.includes(id)) own = id as ToolIconRole
     }
-    if (own === 'band' && name !== 'rect') throw new Fail('badRole')
     if (own === 'grain' && name !== 'g' && name !== 'circle') throw new Fail('badRole')
     if (depth > MAX_DEPTH) throw new Fail('tooDeep')
     elements++
@@ -198,11 +184,9 @@ function read(svg: string): ToolIcon {
   if (!VIEW_BOXES.includes(vb)) throw new Fail('badViewBox')
   const name = root.getAttribute('data-kk-name')
   if (name !== null && (name.length > 40 || isControl(name))) throw new Fail('badMeta')
-  const pair = widthPair(root)
-  if (vb === '0 0 24 36' && !pair) throw new Fail('badMeta')
   if (titleLong) throw new Fail('badMeta')
   if (drawn === 0) throw new Fail('empty')
-  return { viewBox: vb.split(' ').map(Number) as ToolIcon['viewBox'], name, widthMin: pair ? pair[0] : null, widthMax: pair ? pair[1] : null, shapes }
+  return { viewBox: vb.split(' ').map(Number) as ToolIcon['viewBox'], name, shapes }
 }
 
 /** `toolicon.validate` */
@@ -225,3 +209,6 @@ export function parseToolIcon(svg: string): ToolIcon | null {
     throw e
   }
 }
+
+/** A pen nib icon: the 24 x 36 frame, tip down (spec/tool-icon-svg.md). */
+export const isNibIcon = (i: ToolIcon): boolean => i.viewBox[2] === 24 && i.viewBox[3] === 36

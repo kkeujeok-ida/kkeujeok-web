@@ -1,5 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 36" data-kk-name="Marker" data-kk-width-min="2" data-kk-width-max="40">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 36" data-kk-name="Marker">
   <path id="body" d="M2.4 0H21.6V6H2.4ZM8.4 24H15.6V34H8.4Z"/>
   <path id="outline" d="M2.4 0V6H21.6V0M5.4 6V14L8.4 17V34H15.6V17L18.6 14V6M8.4 24H15.6"/>
-  <rect id="band" x="7.2" y="8.5" width="9.6" height="1.5"/>
 </svg>

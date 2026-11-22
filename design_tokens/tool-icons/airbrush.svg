@@ -1,5 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 36" data-kk-name="Airbrush" data-kk-width-min="4" data-kk-width-max="60">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 36" data-kk-name="Airbrush">
   <path id="body" d="M2.4 10C2.4 5 6 3 9.6 3C13.2 3 16.8 5 16.8 10C16.8 15 13.2 18 9.6 18C6 18 2.4 15 2.4 10ZM10.8 29.5H15.6V33H10.8Z"/>
   <path id="outline" d="M2.4 10C2.4 5 6 3 9.6 3C13.2 3 16.8 5 16.8 10C16.8 15 13.2 18 9.6 18C6 18 2.4 15 2.4 10ZM19.2 0V28M10.8 18L12 27M15.6 16L14.4 27M9.6 27H16.8V29.5H9.6ZM10.8 29.5V33H15.6V29.5"/>
-  <rect id="band" x="5.4" y="7" width="8.4" height="1.5"/>
 </svg>

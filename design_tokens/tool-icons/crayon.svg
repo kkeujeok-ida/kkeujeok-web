@@ -1,5 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 36" data-kk-name="Crayon" data-kk-width-min="2" data-kk-width-max="30">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 36" data-kk-name="Crayon">
   <path id="body" d="M4.8 0H19.2V11H4.8ZM7.44 19.5H16.56V21.5H7.44ZM9.96 29H14.04L12 36Z"/>
   <path id="outline" d="M4.8 0V14M19.2 0V14M4.8 11H19.2M4.8 14H19.2M6.6 17H17.4M6.6 17L12 36L17.4 17M7.44 19.5H16.56M7.44 21.5H16.56"/>
-  <rect id="band" x="6.6" y="4.5" width="10.8" height="1.5"/>
 </svg>

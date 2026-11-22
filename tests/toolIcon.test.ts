@@ -11,11 +11,10 @@ describe('built-in tool icons', () => {
   test.each(files)('%s is valid', (f) => {
     expect(validateToolIcon(readFileSync(dir + f, 'utf8'))).toEqual({ ok: true })
   })
-  test('pen: a body region, an outline and a band, no grain', () => {
+  test('pen: a body region and an outline, no band, no grain', () => {
     const pen = parseToolIcon(readFileSync(dir + 'pen.svg', 'utf8'))!
     expect(pen.shapes[0]!.role).toBe('body')
-    expect(pen.shapes.map((s) => s.role).slice(0, 3)).toEqual(['body', 'outline', 'band'])
+    expect(pen.shapes.map((s) => s.role)).toEqual(['body', 'outline'])
     expect(pen.shapes.some((s) => s.role === 'grain')).toBe(false)
-    expect([pen.widthMin, pen.widthMax]).toEqual([0.5, 10])
   })
 })
