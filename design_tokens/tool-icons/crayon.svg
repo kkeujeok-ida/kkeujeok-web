@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 36" data-kk-name="Crayon" data-kk-width-min="2" data-kk-width-max="30">
+  <path id="body" d="M4 0V28L7 36H13L16 28V0M4 22H16M4 28H16"/>
+  <rect id="band" x="3" y="10" width="14" height="1.5"/>
+  <g id="grain">
+    <circle cx="6" cy="20" r="1"/>
+    <circle cx="10" cy="21" r="1"/>
+    <circle cx="14" cy="20" r="1"/>
+    <circle cx="8" cy="25" r="1"/>
+    <circle cx="12" cy="25" r="1"/>
+  </g>
+</svg>
