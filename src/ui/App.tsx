@@ -1,6 +1,7 @@
 import { useEffect, useMemo, type ComponentProps, useRef, useState, useSyncExternalStore } from 'react'
 import { useI18n } from '../i18n'
 import { PrivacyPolicy, isPrivacyPath } from './PrivacyPolicy'
+import { PenTipsTest, isPenTipsPath } from './PenTipsTest'
 import { Settings } from './Settings'
 import { AccountGate, type GateDeps } from './AccountGate'
 import { SignIn } from './SignIn'
@@ -60,6 +61,7 @@ export function App({ auth = defaultAuth, root, uploads, receiver, gate, unsentI
   // Story 11.8: a reload signs in again silently; test stand-ins of Auth may not have `restore`.
   useEffect(() => void auth.restore?.(), [auth])
   if (isPrivacyPath(globalThis.location?.pathname ?? '/')) return <PrivacyPolicy />
+  if (isPenTipsPath(globalThis.location?.pathname ?? '/')) return <PenTipsTest />
   if (restoring) return null
   // While the sign-in runs (busy) the account is not known yet: no shell, so nothing syncs before the gate decides.
   // No token but expired: the silent sign-in failed; the shell opens (local notes) with the [다시 로그인] banner.

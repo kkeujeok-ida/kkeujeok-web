@@ -24,3 +24,9 @@ export function toolWidthRange(id: string): [number, number] {
 }
 
 export const hasToolIcon = (id: string): boolean => load(id) !== null
+
+/** Every icon file id found in the folder, sorted (a new file shows up without a code change). */
+export const toolIconIds = (): string[] =>
+  Object.keys(files)
+    .map((p) => p.slice(p.lastIndexOf('/') + 1, -4))
+    .sort()
