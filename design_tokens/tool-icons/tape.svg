@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 36" data-kk-name="Tape" data-kk-width-min="8" data-kk-width-max="30">
-  <path id="body" d="M4 0H14V33L12 34.5L10 33L8 34.5L6 33L4 34Z"/>
-  <path id="outline" d="M4 0V34L6 33L8 34.5L10 33L12 34.5L14 33V0M16 4V28Q17 31 19 28V7"/>
-  <rect id="band" x="5.5" y="8" width="7" height="1.5"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 36" data-kk-name="Tape" data-kk-width-min="8" data-kk-width-max="30">
+  <path id="body" d="M4.8 0H16.8V33L14.4 34.5L12 33L9.6 34.5L7.2 33L4.8 34Z"/>
+  <path id="outline" d="M4.8 0V34L7.2 33L9.6 34.5L12 33L14.4 34.5L16.8 33V0M19.2 4V28Q20.4 31 22.8 28V7"/>
+  <rect id="band" x="6.6" y="8" width="8.4" height="1.5"/>
 </svg>

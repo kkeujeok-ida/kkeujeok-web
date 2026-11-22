@@ -253,7 +253,7 @@ export function PenPopover({ pen, anchor, tool, recent, canDelete, onChange, onR
                     }
                   }}
                 >
-                  <svg viewBox="0 0 20 36" width="12" height="22" aria-hidden="true">
+                  <svg viewBox="0 0 24 36" width="14" height="22" aria-hidden="true">
                     <ToolIconShapes id={k} />
                   </svg>
                 </button>

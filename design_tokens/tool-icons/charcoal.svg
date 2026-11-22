@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 36" data-kk-name="Charcoal" data-kk-width-min="2" data-kk-width-max="40">
-  <path id="body" d="M4 0H16V4.5H4ZM4.3 28H15.7L16 34L13 32.5L10 35L7 32.5L4 34Z"/>
-  <path id="outline" d="M4 0V4.5H16V0M5 4.5C5.5 9 4 12 4.5 17L4 34L7 32.5L10 35L13 32.5L16 34L15.5 17C16 12 14.5 9 15 4.5M4.3 28H15.7"/>
-  <rect id="band" x="6" y="10" width="8" height="1.5"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 36" data-kk-name="Charcoal" data-kk-width-min="2" data-kk-width-max="40">
+  <path id="body" d="M4.8 0H19.2V4.5H4.8ZM5.16 28H18.84L19.2 34L15.6 32.5L12 35L8.4 32.5L4.8 34Z"/>
+  <path id="outline" d="M4.8 0V4.5H19.2V0M6 4.5C6.6 9 4.8 12 5.4 17L4.8 34L8.4 32.5L12 35L15.6 32.5L19.2 34L18.6 17C19.2 12 17.4 9 18 4.5M5.16 28H18.84"/>
+  <rect id="band" x="7.2" y="10" width="9.6" height="1.5"/>
 </svg>

@@ -160,7 +160,7 @@ export function DrawingPuck({ tool, pen, size, opacity, isDrawing, api, anchorRe
       <span className={opacity < 0.6 ? 'puck-face puck-checker' : 'puck-face'} aria-hidden="true">
         <span className="puck-fill" style={{ background: color, opacity }} />
       </span>
-      <svg className="puck-icon" viewBox={tool === 'pen' ? '0 0 20 36' : '0 0 24 24'} aria-hidden="true">
+      <svg className="puck-icon" viewBox={tool === 'pen' ? '0 0 24 36' : '0 0 24 24'} aria-hidden="true">
         {tool === 'pen' ? (
           <ToolIconShapes id={ic.silhouette} grain={ic.grain} />
         ) : tool === 'shape' ? (

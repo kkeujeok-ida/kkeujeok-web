@@ -240,7 +240,7 @@ export function PenToolbar({ onShapeEdit, onFillEdit, pens, selected, onSelect, 
               {(() => {
                 const ic = penIcon(pen.tool, pen.color, pen.width, pen.brush?.texture as string | undefined)
                 return (
-                  <svg className={pen.lineMode ? 'pen-nib pen-nib-ruler' : 'pen-nib'} viewBox={pen.lineMode ? '0 0 28 36' : '0 0 20 36'} aria-hidden="true">
+                  <svg className={pen.lineMode ? 'pen-nib pen-nib-ruler' : 'pen-nib'} viewBox={pen.lineMode ? '0 0 32 36' : '0 0 24 36'} aria-hidden="true">
                     <ToolIconShapes id={ic.silhouette} body={ic.bodyColor} bandStep={ic.bandStep} grain={ic.grain} />
                     {/* Line drawing: the ruler is part of the nib's own drawing (glued to its right edge, same line width, no top line), so it turns with it. */}
                     {pen.lineMode && <ToolIconShapes id="ruler" />}

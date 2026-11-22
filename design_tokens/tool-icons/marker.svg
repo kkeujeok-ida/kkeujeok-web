@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 36" data-kk-name="Marker" data-kk-width-min="2" data-kk-width-max="40">
-  <path id="body" d="M2 0H18V6H2ZM7 24H13V34H7Z"/>
-  <path id="outline" d="M2 0V6H18V0M4.5 6V14L7 17V34H13V17L15.5 14V6M7 24H13"/>
-  <rect id="band" x="6" y="8.5" width="8" height="1.5"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 36" data-kk-name="Marker" data-kk-width-min="2" data-kk-width-max="40">
+  <path id="body" d="M2.4 0H21.6V6H2.4ZM8.4 24H15.6V34H8.4Z"/>
+  <path id="outline" d="M2.4 0V6H21.6V0M5.4 6V14L8.4 17V34H15.6V17L18.6 14V6M8.4 24H15.6"/>
+  <rect id="band" x="7.2" y="8.5" width="9.6" height="1.5"/>
 </svg>

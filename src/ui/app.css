@@ -1273,7 +1273,7 @@ h1 {
   position: absolute;
   top: calc(var(--spacing-2) * -1);
   left: 50%;
-  width: 16px;
+  width: 19.2px;
   height: 28.8px;
   transform: translateX(-50%);
   overflow: visible;
@@ -1294,7 +1294,7 @@ h1 {
 /* Width number at the nib's lower right (spec/tool-icons.md). */
 /* Line drawing on: the ruler is drawn inside the nib's svg, glued to its right edge (Story 51.5); 8 more units at 0.8 px. */
 .pen-nib-ruler {
-  width: 22.4px;
+  width: 25.6px;
 }
 
 .pen-width {
@@ -3975,9 +3975,9 @@ input[type='range'] {
 
 .puck-icon {
   position: absolute;
-  left: 18px;
+  left: 16px;
   top: 8px;
-  width: 20px;
+  width: 24px;
   height: 24px;
 }
 

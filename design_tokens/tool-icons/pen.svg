@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 36" data-kk-name="Pen" data-kk-width-min="0.5" data-kk-width-max="10">
-  <path id="body" d="M2 0H18V4H2ZM7 19H11.5V30L10 36L7.5 31.5L7 30Z"/>
-  <path id="outline" d="M2 0V4H18V0M4.5 4V27L10 36L17.5 4M7 4V30M11.5 4V30M7 19H11.5M7 24H11.5"/>
-  <rect id="band" x="7" y="6" width="4.5" height="1.5"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 36" data-kk-name="Pen" data-kk-width-min="0.5" data-kk-width-max="10">
+  <path id="body" d="M2.4 0H21.6V4H2.4ZM8.4 19H13.8V30L12 36L9 31.5L8.4 30Z"/>
+  <path id="outline" d="M2.4 0V4H21.6V0M5.4 4V27L12 36L21 4M8.4 4V30M13.8 4V30M8.4 19H13.8M8.4 24H13.8"/>
+  <rect id="band" x="8.4" y="6" width="5.4" height="1.5"/>
 </svg>

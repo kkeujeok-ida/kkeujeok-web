@@ -27,7 +27,7 @@ export function PenTipsTest() {
               {COLORS.map((color) => {
                 const ic = penIcon(id, color, 2)
                 return (
-                  <svg key={color} viewBox="0 0 20 36" width={60} height={108} role="img" aria-label={`${id} ${color}`}>
+                  <svg key={color} viewBox="0 0 24 36" width={72} height={108} role="img" aria-label={`${id} ${color}`}>
                     <ToolIconShapes id={id} body={color} bandStep={ic.bandStep} grain={ic.grain} />
                   </svg>
                 )

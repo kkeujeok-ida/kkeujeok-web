@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 36" data-kk-name="Spray" data-kk-width-min="6" data-kk-width-max="80">
-  <path id="body" d="M4 10H16V22H4Z"/>
-  <path id="outline" d="M6 0V10H14V0M4 10H16V22H4ZM8 28H9M11 30H12M10 34H11M7 33H8M13 26H14"/>
-  <rect id="band" x="3" y="10" width="14" height="1.5"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 36" data-kk-name="Spray" data-kk-width-min="6" data-kk-width-max="80">
+  <path id="body" d="M4.8 10H19.2V22H4.8Z"/>
+  <path id="outline" d="M7.2 0V10H16.8V0M4.8 10H19.2V22H4.8ZM9.6 28H10.8M13.2 30H14.4M12 34H13.2M8.4 33H9.6M15.6 26H16.8"/>
+  <rect id="band" x="3.6" y="10" width="16.8" height="1.5"/>
 </svg>

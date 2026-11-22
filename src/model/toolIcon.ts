@@ -21,7 +21,7 @@ const MAX_BYTES = 20480
 const MAX_ELEMENTS = 100
 const MAX_DEPTH = 6
 const MAX_PATH_NUMBERS = 2000
-const VIEW_BOXES = ['0 0 20 36', '0 0 28 36', '0 0 24 24']
+const VIEW_BOXES = ['0 0 24 36', '0 0 32 36', '0 0 24 24']
 const ROLES = ['body', 'face', 'ink', 'band', 'grain']
 const ATTRS: Record<string, string[]> = {
   svg: ['xmlns', 'viewBox', 'data-kk-name', 'data-kk-width-min', 'data-kk-width-max'],
@@ -199,7 +199,7 @@ function read(svg: string): ToolIcon {
   const name = root.getAttribute('data-kk-name')
   if (name !== null && (name.length > 40 || isControl(name))) throw new Fail('badMeta')
   const pair = widthPair(root)
-  if (vb === '0 0 20 36' && !pair) throw new Fail('badMeta')
+  if (vb === '0 0 24 36' && !pair) throw new Fail('badMeta')
   if (titleLong) throw new Fail('badMeta')
   if (drawn === 0) throw new Fail('empty')
   return { viewBox: vb.split(' ').map(Number) as ToolIcon['viewBox'], name, widthMin: pair ? pair[0] : null, widthMax: pair ? pair[1] : null, shapes }

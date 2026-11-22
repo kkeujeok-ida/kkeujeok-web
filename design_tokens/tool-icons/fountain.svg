@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 36" data-kk-name="Fountain pen" data-kk-width-min="0.5" data-kk-width-max="8">
-  <path id="body" d="M2 0H18V4H2ZM6.8 27H13.2L10 36Z"/>
-  <path id="outline" d="M2 0V4H18V0M5 4C3 9 3 14 4 19L10 36L16 19C17 14 17 9 15 4M10 13V35"/>
-  <circle cx="10" cy="10" r="1.6"/>
-  <rect id="band" x="7" y="19" width="6" height="1.5"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 36" data-kk-name="Fountain pen" data-kk-width-min="0.5" data-kk-width-max="8">
+  <path id="body" d="M2.4 0H21.6V4H2.4ZM8.16 27H15.84L12 36Z"/>
+  <path id="outline" d="M2.4 0V4H21.6V0M6 4C3.6 9 3.6 14 4.8 19L12 36L19.2 19C20.4 14 20.4 9 18 4M12 13V35"/>
+  <circle cx="12" cy="10" r="1.6"/>
+  <rect id="band" x="8.4" y="19" width="7.2" height="1.5"/>
 </svg>
