@@ -1,5 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 36" data-kk-name="Fountain pen" data-kk-width-min="0.5" data-kk-width-max="8">
-  <path id="body" d="M3 0V18L10 36L17 18V0M3 18H17M10 18V26"/>
+  <path id="body" d="M3 0H17V18H3Z"/>
+  <path id="outline" d="M3 0V18L10 36L17 18V0M3 18H17M10 18V26"/>
   <rect id="band" x="3" y="10" width="14" height="1.5"/>
   <g id="grain">
     <circle cx="6" cy="20" r="1"/>

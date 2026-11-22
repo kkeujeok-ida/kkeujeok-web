@@ -1,5 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 36" data-kk-name="Pen" data-kk-width-min="0.5" data-kk-width-max="10">
-  <path id="body" d="M3 0V22.3L10 36L17 22.3V0M3 22.3H17"/>
+  <path id="body" d="M3 0H17V22.3H3Z"/>
+  <path id="outline" d="M3 0V22.3L10 36L17 22.3V0M3 22.3H17"/>
   <rect id="band" x="3" y="10" width="14" height="1.5"/>
   <g id="grain">
     <circle cx="6" cy="20" r="1"/>

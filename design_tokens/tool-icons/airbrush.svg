@@ -1,5 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 36" data-kk-name="Airbrush" data-kk-width-min="4" data-kk-width-max="60">
-  <path id="body" d="M5 0V12L8 18H12L15 12V0M3 22H17M6 26H14M9 30H11"/>
+  <path id="body" d="M5 0H15V12H5Z"/>
+  <path id="outline" d="M5 0V12L8 18H12L15 12V0M3 22H17M6 26H14M9 30H11"/>
   <rect id="band" x="3" y="10" width="14" height="1.5"/>
   <g id="grain">
     <circle cx="6" cy="20" r="1"/>

@@ -1,4 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 36" data-kk-name="Highlighter" data-kk-width-min="4" data-kk-width-max="30">
-  <path id="body" d="M3 0V36L17 28V0M3 22.3H17"/>
+  <path id="body" d="M3 0H17V22.3H3Z"/>
+  <path id="outline" d="M3 0V36L17 28V0M3 22.3H17"/>
   <rect id="band" x="3" y="10" width="14" height="1.5"/>
 </svg>

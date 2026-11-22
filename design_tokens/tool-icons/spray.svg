@@ -1,5 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 36" data-kk-name="Spray" data-kk-width-min="6" data-kk-width-max="80">
-  <path id="body" d="M6 0V10H14V0M4 10H16V22H4ZM8 28H9M11 30H12M10 34H11M7 33H8M13 26H14"/>
+  <path id="body" d="M4 10H16V22H4Z"/>
+  <path id="outline" d="M6 0V10H14V0M4 10H16V22H4ZM8 28H9M11 30H12M10 34H11M7 33H8M13 26H14"/>
   <rect id="band" x="3" y="10" width="14" height="1.5"/>
   <g id="grain">
     <circle cx="6" cy="20" r="1"/>

@@ -1,5 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 36" data-kk-name="Marker" data-kk-width-min="2" data-kk-width-max="40">
-  <path id="body" d="M3 0V30H17V0M3 22H17M3 30L6 36H14L17 30"/>
+  <path id="body" d="M3 0H17V22H3Z"/>
+  <path id="outline" d="M3 0V30H17V0M3 22H17M3 30L6 36H14L17 30"/>
   <rect id="band" x="3" y="10" width="14" height="1.5"/>
   <g id="grain">
     <circle cx="6" cy="20" r="1"/>
