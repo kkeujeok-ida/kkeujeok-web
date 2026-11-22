@@ -760,6 +760,10 @@ const PENDING: string[] = [
   // Epic 25/26 (Stories 25.1, 26.1): runners arrive with the 25.x and 26.x web stories.
   'note.shape',
   // Library rules (Story 7.1) arrive with the web stories 7.4, 7.6, 7.8, 7.10.
+  // Story 38.1: the puck rules get runners in 38.3/38.5.
+  'puck.arc',
+  'puck.hit',
+  'puck.value',
 ]
 
 function penIconRunner({ input, expected }: Case) {
