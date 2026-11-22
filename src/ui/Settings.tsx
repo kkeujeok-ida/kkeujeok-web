@@ -9,6 +9,7 @@ import { deleteNoteDatabase } from '../storage/noteDb'
 import { VISIBLE_TOOLS_MAX, VISIBLE_TOOLS_MIN, sharedVisibleTools } from '../storage/toolbarVisibleTools'
 import { getStraighten, setStraighten, subscribeStraighten } from '../storage/straighten'
 import { setPuck } from '../storage/puckPosition'
+import { PUCK_DWELL, getPuckDwell, setPuckDwell } from '../storage/puckDwell'
 import { getLeftHanded, setLeftHanded, subscribeLeftHanded } from '../storage/leftHanded'
 import { THEMES, getTheme, setTheme, subscribeTheme } from '../storage/theme'
 import { Help } from './Help'
@@ -111,6 +112,7 @@ export function Settings({
       setBusy(false)
     }
   }
+  const [dwell, setDwell] = useState(getPuckDwell)
   const [visible, setVisible] = useState(() => sharedVisibleTools().read())
   const [exportFailed, setExportFailed] = useState(false)
   const exporting = useRef(false) // a second press while one runs is ignored
@@ -208,6 +210,7 @@ export function Settings({
     gesturesReset: t('gesture.reset'),
     visibleTools: t('settings.visibleTools'),
     penPalette: t('settings.palette'),
+    puckDwell: t('puck.dwell'),
     puckReset: t('puck.reset'),
     help: t('settings.help'),
     privacy: t('settings.privacy'),
@@ -325,6 +328,20 @@ export function Settings({
           {t('gesture.reset')}
         </button>
         <p role="status" className="settings-note">{moved}</p>
+      </div>
+    ),
+    puckDwell: (
+      <div className="settings-group" role="group" aria-labelledby="puck-dwell-label">
+        <span id="puck-dwell-label">{t('puck.dwell')}</span>
+        <div className="settings-stepper">
+          <button type="button" className="btn" aria-label={t('puck.less')} disabled={dwell <= PUCK_DWELL.min} onClick={() => (setPuckDwell(dwell - PUCK_DWELL.step), setDwell(getPuckDwell()))}>
+            −
+          </button>
+          <output aria-live="polite">{fmt(t('puck.dwellValue'), { v: dwell.toFixed(1) })}</output>
+          <button type="button" className="btn" aria-label={t('puck.more')} disabled={dwell >= PUCK_DWELL.max} onClick={() => (setPuckDwell(dwell + PUCK_DWELL.step), setDwell(getPuckDwell()))}>
+            +
+          </button>
+        </div>
       </div>
     ),
     puckReset: (

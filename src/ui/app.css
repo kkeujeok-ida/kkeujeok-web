@@ -3990,3 +3990,158 @@ input[type='range'] {
   line-height: 1;
   text-align: center;
 }
+
+/* Radial menu of the puck (Story 38.5): items of 48 px around the puck; the scrim keeps the canvas from drawing meanwhile. */
+.puck-anchor {
+  position: fixed;
+  width: 56px;
+  height: 56px;
+  pointer-events: none;
+}
+
+.drawing-puck.is-open {
+  transform: scale(1.143); /* 64 / 56 */
+}
+
+.puck-menu {
+  position: fixed;
+  inset: 0;
+  z-index: 7;
+  pointer-events: none;
+}
+
+.puck-scrim {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.puck-open-ring {
+  position: absolute;
+  width: 64px;
+  height: 64px;
+  border: 2px solid var(--color-ink-primary);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.puck-edit-value {
+  font-size: 20px;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 8px;
+  background: var(--color-surface-raised);
+  color: var(--color-ink-primary);
+}
+
+.puck-hl-name {
+  position: absolute;
+  transform: translateX(-50%);
+  font-size: 14px;
+  padding: 2px 8px;
+  border-radius: 8px;
+  background: var(--color-surface-raised);
+  color: var(--color-ink-primary);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.puck-item {
+  position: absolute;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 1px solid var(--color-border-hairline);
+  border-radius: 50%;
+  background: var(--components-toolbar-background);
+  color: var(--color-ink-primary);
+  box-shadow: var(--components-toolbar-shadow);
+  display: grid;
+  place-items: center;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.puck-item svg {
+  width: 24px;
+  height: 24px;
+}
+
+.puck-menu[data-via='drag'] .puck-item {
+  pointer-events: none;
+}
+
+.puck-item.is-current {
+  border-color: var(--color-accent);
+}
+
+.puck-item.is-hl,
+.puck-item.is-edit {
+  background: var(--color-accent-soft);
+  border: 2px solid var(--color-accent);
+}
+
+.puck-item.is-edit {
+  transform: scale(1.25);
+}
+
+.puck-item.is-disabled {
+  opacity: 0.4;
+}
+
+.puck-item:focus-visible,
+.drawing-puck:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.puck-stepper {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--components-toolbar-background);
+  box-shadow: var(--components-toolbar-shadow);
+  color: var(--color-ink-primary);
+  pointer-events: auto;
+}
+
+.puck-stepper output {
+  min-width: 52px;
+  text-align: center;
+  font-size: 16px;
+}
+
+.puck-step,
+.puck-done {
+  min-width: 48px;
+  height: 48px;
+  border: 1px solid var(--color-border-hairline);
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  font-size: 20px;
+}
+
+.puck-done {
+  font-size: 14px;
+  padding: 0 10px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .puck-item {
+    animation: puck-expand 120ms ease-out;
+    transition: transform 100ms;
+  }
+  @keyframes puck-expand {
+    from {
+      opacity: 0;
+      transform: scale(0.4);
+    }
+  }
+}

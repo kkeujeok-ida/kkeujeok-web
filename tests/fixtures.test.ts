@@ -56,6 +56,7 @@ import { errorClassRule } from '../src/sync/errorClass'
 import { backoffRule, staleHeadRule, stateMachineRule, uploadKindRule, verifyPlanRule } from '../src/sync/syncRules'
 import { driveFileNameRule, driveRemoteTitleRule, listSummaryRule } from '../src/drive/noteSummary'
 import { exportFileName, exportPaper, exportPlan, exportRange } from '../src/export/exportRules'
+import { puckArc, puckHit, puckValue } from '../src/model/puck'
 import { restoreNote, restorePage } from '../src/ops/restore'
 import { keepForeverRule, versionListRule } from '../src/sync/versionList'
 import { libraryCreateFolder, libraryFolderName, libraryMoveFolder, libraryMoveNote, libraryNormalize, librarySearch, librarySort, libraryRenameFolder, libraryRenameNote, librarySetCover, libraryCoverResolve, libraryTree, trashFolderRule, trashNoteRule, trashRestoreRule, trashPurgeRule, trashEmptyRule, trashListRule, trashAccessRule, trashRemoteRule } from '../src/library/libraryRules'
@@ -114,6 +115,20 @@ function penKinds({ input, expected }: Case) {
     width: { ...PEN_WIDTH[tool], default: PEN_DEFAULTS[tool].width, step: 0.1 },
     usePressureDefault: PEN_DEFAULTS[tool].usePressure,
   }).toEqual(expected)
+}
+
+// Numbers within `tol` at any depth; everything else exactly.
+function deepNear(got: unknown, want: unknown, tol: number): void {
+  if (typeof want === 'number') return void expect(Math.abs((got as number) - want)).toBeLessThanOrEqual(tol)
+  if (Array.isArray(want)) {
+    expect((got as unknown[]).length).toBe(want.length)
+    return want.forEach((w, i) => deepNear((got as unknown[])[i], w, tol))
+  }
+  if (want && typeof want === 'object') {
+    expect(Object.keys(got as object).sort()).toEqual(Object.keys(want).sort())
+    return Object.entries(want).forEach(([k, w]) => deepNear((got as Record<string, unknown>)[k], w, tol))
+  }
+  expect(got).toEqual(want)
 }
 
 // Rule id -> how to judge one case. A new spec rule adds one line here.
@@ -744,6 +759,9 @@ const runners: Record<string, (c: Case) => void | Promise<void>> = {
   'invert.highlighter': ({ input, expected, tolerance }) => near(invertHighlighter(input as { colors: string[] }), expected, tolerance),
   'invert.background': ({ input, expected, tolerance }) => near(invertBackground(input as { background: string }), expected, tolerance),
   'invert.layers': ({ input, expected }) => void expect(invertLayers(input as Parameters<typeof invertLayers>[0])).toEqual(expected),
+  'puck.arc': ({ input, expected, tolerance }) => deepNear(puckArc(input as Parameters<typeof puckArc>[0]), expected, tolerance!),
+  'puck.hit': ({ input, expected }) => expect(puckHit(input as Parameters<typeof puckHit>[0])).toEqual(expected),
+  'puck.value': ({ input, expected, tolerance }) => near(puckValue(input as Parameters<typeof puckValue>[0]), expected, tolerance),
   'zoom.snap': ({ input, expected }) => {
     const i = input as { scale: number; fitScale: number }
     expect(snapScale(i.scale, i.fitScale)).toBe(expected)
@@ -760,10 +778,6 @@ const PENDING: string[] = [
   // Epic 25/26 (Stories 25.1, 26.1): runners arrive with the 25.x and 26.x web stories.
   'note.shape',
   // Library rules (Story 7.1) arrive with the web stories 7.4, 7.6, 7.8, 7.10.
-  // Story 38.1: the puck rules get runners in 38.3/38.5.
-  'puck.arc',
-  'puck.hit',
-  'puck.value',
 ]
 
 function penIconRunner({ input, expected }: Case) {

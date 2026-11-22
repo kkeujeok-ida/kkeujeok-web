@@ -1,10 +1,12 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyEvent } from 'react'
+import { useEffect, useId, useLayoutEffect, useReducer, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyEvent } from 'react'
 import { newId } from '../../model/ids'
 import { SNACKBAR_MS } from '../snackbar'
 import { fmt, useI18n, type Key } from '../../i18n'
-import { PEN_TOOLS, defaultPen, snapWidth, switchKind, type Pen, type PenTool } from '../../model/pen'
+import { PEN_TOOLS, PEN_WIDTH, defaultPen, snapWidth, switchKind, type Pen, type PenTool } from '../../model/pen'
 import { patchBrush } from '../../model/brush'
-import { getToolSizes, setToolSizes } from '../../storage/gestures'
+import { ERASER_RANGE, TEXT_RANGE, getToolSizes, setToolSizes } from '../../storage/gestures'
+import { stepValue, type PuckItemId } from '../../model/puck'
+import type { PuckApi, PuckKind } from './PuckMenu'
 import { brushResolve } from '../../model/brush'
 import { addSlot, indexAfterMove, indexAfterRemove, moveSlot, pickByTool, removeSlot } from '../../model/penSlotList'
 import { isPdfBackground } from '../../model/pdfRules'
@@ -89,6 +91,14 @@ globalThis.addEventListener?.('hashchange', (e) => {
     prevHash = null
   }
 })
+/** B G I [ ] without modifiers, by the physical key first (other layouts report other characters). */
+function puckKey(e: KeyboardEvent): string {
+  if (e.ctrlKey || e.metaKey || e.altKey) return ''
+  const byCode = ({ KeyB: 'b', KeyG: 'g', KeyI: 'i', BracketLeft: '[', BracketRight: ']' } as Record<string, string>)[e.code]
+  const k = e.key.toLowerCase()
+  return byCode ?? (['b', 'g', 'i', '[', ']'].includes(k) ? k : '')
+}
+
 function backToLibrary() {
   if (prevHash !== null && parseNoteRoute(prevHash) === null) globalThis.history.back()
   else goToLibrary()
@@ -223,6 +233,9 @@ export function NoteEditor({
   const selectedRef = useRef(0)
   selectedRef.current = selected
   const pensRef = useRef(pens)
+  const puckStep = useRef<(dir: 1 | -1) => void>(() => {}) // `[` / `]`: the size step of the puck, set below
+  const [puckAnchor, setPuckAnchor] = useState<HTMLElement | null>(null) // the popovers' anchor on a canvas (no toolbar there)
+  const [, bumpPuck] = useReducer((n: number) => n + 1, 0)
   pensRef.current = pens
   // The slot last used per tool (P / H pick it); carried through moves and deletes with the slot.
   const lastUsed = useRef<Record<PenTool, number | null>>(Object.fromEntries(PEN_TOOLS.map((k) => [k, null])) as Record<PenTool, number | null>)
@@ -718,6 +731,19 @@ export function NoteEditor({
         const target = e.target as Element | null
         const inside = [toolbar.current, canvas.current].some((r) => r && (r.contains(target) || r.contains(active)))
         if (inside && !readOnly && !target?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) setTool('text')
+      } else if (!e.shiftKey && !e.repeat && !e.isComposing && puckKey(e)) {
+        // B brush, G fill, I eyedropper, [ smaller, ] bigger: the same state as the puck (spec/toolbar-draw.md Web shortcuts).
+        const target = e.target as Element | null
+        const inside = [toolbar.current, canvas.current].some((r) => r && (r.contains(target) || r.contains(active))) || !!target?.closest?.('.drawing-puck, .puck-menu')
+        if (!inside || readOnly || target?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])') || document.querySelector('[role="dialog"], [aria-modal="true"]')) return
+        const k = puckKey(e)
+        e.preventDefault()
+        if (k === 'b') setTool('pen')
+        else if (k === 'g') setTool('fill')
+        else if (k === 'i') {
+          if (shapeRef.current.tool !== 'pick') pickFromRef.current = shapeRef.current.tool
+          setTool('pick')
+        } else puckStep.current(k === ']' ? 1 : -1)
       }
     }
     // Capture, so a handler lower down cannot hide the key.
@@ -811,6 +837,63 @@ export function NoteEditor({
     const id = setTimeout(() => setDeleted(null), SNACKBAR_MS)
     return () => clearTimeout(id)
   }, [deleted])
+
+  // The drawing puck's menu (Story 38.5): the same tools, sizes and popovers as the toolbar and the shortcuts.
+  const slot = pens[selected] ?? defaultPen
+  const puckPen = tool === 'shape' ? shapePen : slot
+  const puckSize = (): { value: number; lo: number; hi: number; step: number } | null => {
+    if (tool === 'eraser') return { value: getToolSizes().eraser, ...ERASER_RANGE }
+    if (tool === 'text') return { value: getToolSizes().text, ...TEXT_RANGE }
+    return tool === 'pen' || tool === 'shape' ? { value: puckPen.width, lo: PEN_WIDTH[puckPen.tool].min, hi: PEN_WIDTH[puckPen.tool].max, step: 0.1 } : null
+  }
+  const puckOpacity = () =>
+    (tool === 'pen' || tool === 'shape') && puckPen.tool !== 'highlighter' && puckPen.tool !== 'tape'
+      ? { value: Math.round(brushResolve(puckPen.tool, puckPen.brush).opacity * 100), lo: 0, hi: 100, step: 1 }
+      : null
+  const writePuck = (kind: PuckKind, v: number) => {
+    const l = penStore.read()
+    const cur = l[selectedRef.current]
+    const patch = (p: Pen): Pen => {
+      if (kind === 'size') return { ...p, width: snapWidth(v, p.tool) }
+      const { brush: _old, ...rest } = p
+      const brush = patchBrush(p.tool, p.brush, { opacity: Math.max(5, Math.round(v)) / 100 }) // brush.opacity is 0.05..1
+      return { ...rest, ...(brush && { brush }) }
+    }
+    if (kind === 'size' && (tool === 'eraser' || tool === 'text')) setToolSizes({ [tool]: v })
+    else if (tool === 'shape') {
+      const next = patch(shapePen)
+      sharedShapePen().write(next)
+      setShapePen(next)
+    } else if (cur) commitSlots(l.map((p, j) => (j === selectedRef.current ? patch(cur) : p)))
+    bumpPuck()
+  }
+  puckStep.current = (dir) => {
+    const i = puckSize()
+    if (i) writePuck('size', stepValue('size', i.value, dir, i.lo, i.hi, i.step))
+  }
+  const puckApi: PuckApi = {
+    current: ({ pen: 'brush', eraser: 'eraser', fill: 'fill', pick: 'eyedropper', shape: 'shape', lasso: 'lasso' } as Record<string, PuckItemId>)[tool] ?? null,
+    enabled: (id) => (id === 'undo' ? !!loaded?.writer.canUndo : id === 'redo' ? !!loaded?.writer.canRedo : id === 'size' ? !!puckSize() : id === 'opacity' ? !!puckOpacity() : true),
+    apply: (id) => {
+      const w = loaded?.writer
+      if (!w || readOnly) return false
+      const popup = (open: () => void) => !w.busy() && (open(), true)
+      switch (id) {
+        case 'brush': return tool === 'pen' && popup(() => setPopover(selected)) ? true : (setTool('pen'), false)
+        case 'eraser': case 'fill': case 'lasso': return setTool(id), false
+        case 'eyedropper':
+          if (tool !== 'pick') pickFromRef.current = tool
+          return setTool('pick'), false
+        case 'shape': return setTool('shape'), popup(() => setShapePop(true))
+        case 'color': return popup(() => (tool === 'shape' ? setShapePop(true) : tool === 'fill' ? setFillPop(true) : setPopover(selected)))
+        case 'undo': return w.undo(), false
+        case 'redo': return w.redo(), false
+        default: return false
+      }
+    },
+    get: (kind) => (kind === 'size' ? puckSize() : puckOpacity()),
+    set: writePuck,
+  }
 
   // Ctrl/Cmd+Z undoes, Ctrl+Y and Ctrl/Cmd+Shift+Z redo, wherever focus is
   // except in a text field (which keeps its own undo).
@@ -1584,10 +1667,12 @@ export function NoteEditor({
             {isCanvas ? (
               <DrawingPuck
                 tool={tool}
-                pen={pens[selected] ?? defaultPen}
-                size={tool === 'pen' || tool === 'shape' ? (pens[selected] ?? defaultPen).width : tool === 'eraser' ? getToolSizes().eraser : tool === 'text' ? getToolSizes().text : undefined}
-                opacity={tool === 'pen' || tool === 'shape' || tool === 'text' ? brushResolve((pens[selected] ?? defaultPen).tool, (pens[selected] ?? defaultPen).brush).opacity : 1}
+                pen={puckPen}
+                size={puckSize()?.value}
+                opacity={tool === 'pen' || tool === 'shape' || tool === 'text' ? brushResolve(puckPen.tool, puckPen.brush).opacity : 1}
                 isDrawing={() => loaded.writer.busy()}
+                api={puckApi}
+                anchorRef={setPuckAnchor}
               />
             ) : (
               <PenToolbar
@@ -2068,7 +2153,7 @@ export function NoteEditor({
             <EraserPopover
               mode={eraser.mode}
               returnToPen={eraser.returnToPen}
-              anchor={toolbar.current}
+              anchor={toolbar.current ?? puckAnchor}
               tool='[data-tool="eraser"]'
               onChange={(patch) => {
                 if (patch.mode && patch.mode !== eraser.mode) setAnnounce(t(patch.mode === 'partial' ? 'editor.eraserSayPartial' : 'editor.eraserSayStroke'))
@@ -2076,7 +2161,7 @@ export function NoteEditor({
               }}
               onClose={() => {
                 setEraserPop(false)
-                toolbar.current?.querySelector<HTMLElement>('[data-tool="eraser"]')?.focus()
+                ;(toolbar.current?.querySelector<HTMLElement>('[data-tool="eraser"]') ?? document.querySelector<HTMLElement>('.drawing-puck'))?.focus()
               }}
             />
           )}
@@ -2093,13 +2178,13 @@ export function NoteEditor({
               tolerance={fillOpts.tolerance}
               gap={fillOpts.gap}
               source={fillOpts.source}
-              anchor={toolbar.current}
+              anchor={toolbar.current ?? puckAnchor}
               tool='[data-tool="fill"]'
               onChange={(tolerance, gap) => setFillOpts((o) => ({ ...o, tolerance, gap }))}
               onSource={(source) => setFillOpts((o) => ({ ...o, source }))}
               onClose={() => {
                 setFillPop(false)
-                toolbar.current?.querySelector<HTMLElement>('[data-tool="fill"]')?.focus()
+                ;(toolbar.current?.querySelector<HTMLElement>('[data-tool="fill"]') ?? document.querySelector<HTMLElement>('.drawing-puck'))?.focus()
               }}
             />
           )}
@@ -2114,7 +2199,7 @@ export function NoteEditor({
                 sharedShapePen().write(next)
                 setShapePen(next)
               }}
-              anchor={toolbar.current}
+              anchor={toolbar.current ?? puckAnchor}
               tool='[data-tool="shape"]'
               onChange={(k) => {
                 setShapeKind(k)
@@ -2122,14 +2207,14 @@ export function NoteEditor({
               }}
               onClose={() => {
                 setShapePop(false)
-                toolbar.current?.querySelector<HTMLElement>('[data-tool="shape"]')?.focus()
+                ;(toolbar.current?.querySelector<HTMLElement>('[data-tool="shape"]') ?? document.querySelector<HTMLElement>('.drawing-puck'))?.focus()
               }}
             />
           )}
           {popover !== null && !readOnly && pens[popover] && (
             <PenPopover
               pen={pens[popover]}
-              anchor={toolbar.current}
+              anchor={toolbar.current ?? puckAnchor}
               tool={`[data-slot="${popover}"]`}
               canDelete={pens.length > 1}
               onDelete={() => deletePenSlot(popover)}
@@ -2145,7 +2230,7 @@ export function NoteEditor({
               }}
               onClose={() => {
                 setPopover(null)
-                toolbar.current?.querySelector<HTMLElement>(`[data-slot="${popover}"]`)?.focus()
+                ;(toolbar.current?.querySelector<HTMLElement>(`[data-slot="${popover}"]`) ?? document.querySelector<HTMLElement>('.drawing-puck'))?.focus()
               }}
             />
           )}

@@ -6,7 +6,7 @@ const SECTIONS: Section[] = [
   { id: 'general', items: ['language', 'theme'] },
   { id: 'input', items: ['leftHanded', 'penOnly', 'straighten', 'smooth', 'pressureCurve'] },
   { id: 'gestures', items: ['twoPinch', 'twoDrag', 'threeHorizontal', 'threeVertical', 'fourHorizontal', 'fourVertical', 'gesturesReset'] },
-  { id: 'tools', items: ['visibleTools', 'penPalette', 'puckReset'] },
+  { id: 'tools', items: ['visibleTools', 'penPalette', 'puckDwell', 'puckReset'] },
   { id: 'support', items: ['help', 'privacy', 'exportLog', 'penDiag'] },
   { id: 'account', items: ['logOut', 'disconnect'] },
 ]
