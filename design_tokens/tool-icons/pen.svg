@@ -1,4 +1,4 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 36" data-kk-name="Pen">
-  <path id="body" d="M2.4 0H21.6V4H2.4ZM8.4 19H13.8V30L12 36L9 31.5L8.4 30Z"/>
-  <path id="outline" d="M2.4 0V4H21.6V0M5.4 4V27L12 36L21 4M8.4 4V30M13.8 4V30M8.4 19H13.8M8.4 24H13.8"/>
+  <path id="body" d="M1 0L23 0L23 5L1 5L1 0ZM9 19L15 19L15 30.03L12 35L9 30.03L9 19Z"/>
+  <path id="outline" d="M1 0L1 5.5L2.5 5.5M23 0L23 5.5L21.5 5.5M9 5.5L9 30L12 35L15 30L15 5.5M9 19L15 19M2.5 5.5L7 27L17 27L21.5 5.5M2.5 5.5L21.5 5.5"/>
 </svg>
