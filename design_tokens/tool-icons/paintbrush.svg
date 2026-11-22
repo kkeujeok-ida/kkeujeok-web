@@ -2,11 +2,4 @@
   <path id="body" d="M4 0H16V4H4ZM6.5 27H13.5L12.5 35H7.5Z"/>
   <path id="outline" d="M4 0V4H16V0M6 4C3.5 10 4.5 18 6.5 27L7.5 35H12.5L13.5 27C15.5 18 16.5 10 14 4M6.5 27H13.5"/>
   <rect id="band" x="6.5" y="8" width="7" height="1.5"/>
-  <g id="grain">
-    <circle cx="7.5" cy="10" r="1"/>
-    <circle cx="10" cy="12" r="1"/>
-    <circle cx="12.5" cy="10" r="1"/>
-    <circle cx="8" cy="16" r="1"/>
-    <circle cx="12" cy="16" r="1"/>
-  </g>
 </svg>
