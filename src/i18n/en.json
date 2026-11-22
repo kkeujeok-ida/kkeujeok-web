@@ -806,5 +806,10 @@
   "layers.moved": "Moved the selection to {name}",
   "editor.fillSource": "Fill from",
   "editor.fillSourceActive": "Active layer",
-  "editor.fillSourceAll": "All visible"
+  "editor.fillSourceAll": "All visible",
+  "puck.label": "Drawing puck, {tool}",
+  "puck.color": "colour {color}",
+  "puck.size": "size {size}",
+  "puck.opacity": "opacity {opacity}%",
+  "puck.reset": "Reset puck position"
 }

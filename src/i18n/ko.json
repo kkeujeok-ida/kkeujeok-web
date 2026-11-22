@@ -806,5 +806,10 @@
   "layers.moved": "선택한 요소를 {name}(으)로 옮겼어요",
   "editor.fillSource": "채울 대상",
   "editor.fillSourceActive": "활성 레이어",
-  "editor.fillSourceAll": "보이는 전체"
+  "editor.fillSourceAll": "보이는 전체",
+  "puck.label": "그림 퍽, {tool}",
+  "puck.color": "색 {color}",
+  "puck.size": "크기 {size}",
+  "puck.opacity": "불투명도 {opacity}%",
+  "puck.reset": "퍽 위치 초기화"
 }

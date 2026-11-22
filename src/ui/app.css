@@ -3939,3 +3939,54 @@ input[type='range'] {
   max-width: none;
   min-height: 36px;
 }
+
+/* Drawing puck (Story 38.3): 56 px, above the page; only its own circle takes the pointer. */
+.drawing-puck {
+  position: fixed;
+  z-index: 5;
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  border: 1px solid var(--color-border-hairline);
+  border-radius: 50%;
+  background: var(--components-toolbar-background);
+  box-shadow: var(--components-toolbar-shadow);
+  cursor: pointer;
+  touch-action: none; /* the page must not scroll or zoom under a drag */
+  user-select: none;
+}
+
+.drawing-puck.is-moving {
+  cursor: grabbing;
+  transform: scale(1.1);
+}
+
+.puck-face,
+.puck-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  overflow: hidden;
+}
+
+.puck-checker {
+  background: repeating-conic-gradient(#C8C8C8 0 25%, #FFFFFF 0 50%) 0 0 / 10px 10px;
+}
+
+.puck-icon {
+  position: absolute;
+  left: 18px;
+  top: 8px;
+  width: 20px;
+  height: 24px;
+}
+
+.puck-size {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 7px;
+  font-size: 11px;
+  line-height: 1;
+  text-align: center;
+}

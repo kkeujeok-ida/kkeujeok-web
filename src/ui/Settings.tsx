@@ -8,6 +8,7 @@ import { clearSessionHistories } from '../ops/sessionHistories'
 import { deleteNoteDatabase } from '../storage/noteDb'
 import { VISIBLE_TOOLS_MAX, VISIBLE_TOOLS_MIN, sharedVisibleTools } from '../storage/toolbarVisibleTools'
 import { getStraighten, setStraighten, subscribeStraighten } from '../storage/straighten'
+import { setPuck } from '../storage/puckPosition'
 import { getLeftHanded, setLeftHanded, subscribeLeftHanded } from '../storage/leftHanded'
 import { THEMES, getTheme, setTheme, subscribeTheme } from '../storage/theme'
 import { Help } from './Help'
@@ -207,6 +208,7 @@ export function Settings({
     gesturesReset: t('gesture.reset'),
     visibleTools: t('settings.visibleTools'),
     penPalette: t('settings.palette'),
+    puckReset: t('puck.reset'),
     help: t('settings.help'),
     privacy: t('settings.privacy'),
     exportLog: t('settings.syncLogExport'),
@@ -323,6 +325,13 @@ export function Settings({
           {t('gesture.reset')}
         </button>
         <p role="status" className="settings-note">{moved}</p>
+      </div>
+    ),
+    puckReset: (
+      <div className="settings-group">
+        <button type="button" className="btn" onClick={() => setPuck(null)}>
+          {t('puck.reset')}
+        </button>
       </div>
     ),
     visibleTools: (

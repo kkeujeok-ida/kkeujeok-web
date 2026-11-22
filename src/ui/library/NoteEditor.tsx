@@ -2,9 +2,10 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalSto
 import { newId } from '../../model/ids'
 import { SNACKBAR_MS } from '../snackbar'
 import { fmt, useI18n, type Key } from '../../i18n'
-import { PEN_TOOLS, snapWidth, switchKind, type Pen, type PenTool } from '../../model/pen'
+import { PEN_TOOLS, defaultPen, snapWidth, switchKind, type Pen, type PenTool } from '../../model/pen'
 import { patchBrush } from '../../model/brush'
-import { setToolSizes } from '../../storage/gestures'
+import { getToolSizes, setToolSizes } from '../../storage/gestures'
+import { brushResolve } from '../../model/brush'
 import { addSlot, indexAfterMove, indexAfterRemove, moveSlot, pickByTool, removeSlot } from '../../model/penSlotList'
 import { isPdfBackground } from '../../model/pdfRules'
 import { elementClipboard } from '../../model/elementClipboard'
@@ -40,6 +41,7 @@ import { ShapePopover } from './ShapePopover'
 import { FillPopover } from './FillPopover'
 import { sharedEraserSettings, type EraserSettingsStore } from '../../storage/eraserSettings'
 import { PenToolbar } from './PenToolbar'
+import { DrawingPuck } from './DrawingPuck'
 import { sharedToolbarPosition, type ToolbarPositionStore } from '../../storage/toolbarPosition'
 import { effectiveView, sharedViewMode, type PageViewMode, type ViewModeStore } from '../../storage/viewMode'
 import { ViewComboIcon, ViewOptionsPopover } from './ViewOptions'
@@ -1579,44 +1581,54 @@ export function NoteEditor({
                 </button>
               )}
             </div>
-            <PenToolbar
-              ref={toolbar}
-              pens={pens}
-              selected={selected}
-              onSelect={(i) => {
-                if (readOnly) return
-                setSelected(i)
-                setTool('pen')
-              }}
-              onAdd={addPenSlot}
-              onMove={movePenSlot}
-              onEdit={(i) => {
-                if (readOnly || loaded.writer.busy()) return
-                setTool('pen')
-                setPens(penStore.read()) // another tab may have changed it
-                setRecent(recentStore.read())
-                markHint('penEdit')
-                setPenHint(false)
-                setPopover(i)
-              }}
-              tool={tool}
-              onToolChange={(next) => {
-                if (next === 'pick' && tool !== 'pick') pickFromRef.current = tool
-                setTool(next)
-              }}
-              onShapeEdit={() => !readOnly && !loaded.writer.busy() && setShapePop(true)}
-              onFillEdit={() => !readOnly && !loaded.writer.busy() && setFillPop(true)}
-              eraserMode={eraser.mode}
-              onEraserEdit={() => {
-                if (readOnly || loaded.writer.busy()) return
-                setEraser(eraserStore.read()) // another tab may have changed it
-                setEraserPop(true)
-              }}
-              dock={dock}
-              onDocked={(d) => setAnnounce(fmt(t('editor.toolbarDocked'), { place: t({ top: 'editor.dockTop', left: 'editor.dockLeft', right: 'editor.dockRight', bottom: 'editor.dockBottom' }[d] as 'editor.dockTop') }))}
-              {...(images && { onImage: () => picker.current?.click() })}
-              readOnly={readOnly}
-            />
+            {isCanvas ? (
+              <DrawingPuck
+                tool={tool}
+                pen={pens[selected] ?? defaultPen}
+                size={tool === 'pen' || tool === 'shape' ? (pens[selected] ?? defaultPen).width : tool === 'eraser' ? getToolSizes().eraser : tool === 'text' ? getToolSizes().text : undefined}
+                opacity={tool === 'pen' || tool === 'shape' || tool === 'text' ? brushResolve((pens[selected] ?? defaultPen).tool, (pens[selected] ?? defaultPen).brush).opacity : 1}
+                isDrawing={() => loaded.writer.busy()}
+              />
+            ) : (
+              <PenToolbar
+                ref={toolbar}
+                pens={pens}
+                selected={selected}
+                onSelect={(i) => {
+                  if (readOnly) return
+                  setSelected(i)
+                  setTool('pen')
+                }}
+                onAdd={addPenSlot}
+                onMove={movePenSlot}
+                onEdit={(i) => {
+                  if (readOnly || loaded.writer.busy()) return
+                  setTool('pen')
+                  setPens(penStore.read()) // another tab may have changed it
+                  setRecent(recentStore.read())
+                  markHint('penEdit')
+                  setPenHint(false)
+                  setPopover(i)
+                }}
+                tool={tool}
+                onToolChange={(next) => {
+                  if (next === 'pick' && tool !== 'pick') pickFromRef.current = tool
+                  setTool(next)
+                }}
+                onShapeEdit={() => !readOnly && !loaded.writer.busy() && setShapePop(true)}
+                onFillEdit={() => !readOnly && !loaded.writer.busy() && setFillPop(true)}
+                eraserMode={eraser.mode}
+                onEraserEdit={() => {
+                  if (readOnly || loaded.writer.busy()) return
+                  setEraser(eraserStore.read()) // another tab may have changed it
+                  setEraserPop(true)
+                }}
+                dock={dock}
+                onDocked={(d) => setAnnounce(fmt(t('editor.toolbarDocked'), { place: t({ top: 'editor.dockTop', left: 'editor.dockLeft', right: 'editor.dockRight', bottom: 'editor.dockBottom' }[d] as 'editor.dockTop') }))}
+                {...(images && { onImage: () => picker.current?.click() })}
+                readOnly={readOnly}
+              />
+            )}
             <div
               className="editor-more"
               onBlur={(e) => {
