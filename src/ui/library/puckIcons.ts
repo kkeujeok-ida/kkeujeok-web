@@ -1,8 +1,7 @@
 import type { Tool } from './writer'
 
-/** 24 x 24 glyphs of the puck and its menu (filled paths; the eraser is drawn as an outline). */
-export const ICON: Record<Exclude<Tool, 'pen' | 'shape'>, string> = {
-  eraser: 'M15 3.5L20.5 9L10 19.5L4.5 14ZM8.7 9.8L14.2 15.3',
+/** 24 x 24 glyphs of the puck and its menu (filled paths; the pen, shapes and eraser are tool icon files). */
+export const ICON: Record<Exclude<Tool, 'pen' | 'shape' | 'eraser'>, string> = {
   lasso: 'M17 5h-2V3h2v2zm-2 16h2v-2.59L19.59 21 21 19.59 18.41 17H21v-2h-6v6zm4-12h2V7h-2v2zm0 4h2v-2h-2v2zm-8 8h2v-2h-2v2zM7 5h2V3H7v2zM3 17h2v-2H3v2zm2 4v-2H3c0 1.1.9 2 2 2zM19 3v2h2c0-1.1-.9-2-2-2zm-8 2h2V3h-2v2zM3 9h2V7H3v2zm4 12h2v-2H7v2zm-4-8h2v-2H3v2zm0-8h2V3c-1.1 0-2 .9-2 2z',
   text: 'M2.5 4v3h5v12h3V7h5V4h-13zm19 5h-9v3h3v7h3v-7h3V9z',
   fill: 'M16.56 8.94L7.62 0 6.21 1.41l2.38 2.38-5.15 5.15c-.59.59-.59 1.54 0 2.12l5.5 5.5c.29.29.68.44 1.06.44s.77-.15 1.06-.44l5.5-5.5c.59-.58.59-1.53 0-2.12zM5.21 10L10 5.21 14.79 10H5.21zM19 11.5s-2 2.17-2 3.5c0 1.1.9 2 2 2s2-.9 2-2c0-1.33-2-3.5-2-3.5z',

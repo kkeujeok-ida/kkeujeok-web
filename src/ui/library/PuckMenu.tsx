@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MutableRefObject } from 'react'
 import { fmt, useI18n } from '../../i18n'
 import type { Key } from '../../i18n'
-import { GRAIN_DOTS, penGlyphD, penIcon } from '../../model/penGlyph'
+import { penIcon } from '../../model/penGlyph'
+import { ToolIconShapes } from './ToolIconShapes'
 import type { Pen } from '../../model/pen'
 import { ITEM_SIZE, PUCK_ITEMS, itemPos, puckArc, puckHit, puckValue, sizeText, stepValue, type PuckItemId } from '../../model/puck'
 import { getPuckDwell } from '../../storage/puckDwell'
 import { ICON, REDO_D, UNDO_D } from './puckIcons'
-import { SHAPES_GLYPH_PATHS } from './ShapePopover'
 
 export type PuckKind = 'size' | 'opacity'
 /** size: pt; opacity: percent 0..100. */
@@ -226,14 +226,14 @@ export function PuckMenu({ via, c, win, leftHanded, pen, pointer, api, handle, o
     const g = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.75, strokeLinejoin: 'round', strokeLinecap: 'round' } as const
     if (id === 'brush') {
       const ic = penIcon(pen.tool, pen.color, pen.width, pen.brush?.texture as string | undefined)
-      return <svg viewBox="0 0 20 36" aria-hidden="true"><path d={penGlyphD(ic.silhouette)} {...g} />{ic.grain && GRAIN_DOTS.map(([x, y]) => <circle key={`${x},${y}`} cx={x} cy={y} r="1" fill="currentColor" />)}</svg>
+      return <svg viewBox="0 0 20 36" aria-hidden="true"><ToolIconShapes id={ic.silhouette} grain={ic.grain} /></svg>
     }
     return (
       <svg viewBox="0 0 24 24" aria-hidden="true">
-        {id === 'eraser' ? <path d={ICON.eraser} {...g} />
+        {id === 'eraser' ? <ToolIconShapes id="eraser" />
           : id === 'fill' || id === 'lasso' ? <path d={ICON[id]} fill="currentColor" />
           : id === 'eyedropper' ? <path d={ICON.pick} fill="currentColor" />
-          : id === 'shape' ? <g {...g}>{SHAPES_GLYPH_PATHS.map((d) => <path key={d} d={d} />)}</g>
+          : id === 'shape' ? <ToolIconShapes id="shapes" />
           : id === 'color' ? <circle cx="12" cy="12" r="8" fill={pen.color} stroke="currentColor" strokeWidth="1.5" />
           : id === 'size' ? <g {...g}><circle cx="8" cy="12" r="3" /><circle cx="16" cy="12" r="6" /></g>
           : id === 'opacity' ? <g {...g}><circle cx="12" cy="12" r="8" /><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" /></g>

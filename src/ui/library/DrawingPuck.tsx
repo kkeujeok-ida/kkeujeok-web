@@ -3,9 +3,9 @@ import { fmt, useI18n } from '../../i18n'
 import { sizeText } from '../../model/puck'
 import { getLeftHanded, subscribeLeftHanded } from '../../storage/leftHanded'
 import { clampPuck, getPuck, puckCenter, setPuck, subscribePuck } from '../../storage/puckPosition'
-import { GRAIN_DOTS, penGlyphD, penIcon } from '../../model/penGlyph'
+import { penIcon } from '../../model/penGlyph'
+import { ToolIconShapes } from './ToolIconShapes'
 import { colorNameKey, type Pen } from '../../model/pen'
-import { SHAPES_GLYPH_PATHS } from './ShapePopover'
 import { PuckMenu, type PuckApi, type PuckMenuHandle } from './PuckMenu'
 import { ICON } from './puckIcons'
 import type { Tool } from './writer'
@@ -162,16 +162,11 @@ export function DrawingPuck({ tool, pen, size, opacity, isDrawing, api, anchorRe
       </span>
       <svg className="puck-icon" viewBox={tool === 'pen' ? '0 0 20 36' : '0 0 24 24'} aria-hidden="true">
         {tool === 'pen' ? (
-          <>
-            <path d={penGlyphD(ic.silhouette)} fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round" strokeLinecap="round" />
-            {ic.grain && GRAIN_DOTS.map(([x, y]) => <circle key={`${x},${y}`} cx={x} cy={y} r="1" fill="currentColor" />)}
-          </>
+          <ToolIconShapes id={ic.silhouette} grain={ic.grain} />
         ) : tool === 'shape' ? (
-          <g fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round" strokeLinecap="round">
-            {SHAPES_GLYPH_PATHS.map((d) => <path key={d} d={d} />)}
-          </g>
+          <ToolIconShapes id="shapes" />
         ) : tool === 'eraser' ? (
-          <path d={ICON.eraser} fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round" strokeLinecap="round" />
+          <ToolIconShapes id="eraser" />
         ) : (
           <path d={ICON[tool]} fill="currentColor" />
         )}

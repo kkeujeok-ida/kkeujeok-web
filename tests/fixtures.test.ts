@@ -1,6 +1,8 @@
 // Runs every fixture in the root repo's test/ folder (read unchanged from the
 // sibling path) against this client's implementation of the rule.
 import { penIcon } from '../src/model/penGlyph'
+import { JSDOM } from 'jsdom'
+import { parseToolIcon, validateToolIcon } from '../src/model/toolIcon'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -623,6 +625,8 @@ const runners: Record<string, (c: Case) => void | Promise<void>> = {
   'pen.palette': penKinds,
   'pen.kinds': penKinds,
   'pen.icon': penIconRunner,
+  'toolicon.validate': ({ input, expected }) => void expect(validateToolIcon(withDom((input as { svg: string }).svg))).toEqual(expected),
+  'toolicon.parse': ({ input, expected }) => void expect(parseToolIcon(withDom((input as { svg: string }).svg))).toEqual(expected),
   'pen.switchKind': ({ input, expected }) => {
     const i = input as { slot: Pen; to: PenTool }
     expect({ slot: switchKind(i.slot, i.to) }).toEqual(expected)
@@ -812,6 +816,13 @@ function opRunner({ input, expected }: Case) {
   }
   expect(r).toEqual(expected)
 }
+
+// The tool icon checks read XML with DOMParser, which the node environment does not have.
+function withDom(svg: string): string {
+  if (typeof DOMParser === 'undefined') (globalThis as { DOMParser?: unknown }).DOMParser = new JSDOM('').window.DOMParser
+  return svg
+}
+withDom('') // pen.icon reads the icon files too
 
 const sharedDir = fileURLToPath(new URL('../../test/', import.meta.url))
 

@@ -66,7 +66,7 @@ test('toolbar: ruler only on the line-draw slot, named; shape tool deselects the
   expect(slots[0]!.getAttribute('aria-checked')).toBe('true')
   const icon = host.querySelectorAll('[data-tool="shape"] path')
   expect(icon).toHaveLength(3)
-  expect(icon[0]!.parentElement!.getAttribute('fill')).toBe('var(--shapes-face)')
+  expect(icon[0]!.getAttribute('fill')).toBe('var(--shapes-face)')
   const shaped = bar('shape')
   expect([...shaped.querySelectorAll('.pen-slot')].map((s) => s.getAttribute('aria-checked'))).toEqual(['false', 'false'])
   expect(shaped.querySelector('.pen-slot-selected')).toBeNull()

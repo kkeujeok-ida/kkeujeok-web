@@ -5,7 +5,7 @@ import { PEN_WIDTH, colorNameKey, paletteFamily, snapWidth, type Pen, type PenTo
 import { stabilizePoints } from '../../model/brushAdvanced'
 import { advancedParams, brushBlendName } from '../../model/brushAdvanced'
 import { isStampTool } from '../../render/pencilTexture'
-import { penGlyphD } from '../../model/penGlyph'
+import { ToolIconShapes } from './ToolIconShapes'
 import { sharedPenPalette } from '../../storage/penPalette'
 import { highlighterOutline, windAlike } from '../../render/highlighterOutline'
 import { strokeOutlineFor } from '../../render/strokeOutline'
@@ -254,7 +254,7 @@ export function PenPopover({ pen, anchor, tool, recent, canDelete, onChange, onR
                   }}
                 >
                   <svg viewBox="0 0 20 36" width="12" height="22" aria-hidden="true">
-                    <path d={penGlyphD(k)} fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round" strokeLinecap="round" />
+                    <ToolIconShapes id={k} />
                   </svg>
                 </button>
               )

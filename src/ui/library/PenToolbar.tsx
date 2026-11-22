@@ -1,9 +1,9 @@
-import { GRAIN_DOTS, penGlyphD, penIcon } from '../../model/penGlyph'
+import { penIcon } from '../../model/penGlyph'
+import { ToolIconShapes } from './ToolIconShapes'
 import { useEffect, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent, type PointerEvent, type Ref } from 'react'
 import { colorNameKey, type Pen } from '../../model/pen'
 import { fmt, useI18n } from '../../i18n'
 import { DockPopover } from './DockPopover'
-import { SHAPES_GLYPH_PATHS } from './ShapePopover'
 import type { EraserMode } from '../../storage/eraserSettings'
 import { sharedVisibleTools } from '../../storage/toolbarVisibleTools'
 import type { Dock } from '../../storage/toolbarPosition'
@@ -241,18 +241,9 @@ export function PenToolbar({ onShapeEdit, onFillEdit, pens, selected, onSelect, 
                 const ic = penIcon(pen.tool, pen.color, pen.width, pen.brush?.texture as string | undefined)
                 return (
                   <svg className={pen.lineMode ? 'pen-nib pen-nib-ruler' : 'pen-nib'} viewBox={pen.lineMode ? '0 0 28 36' : '0 0 20 36'} aria-hidden="true">
-                    <path
-                      d={penGlyphD(ic.silhouette)}
-                      fill={ic.bodyColor}
-                      stroke="currentColor"
-                      strokeWidth="1.75"
-                      strokeLinejoin="round"
-                      strokeLinecap="round"
-                    />
-                    <rect x="3" y="10" width="14" height={ic.bandStep * 1.5} fill="currentColor" />
-                    {ic.grain && GRAIN_DOTS.map(([x, y]) => <circle key={`${x},${y}`} cx={x} cy={y} r="1" fill="currentColor" />)}
+                    <ToolIconShapes id={ic.silhouette} body={ic.bodyColor} bandStep={ic.bandStep} grain={ic.grain} />
                     {/* Line drawing: the ruler is part of the nib's own drawing (glued to its right edge, same line width, no top line), so it turns with it. */}
-                    {pen.lineMode && <path d="M17 0V30H25V0M17 6H21M17 12H21M17 18H21M17 24H21" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round" strokeLinecap="round" />}
+                    {pen.lineMode && <ToolIconShapes id="ruler" />}
                   </svg>
                 )
               })()}
@@ -293,10 +284,7 @@ export function PenToolbar({ onShapeEdit, onFillEdit, pens, selected, onSelect, 
         onClick={() => !readOnly && (tool === 'eraser' ? onEraserEdit() : onToolChange('eraser'))}
       >
         <svg className="icon" viewBox="0 0 24 24" aria-hidden="true">
-          <g fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round" strokeLinecap="round">
-            <path d="M15 3.5L20.5 9L10 19.5L4.5 14ZM8.7 9.8L14.2 15.3" />
-            {eraserMode === 'partial' && <path d="M3 22H7M10 22H14M17 22H21" />}
-          </g>
+          <ToolIconShapes id={eraserMode === 'partial' ? 'eraser-partial' : 'eraser'} />
         </svg>
       </button>
       <button
@@ -340,11 +328,7 @@ export function PenToolbar({ onShapeEdit, onFillEdit, pens, selected, onSelect, 
         onClick={() => !readOnly && (tool === 'shape' ? onShapeEdit() : onToolChange('shape'))}
       >
         <svg className="icon" viewBox="0 0 24 24" aria-hidden="true">
-          <g fill="var(--shapes-face)" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round" strokeLinecap="round">
-            {SHAPES_GLYPH_PATHS.map((d) => (
-              <path key={d} d={d} />
-            ))}
-          </g>
+          <ToolIconShapes id="shapes" face="var(--shapes-face)" />
         </svg>
       </button>
       <button
