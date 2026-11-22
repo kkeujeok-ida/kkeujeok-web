@@ -1,12 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 36" data-kk-name="Fountain pen" data-kk-width-min="0.5" data-kk-width-max="8">
-  <path id="body" d="M3 0H17V18H3Z"/>
-  <path id="outline" d="M3 0V18L10 36L17 18V0M3 18H17M10 18V26"/>
-  <rect id="band" x="3" y="10" width="14" height="1.5"/>
+  <path id="body" d="M2 0H18V4H2ZM6.8 27H13.2L10 36Z"/>
+  <path id="outline" d="M2 0V4H18V0M5 4C3 9 3 14 4 19L10 36L16 19C17 14 17 9 15 4M10 13V35"/>
+  <circle cx="10" cy="10" r="1.6"/>
+  <rect id="band" x="7" y="19" width="6" height="1.5"/>
   <g id="grain">
-    <circle cx="6" cy="20" r="1"/>
-    <circle cx="10" cy="21" r="1"/>
-    <circle cx="14" cy="20" r="1"/>
-    <circle cx="8" cy="25" r="1"/>
-    <circle cx="12" cy="25" r="1"/>
+    <circle cx="6.5" cy="17" r="1"/>
+    <circle cx="13.5" cy="17" r="1"/>
+    <circle cx="7.5" cy="21" r="1"/>
+    <circle cx="12.5" cy="21" r="1"/>
+    <circle cx="8.5" cy="24.5" r="1"/>
   </g>
 </svg>

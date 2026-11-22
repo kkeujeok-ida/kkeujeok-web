@@ -1,12 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 36" data-kk-name="Watercolor" data-kk-width-min="4" data-kk-width-max="60">
-  <path id="body" d="M5 0H15V14H5Z"/>
-  <path id="outline" d="M5 0V14L3 24L10 36L17 24L15 14V0M5 14H15"/>
-  <rect id="band" x="3" y="10" width="14" height="1.5"/>
+  <path id="body" d="M4 0H16V5H4ZM4 11H16V16H4ZM5 31H15V35H5Z"/>
+  <path id="outline" d="M4 0V16M16 0V16M4 5H16M4 8H16M4 11H16M4 16H16M4 16L7 20V24H4.5V28H7V30M16 16L13 20V24H15.5V28H13V30M5 31H15V35H5Z"/>
+  <rect id="band" x="6" y="11" width="8" height="1.5"/>
   <g id="grain">
-    <circle cx="6" cy="20" r="1"/>
-    <circle cx="10" cy="21" r="1"/>
-    <circle cx="14" cy="20" r="1"/>
-    <circle cx="8" cy="25" r="1"/>
-    <circle cx="12" cy="25" r="1"/>
+    <circle cx="6" cy="6.5" r="1"/>
+    <circle cx="8" cy="6.5" r="1"/>
+    <circle cx="10" cy="6.5" r="1"/>
+    <circle cx="12" cy="6.5" r="1"/>
+    <circle cx="14" cy="6.5" r="1"/>
   </g>
 </svg>

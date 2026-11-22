@@ -1,12 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 36" data-kk-name="Airbrush" data-kk-width-min="4" data-kk-width-max="60">
-  <path id="body" d="M5 0H15V12H5Z"/>
-  <path id="outline" d="M5 0V12L8 18H12L15 12V0M3 22H17M6 26H14M9 30H11"/>
-  <rect id="band" x="3" y="10" width="14" height="1.5"/>
+  <path id="body" d="M2 10C2 5 5 3 8 3C11 3 14 5 14 10C14 15 11 18 8 18C5 18 2 15 2 10ZM9 29.5H13V33H9Z"/>
+  <path id="outline" d="M2 10C2 5 5 3 8 3C11 3 14 5 14 10C14 15 11 18 8 18C5 18 2 15 2 10ZM16 0V28M9 18L10 27M13 16L12 27M8 27H14V29.5H8ZM9 29.5V33H13V29.5"/>
+  <rect id="band" x="4.5" y="7" width="7" height="1.5"/>
   <g id="grain">
-    <circle cx="6" cy="20" r="1"/>
-    <circle cx="10" cy="21" r="1"/>
-    <circle cx="14" cy="20" r="1"/>
-    <circle cx="8" cy="25" r="1"/>
-    <circle cx="12" cy="25" r="1"/>
+    <circle cx="5.5" cy="9" r="1"/>
+    <circle cx="8" cy="12" r="1"/>
+    <circle cx="10.5" cy="9" r="1"/>
+    <circle cx="6" cy="14" r="1"/>
+    <circle cx="10" cy="14" r="1"/>
   </g>
 </svg>
