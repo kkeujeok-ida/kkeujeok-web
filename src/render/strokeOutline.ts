@@ -5,9 +5,17 @@ import { pressureCurve, type PressureCurve } from '../model/pressureCurve'
 import { getPressureCurve } from '../storage/pressureCurve'
 
 export const DEDUPE_DISTANCE = 0.01
-const SMOOTHING_PASSES = 2
+// The first BASE_PASSES passes average with SMOOTHING_FACTOR; the others weigh less where the points lie farther apart than FAR_GAP (spec: smoothing),
+// so a fast stroke's corners stay.
+const SMOOTHING_PASSES = 8
+const BASE_PASSES = 2
 const SMOOTHING_FACTOR = 0.5
-const SPACING = 2.0
+const FAR_GAP = 1.5
+const SPACING = 1.0
+/** Tangent chord: samples i - 2 .. i + 2, about 2 pt either side. */
+const TANGENT_REACH = 2
+/** Averaging passes of the outline: a live piece reaches this many points beyond itself. */
+export const STROKE_SMOOTHING_PASSES = SMOOTHING_PASSES
 const MIN_RATIO = 0.25
 const MAX_RATIO = 1.75
 const CAP_SEGMENTS = 8
@@ -55,11 +63,18 @@ export function strokeSamples(
   if (xs.length < 2) return { x: xs, y: ys, q: qs, m: ms, s: xs.map(() => 0), length: 0 }
 
   // 3. Smooth x, y and q; the ends stay.
+  const wt: number[] = xs.map(() => SMOOTHING_FACTOR)
   for (let pass = 0; pass < SMOOTHING_PASSES; pass++) {
+    if (pass >= BASE_PASSES) {
+      for (let i = 1; i < xs.length - 1; i++) {
+        const g = (Math.hypot(xs[i]! - xs[i - 1]!, ys[i]! - ys[i - 1]!) + Math.hypot(xs[i + 1]! - xs[i]!, ys[i + 1]! - ys[i]!)) / 2
+        wt[i] = g <= FAR_GAP ? SMOOTHING_FACTOR : (SMOOTHING_FACTOR * FAR_GAP) / g
+      }
+    }
     for (const a of sizeOf ? [xs, ys, qs, ms] : [xs, ys, qs]) {
       const old = a.slice()
       for (let i = 1; i < a.length - 1; i++) {
-        a[i] = old[i]! + SMOOTHING_FACTOR * ((old[i - 1]! + old[i + 1]!) / 2 - old[i]!)
+        a[i] = old[i]! + wt[i]! * ((old[i - 1]! + old[i + 1]!) / 2 - old[i]!)
       }
     }
   }
@@ -99,8 +114,13 @@ export function strokeSamples(
     while (seg < cum.length - 1 && cum[seg]! < target) seg++
     const len = cum[seg]! - cum[seg - 1]!
     const t = len <= 0 ? 0 : Math.min(1, Math.max(0, (target - cum[seg - 1]!) / len))
-    sx.push(xs[seg - 1]! + (xs[seg]! - xs[seg - 1]!) * t)
-    sy.push(ys[seg - 1]! + (ys[seg]! - ys[seg - 1]!) * t)
+    // On the Catmull-Rom curve through the smoothed points, not the straight chord.
+    const ia = Math.max(seg - 2, 0)
+    const ib = Math.min(seg + 1, xs.length - 1)
+    const cr = (p0: number, p1: number, p2: number, p3: number) =>
+      0.5 * (2 * p1 + (p2 - p0) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (3 * p1 - p0 - 3 * p2 + p3) * t * t * t)
+    sx.push(cr(xs[ia]!, xs[seg - 1]!, xs[seg]!, xs[ib]!))
+    sy.push(cr(ys[ia]!, ys[seg - 1]!, ys[seg]!, ys[ib]!))
     sq.push(qs[seg - 1]! + (qs[seg]! - qs[seg - 1]!) * t)
     sm.push(ms[seg - 1]! + (ms[seg]! - ms[seg - 1]!) * t)
     ss.push(target)
@@ -178,8 +198,8 @@ export function strokeOutline(
   const tx: number[] = new Array(n + 1).fill(1)
   const ty: number[] = new Array(n + 1).fill(0)
   for (let i = 0; i <= n; i++) {
-    const a = Math.max(0, i - 1)
-    const b = Math.min(n, i + 1)
+    const a = Math.max(0, i - TANGENT_REACH)
+    const b = Math.min(n, i + TANGENT_REACH)
     let dx = sx[b]! - sx[a]!
     let dy = sy[b]! - sy[a]!
     let len = Math.hypot(dx, dy)
@@ -243,10 +263,36 @@ export const strokeOutlineFor = (
         ? strokeOutline(width, usePressure, points, curve, 0.5, 1, false, true, undefined, true, true, from, to, grid)
         : strokeOutline(width, usePressure, points, curve, MIN_RATIO, MAX_RATIO, false, false, sizeOf, true, true, from, to, grid)
 
-/** The polygon as a path (fill non-zero). Long outlines go through the edge midpoints as quadratic curves, so no corner shows; a 4-point tape square stays square. */
-export function outlinePath(polygon: readonly (readonly number[])[]): Path2D {
+/**
+ * The polygon as a path (fill non-zero). A pen outline is the union of capsules: one between every two neighbouring samples (centre and radius read back
+ * from the left and right point of the sample), each the convex hull of the two discs. Nothing folds at a sharp turn, and a piece of a live stroke joins the
+ * next without a cap or a notch (spec/stroke-geometry.md, "Drawing"). `flat` (tape, marker) is a chain of quads; a short polygon and a 16-point circle are
+ * drawn as before.
+ */
+export function outlinePath(polygon: readonly (readonly number[])[], flat = false): Path2D {
   const path = new Path2D()
   const n = polygon.length
+  const cap = flat ? 0 : 7
+  const sides = Math.floor((n - 2 * cap) / 2)
+  if (n >= 8 && sides >= 2 && !(n === 16 && !flat)) {
+    const lo = (i: number) => polygon[i]!
+    const ro = (i: number) => polygon[2 * sides + cap - 1 - i]!
+    if (flat) {
+      for (let j = 0; j + 1 < sides; j++) {
+        const q = [lo(j), lo(j + 1), ro(j + 1), ro(j)]
+        let area = 0
+        for (let k = 0; k < 4; k++) area += q[k]![0]! * q[(k + 1) % 4]![1]! - q[(k + 1) % 4]![0]! * q[k]![1]!
+        const ring = area > 0 ? q.slice().reverse() : q
+        ring.forEach((p, i) => (i === 0 ? path.moveTo(p[0]!, p[1]!) : path.lineTo(p[0]!, p[1]!)))
+        path.closePath()
+      }
+      return path
+    }
+    const c = (i: number): [number, number] => [(lo(i)[0]! + ro(i)[0]!) / 2, (lo(i)[1]! + ro(i)[1]!) / 2]
+    const rad = (i: number) => Math.hypot(lo(i)[0]! - ro(i)[0]!, lo(i)[1]! - ro(i)[1]!) / 2
+    for (let i = 0; i + 1 < sides; i++) capsule(path, c(i), rad(i), c(i + 1), rad(i + 1))
+    return path
+  }
   if (n < 8) {
     polygon.forEach((p, i) => (i === 0 ? path.moveTo(p[0]!, p[1]!) : path.lineTo(p[0]!, p[1]!)))
     if (n > 0) path.closePath()
@@ -261,4 +307,47 @@ export function outlinePath(polygon: readonly (readonly number[])[]): Path2D {
   }
   path.closePath()
   return path
+}
+
+/** Arc segments per half circle: a thin pen needs few, a thick one more. */
+const arcSteps = (r: number) => (r < 1 ? 3 : r < 3 ? 5 : 8)
+
+/** The convex hull of the discs (a, ra) and (b, rb) added to `path`, wound the same way whatever the direction, so non-zero fills their union. */
+function capsule(path: Path2D, a: readonly [number, number], ra: number, b: readonly [number, number], rb: number): void {
+  const dx = b[0] - a[0]
+  const dy = b[1] - a[1]
+  const len = Math.hypot(dx, dy)
+  const ring = (pts: [number, number][]) => {
+    pts.forEach((p, i) => (i === 0 ? path.moveTo(p[0], p[1]) : path.lineTo(p[0], p[1])))
+    path.closePath()
+  }
+  // One disc holds the other (or they coincide): the bigger disc is the hull.
+  if (len < 1e-9 || Math.abs(ra - rb) >= len * 0.999) {
+    const big = ra >= rb
+    const ctr = big ? a : b
+    const r = big ? ra : rb
+    const k = arcSteps(r) * 2
+    ring(Array.from({ length: k }, (_, i) => [ctr[0] + r * Math.cos((2 * Math.PI * i) / k), ctr[1] + r * Math.sin((2 * Math.PI * i) / k)] as [number, number]))
+    return
+  }
+  const theta = Math.atan2(dy, dx)
+  const beta = Math.acos(Math.min(1, Math.max(-1, (ra - rb) / len)))
+  const pts: [number, number][] = []
+  // The far side of disc A, from the tangent point on one side to the other.
+  let from = theta + beta
+  let span = 2 * Math.PI - 2 * beta
+  let k = Math.max(2, Math.ceil((span / Math.PI) * arcSteps(ra)))
+  for (let i = 0; i <= k; i++) {
+    const t = from + (span * i) / k
+    pts.push([a[0] + ra * Math.cos(t), a[1] + ra * Math.sin(t)])
+  }
+  // The near side of disc B, back to the start.
+  from = theta - beta
+  span = 2 * beta
+  k = Math.max(2, Math.ceil((span / Math.PI) * arcSteps(rb)))
+  for (let i = 0; i <= k; i++) {
+    const t = from + (span * i) / k
+    pts.push([b[0] + rb * Math.cos(t), b[1] + rb * Math.sin(t)])
+  }
+  ring(pts)
 }

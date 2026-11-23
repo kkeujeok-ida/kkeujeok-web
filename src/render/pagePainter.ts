@@ -5,7 +5,7 @@ import { isPdfBackground, patternOf } from '../model/pdfRules'
 import { effectivePaper, isCustomBackground, isValidStroke, type Page, type Stroke } from '../model/note'
 import { shapeRings } from '../model/shape'
 import { pageBackground } from './pageBackground'
-import { outlinePath, strokeOutlineFor, strokeSamples, type StrokeGrid } from './strokeOutline'
+import { outlinePath, strokeOutlineFor, strokeSamples, STROKE_SMOOTHING_PASSES, type StrokeGrid } from './strokeOutline'
 import { brushAlpha, brushAlphaFactor, brushCurves, brushResolve, tiltSizeFactor } from '../model/brush'
 import { getPressureCurve } from '../storage/pressureCurve'
 import { smoothPoints } from '../model/smooth'
@@ -158,7 +158,7 @@ const strokePath = (s: Pick<Stroke, 'tool' | 'width' | 'usePressure' | 'points'>
 }
 
 type Polys = number[][][]
-const polygonsPath = (tool: unknown, polys: Polys): Path2D => (tool === 'highlighter' ? highlighterPath(polys) : outlinePath(polys[0] ?? []))
+const polygonsPath = (tool: unknown, polys: Polys): Path2D => (tool === 'highlighter' ? highlighterPath(polys) : outlinePath(polys[0] ?? [], tool === 'tape' || tool === 'marker'))
 
 /**
  * The polygons of `points` of stroke `s` (all its points, or a piece of a live stroke). `head`/`tail`: the piece starts/ends at the stroke's own
@@ -310,9 +310,9 @@ function tailLength(kept: readonly (readonly number[])[], i: number): number {
  */
 export class LiveCache {
   static readonly CHUNK = 8
-  /** Points a piece is built beyond its own: Catmull-Rom 2, one per two averaging passes (level = passes), 1 for the sample smoothing; never under 6. */
+  /** Points a piece is built beyond its own: Catmull-Rom 2, one per smoothing pass of the outline, one per two averaging passes of `stroke.smooth`; never under 6. */
   static get MARGIN() {
-    return Math.max(6, 4 + Math.ceil(getSmooth() / 2))
+    return Math.max(6, 2 + STROKE_SMOOTHING_PASSES + Math.ceil(getSmooth() / 2))
   }
   /** The polygons of the closed pieces, in order, and of the open piece built by the last `pathOf`. */
   polygons: Polys = []
