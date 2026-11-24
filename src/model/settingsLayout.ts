@@ -6,7 +6,7 @@ const SECTIONS: Section[] = [
   { id: 'general', items: ['language', 'theme'] },
   { id: 'input', items: ['leftHanded', 'penOnly', 'straighten', 'smooth', 'pressureCurve'] },
   { id: 'gestures', items: ['twoPinch', 'twoDrag', 'threeHorizontal', 'threeVertical', 'fourHorizontal', 'fourVertical', 'gesturesReset'] },
-  { id: 'tools', items: ['visibleTools', 'penPalette', 'puckDwell', 'puckReset'] },
+  { id: 'tools', items: ['visibleTools', 'penPalette', 'noteDock', 'canvasDock', 'puckDwell', 'puckReset'] },
   { id: 'support', items: ['help', 'privacy', 'exportLog', 'penDiag'] },
   { id: 'account', items: ['logOut', 'disconnect'] },
 ]
@@ -14,7 +14,7 @@ const SECTIONS: Section[] = [
 export function settingsSections({ signedIn, platform }: { signedIn: boolean; platform: 'android' | 'web' }): Section[] {
   return SECTIONS.filter((s) => signedIn || s.id !== 'account').map((s) => ({
     id: s.id,
-    items: s.items.filter((i) => platform === 'android' || i !== 'penDiag'),
+    items: s.items.filter((i) => platform === 'android' || !['penDiag', 'noteDock', 'canvasDock'].includes(i)),
   }))
 }
 
