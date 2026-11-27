@@ -1,6 +1,8 @@
-import { useEffect, useId, useRef, type KeyboardEvent } from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { useI18n } from '../../i18n'
 import type { EraserMode, EraserSettings } from '../../storage/eraserSettings'
+import { ERASER_RANGE, getToolSizes, setToolSizes } from '../../storage/gestures'
+import { SliderRow } from './PenAdvanced'
 import { PopoverShell } from './PopoverShell'
 
 const MODES: EraserMode[] = ['stroke', 'partial']
@@ -21,6 +23,13 @@ export function EraserPopover({ mode, returnToPen, anchor, tool, onChange, onClo
   const titleId = useId()
   const labelId = useId()
   const btns = useRef<(HTMLButtonElement | null)[]>([])
+  // The device-local diameter the size gesture also sets; the writer reads it at the next erase.
+  const [size, setSize] = useState(() => getToolSizes().eraser)
+  const changeSize = (v: number) => {
+    const eraser = Math.min(ERASER_RANGE.hi, Math.max(ERASER_RANGE.lo, Math.round(v * 10) / 10))
+    setToolSizes({ eraser })
+    setSize(eraser)
+  }
   // First focus: the chosen way.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => btns.current[MODES.indexOf(mode)]?.focus(), [])
@@ -54,6 +63,17 @@ export function EraserPopover({ mode, returnToPen, anchor, tool, onChange, onClo
           </button>
         ))}
       </div>
+      <SliderRow
+        label={t('editor.eraserSize')}
+        text={size.toFixed(1)}
+        min={ERASER_RANGE.lo}
+        max={ERASER_RANGE.hi}
+        step={ERASER_RANGE.step}
+        value={size}
+        onChange={changeSize}
+        downLabel={t('editor.eraserSizeDown')}
+        upLabel={t('editor.eraserSizeUp')}
+      />
       <button
         type="button"
         role="switch"
