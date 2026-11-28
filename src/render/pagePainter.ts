@@ -2,7 +2,8 @@
 // The context's own transform is the device pixel ratio; the viewport maps
 // page points (pt, top-left origin) into CSS pixels of the canvas.
 import { isPdfBackground, patternOf } from '../model/pdfRules'
-import { effectivePaper, isCustomBackground, isValidStroke, type Page, type Stroke } from '../model/note'
+import { effectivePaper, isCustomBackground, isValidStroke, type Page, type Stroke, isValidSticky, type Sticky } from '../model/note'
+import { STICKY_BAND, stickyMoreCenter } from '../model/sticky'
 import { shapeRings } from '../model/shape'
 import { pageBackground } from './pageBackground'
 import { outlinePath, strokeOutlineFor, strokeSamples, STROKE_SMOOTHING_PASSES, type StrokeGrid } from './strokeOutline'
@@ -714,6 +715,40 @@ const drawableFill = (e: unknown): e is { id: string; color: string; path: numbe
   return f?.type === 'fill' && typeof f.id === 'string' && typeof f.color === 'string' && Array.isArray(f.path)
 }
 
+function paintStickyBase(ctx: CanvasRenderingContext2D, s: Sticky) {
+  ctx.fillStyle = s.color
+  ctx.fillRect(s.x, s.y, s.width, s.height)
+  ctx.fillStyle = 'rgba(0,0,0,0.08)'
+  ctx.fillRect(s.x, s.y, s.width, STICKY_BAND)
+}
+
+/** The ⋯ button, the four resize marks and the edge. Same sizes and colors as Android. */
+function paintStickyControls(ctx: CanvasRenderingContext2D, s: Sticky) {
+  const [mx, my] = stickyMoreCenter(s)
+  const dot = (x: number, r: number, fill: string) => {
+    ctx.fillStyle = fill
+    ctx.beginPath()
+    ctx.arc(x, my, r, 0, Math.PI * 2)
+    ctx.fill()
+  }
+  dot(mx, 8, 'rgba(0,0,0,0.1)')
+  for (const dx of [-4, 0, 4]) dot(mx + dx, 1.2, 'rgba(0,0,0,0.55)')
+  ctx.strokeStyle = 'rgba(0,0,0,0.35)'
+  ctx.lineWidth = 1.5
+  ctx.beginPath()
+  const right = s.x + s.width, bottom = s.y + s.height
+  for (const [x, y, sx, sy] of [[s.x, s.y, 1, 1], [right, s.y, -1, 1], [s.x, bottom, 1, -1], [right, bottom, -1, -1]] as const) {
+    const cx = x + 3 * sx, cy = y + 3 * sy
+    ctx.moveTo(cx + 8 * sx, cy)
+    ctx.lineTo(cx, cy)
+    ctx.lineTo(cx, cy + 8 * sy)
+  }
+  ctx.stroke()
+  ctx.strokeStyle = 'rgba(0,0,0,0.2)'
+  ctx.lineWidth = 1
+  ctx.strokeRect(s.x, s.y, s.width, s.height)
+}
+
 /**
  * Draws `page` (clipped to its bounds) and the optional in-progress stroke
  * `live`. Never throws on bad data: an element that cannot be drawn is skipped.
@@ -756,10 +791,10 @@ export function paintPage(
     const isCanvasGround = raw === 'transparent' || (typeof raw === 'object' && raw !== null && (raw as { type?: unknown }).type === 'color')
     const bgv: unknown = canvasWhite && isCanvasGround ? { type: 'color', value: '#ffffff' } : raw
     const canvasBg = bgv === 'transparent' || (typeof bgv === 'object' && bgv !== null && (bgv as { type?: unknown }).type === 'color')
-    const dark = !canvasBg && allDark && invertLayers({ page, layer: 'paper' }).invert
+    let dark = !canvasBg && allDark && invertLayers({ page, layer: 'paper' }).invert
     const name = patternOf(page.background)
     // A highlighter multiplied onto black paper vanishes: it composites source-over there (spec invert.md).
-    const hlOver = !canvasBg && !isCustomBackground(page.background) && patternOf(page.background) === page.background && effectivePaper(page.paper) === 'black'
+    let hlOver = !canvasBg && !isCustomBackground(page.background) && patternOf(page.background) === page.background && effectivePaper(page.paper) === 'black'
     // A huge page would make the pattern explode: paper only past this count.
     const count = name === 'dot' ? (w / 28) * (h / 28) : name === 'dot-s' ? (w / 14) * (h / 14) : name === 'grid' ? (w + h) / 28 : name === 'grid-s' ? (w + h) / 14 : h / 28
     const custom = isCustomBackground(page.background) // no paper, no pattern: the image is the ground
@@ -820,7 +855,7 @@ export function paintPage(
         }
       }
     }
-    const ink = dark ? inkHex : undefined
+    let ink = dark ? inkHex : undefined
     let drafted = false
     // The elements of `list` drawn onto `ctx` (the page's, or a layer's offscreen canvas).
     const drawEls = (ctx: CanvasRenderingContext2D, list: unknown[]) => {
@@ -967,8 +1002,25 @@ export function paintPage(
         // the draft is skipped for this frame
       }
     }
-    cache.keepOnly(ids)
     if (!grouped) drawLive(ctx)
+    // Above every layer and the stroke in progress, in array order. A sticky is never inverted, so its
+    // content is not either (spec/sticky.md).
+    dark = false
+    hlOver = false
+    ink = undefined
+    for (const s of Array.isArray(elements) ? elements : []) {
+      if (!isValidSticky(s)) continue
+      paintStickyBase(ctx, s)
+      ctx.save()
+      ctx.beginPath()
+      ctx.rect(s.x, s.y, s.width, s.height)
+      ctx.clip()
+      ctx.translate(s.x, s.y)
+      drawEls(ctx, s.elements.filter((k) => drawableText(k) || isValidStroke(k)))
+      ctx.restore()
+      paintStickyControls(ctx, s)
+    }
+    cache.keepOnly(ids)
     if (!(live && isValidStroke(live))) cache.live.clear()
   } finally {
     ctx.restore()

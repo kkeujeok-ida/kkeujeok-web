@@ -40,6 +40,7 @@ import { ConflictDialog, type ConflictItem, type ResolveOutcome, pageNo, resultK
 import { PenPopover } from './PenPopover'
 import { EraserPopover } from './EraserPopover'
 import { LaserPopover } from './LaserPopover'
+import { StickyPopover } from './StickyPopover'
 import { sharedLaserSettings } from '../../storage/laserSettings'
 import { ShapePopover } from './ShapePopover'
 import { FillPopover } from './FillPopover'
@@ -67,7 +68,7 @@ import { canvasMode } from '../../model/canvasRules'
 import { CanvasPngDialog } from './CanvasPngDialog'
 import type { ImageHost } from '../../render/imageHost'
 import { SHAPE_KINDS, type ShapeKind } from '../../model/shape'
-import { ARROW_STEP, Writer, ZOOM_STEP, type EditInfo, type ErasedInfo, type GestureValue, type Tool, type SelectionBox, type TapeNode, type ViewInfo, type WriterMessage } from './writer'
+import { ARROW_STEP, Writer, ZOOM_STEP, type EditInfo, type ErasedInfo, type GestureValue, type Tool, type SelectionBox, type TapeNode, type StickyNode, type ViewInfo, type WriterMessage } from './writer'
 
 /** The noteId of a `#/notes/{noteId}` hash, else null. */
 export function parseNoteRoute(hash: string): string | null {
@@ -210,7 +211,8 @@ export function NoteEditor({
   const [mergeAsk, setMergeAsk] = useState<string | null>(null)
   const layerBtn = useRef<HTMLButtonElement>(null)
   const [fillOpts, setFillOpts] = useState<{ tolerance: number; gap: number; source: 'active' | 'all' }>({ tolerance: 16, gap: 0, source: 'all' })
-  popoverOpen.current = popover !== null || eraserPop || shapePop || fillPop || laserPop
+  const [stickyPop, setStickyPop] = useState<{ pageId: string; id: string } | null>(null)
+  popoverOpen.current = popover !== null || eraserPop || shapePop || fillPop || laserPop || stickyPop !== null
   const [selected, setSelected] = useState(0)
   const [tool, setTool] = useState<Tool>('pen')
   const [shapeKind, setShapeKind] = useState<ShapeKind>('rect')
@@ -233,6 +235,8 @@ export function NoteEditor({
   const [edit, setEdit] = useState<EditInfo | null>(null)
   const [box, setBox] = useState<SelectionBox | null>(null)
   const [tapes, setTapes] = useState<TapeNode[]>([])
+  const [stickies, setStickies] = useState<StickyNode[]>([])
+  const [stickyAnchor, setStickyAnchor] = useState<HTMLElement | null>(null)
   const [ratio, setRatio] = useState(true)
   const selectedRef = useRef(0)
   selectedRef.current = selected
@@ -405,6 +409,8 @@ export function NoteEditor({
               w.onView = (v) => live && setView(v)
               w.onBox = (b) => live && setBox(b)
               w.onTapes = (n) => live && setTapes(n)
+              w.onStickies = (n) => live && setStickies(n)
+              w.onStickyMenu = (pageId, id) => live && setStickyPop({ pageId, id })
               w.onErased = (i) => live && erasedRef.current(i)
               w.eraserMode = eraserRef.current.mode
               w.onEdit = (i) => live && setEdit(i)
@@ -1949,6 +1955,20 @@ export function NoteEditor({
                 onClick={() => loaded.writer.toggleTape(tp.id)}
               />
             ))}
+            {!readOnly && stickies.map((s) => (
+              <button
+                key={`${s.pageId}:${s.id}`}
+                // The button of the open bubble is what the bubble points at.
+                ref={stickyPop?.id === s.id && stickyPop.pageId === s.pageId ? setStickyAnchor : undefined}
+                type="button"
+                className="tape-hit"
+                data-sticky={s.id}
+                aria-label={t('editor.stickyOptions')}
+                aria-haspopup="dialog"
+                style={{ left: (canvas.current?.offsetLeft ?? 0) + s.x - 16, top: (canvas.current?.offsetTop ?? 0) + s.y - 16, width: 32, height: 32 }}
+                onClick={() => loaded.writer.openStickyMenu(s.pageId, s.id)}
+              />
+            ))}
             {box && !readOnly && !loaded.writer.pageLocked && (
               <SelectionMenu
                 box={box}
@@ -2174,6 +2194,24 @@ export function NoteEditor({
               onClose={() => {
                 setEraserPop(false)
                 ;(toolbar.current?.querySelector<HTMLElement>('[data-tool="eraser"]') ?? document.querySelector<HTMLElement>('.drawing-puck'))?.focus()
+              }}
+            />
+          )}
+          {stickyPop && stickyAnchor && loaded.writer.sticky(stickyPop.pageId, stickyPop.id) && (
+            <StickyPopover
+              color={loaded.writer.sticky(stickyPop.pageId, stickyPop.id)!.color}
+              anchor={stickyAnchor}
+              onColor={(color) => loaded.writer.stickyOp({ op: 'editSticky', pageId: stickyPop.pageId, stickyId: stickyPop.id, color })}
+              onDelete={() => {
+                loaded.writer.stickyOp({ op: 'removeStroke', pageId: stickyPop.pageId, strokeId: stickyPop.id })
+                setStickyPop(null)
+                setStickyAnchor(null)
+                canvas.current?.focus()
+              }}
+              onClose={() => {
+                setStickyPop(null)
+                setStickyAnchor(null)
+                canvas.current?.focus()
               }}
             />
           )}

@@ -31,8 +31,8 @@ export function PenToolbar({ onShapeEdit, onFillEdit, onLaserEdit, pens, selecte
   /** A slot dragged or moved with Alt+arrows from one place to another. */
   onMove: (from: number, to: number) => void
   /** The lasso and the text tool are toggles: pressed = that tool, else the pen. The lasso works read-only too (selecting changes nothing); the text tool does not. */
-  tool: 'pen' | 'eraser' | 'lasso' | 'text' | 'shape' | 'fill' | 'pick' | 'laser'
-  onToolChange: (t: 'pen' | 'eraser' | 'lasso' | 'text' | 'shape' | 'fill' | 'pick' | 'laser') => void
+  tool: 'pen' | 'eraser' | 'lasso' | 'text' | 'shape' | 'fill' | 'pick' | 'laser' | 'sticky'
+  onToolChange: (t: 'pen' | 'eraser' | 'lasso' | 'text' | 'shape' | 'fill' | 'pick' | 'laser' | 'sticky') => void
   /** Clicking the selected shape tool calls onShapeEdit (its kind popover), like the eraser. */
   onShapeEdit: () => void
   /** Clicking the selected paint bucket calls onFillEdit (tolerance and gap popover). */
@@ -55,7 +55,7 @@ export function PenToolbar({ onShapeEdit, onFillEdit, onLaserEdit, pens, selecte
   const { t } = useI18n()
   // Roving tab index: one toolbar item is a tab stop, the arrows move between items.
   const [stop, setStop] = useState('')
-  const keys = ['handle', ...pens.map((_, i) => `slot-${i}`), 'add', 'eraser', 'lasso', 'text', 'shape', 'fill', 'pick', 'laser', 'image']
+  const keys = ['handle', ...pens.map((_, i) => `slot-${i}`), 'add', 'eraser', 'lasso', 'text', 'shape', 'fill', 'pick', 'laser', 'sticky', 'image']
   const tabKey = keys.includes(stop) ? stop : `slot-${selected}`
   const rv = (key: string) => ({ 'data-roving': key, tabIndex: key === tabKey ? 0 : -1 })
   const slotsEl = useRef<HTMLDivElement>(null)
@@ -202,7 +202,7 @@ export function PenToolbar({ onShapeEdit, onFillEdit, onLaserEdit, pens, selecte
         {pens.map((pen, i) => {
           const label = fmt(t(pen.tool === 'highlighter' ? 'editor.highlighterSlot' : pen.tool === 'pen' ? 'editor.penSlot' : 'editor.kindSlot'), { kind: t(`editor.tool.${pen.tool}`), color: t(colorNameKey(pen.color)), width: pen.width.toFixed(1), n: i + 1 }) + (pen.lineMode ? `, ${t('editor.lineDrawOn')}` : '')
           // No slot shows as selected while the shape tool is (it is its own pen).
-          const on = i === selected && tool !== 'shape' && tool !== 'fill' && tool !== 'pick' && tool !== 'laser'
+          const on = i === selected && tool !== 'shape' && tool !== 'fill' && tool !== 'pick' && tool !== 'laser' && tool !== 'sticky'
           return (
             <button
               key={i}
@@ -376,6 +376,21 @@ export function PenToolbar({ onShapeEdit, onFillEdit, onLaserEdit, pens, selecte
         <svg className="icon" viewBox="0 0 24 24" aria-hidden="true">
           <circle cx="12" cy="12" r="3.5" fill="currentColor" />
           <path d="M12 2v5M12 17v5M2 12h5M17 12h5M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3" stroke="currentColor" strokeWidth="1.8" fill="none" />
+        </svg>
+      </button>
+      <button
+        type="button"
+        aria-pressed={tool === 'sticky'}
+        aria-label={t('editor.sticky')}
+        title={readOnly ? t('editor.readOnlyTip') : t('editor.sticky')}
+        aria-disabled={readOnly || undefined}
+        className="toolbar-action"
+        data-tool="sticky"
+        {...rv('sticky')}
+        onClick={() => !readOnly && onToolChange('sticky')}
+      >
+        <svg className="icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 4h16v10l-6 6H4V4zM14 20v-6h6" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" fill="none" />
         </svg>
       </button>
       <button

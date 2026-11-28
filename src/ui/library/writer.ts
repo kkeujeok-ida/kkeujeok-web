@@ -20,6 +20,8 @@ import type { ImageHost } from '../../render/imageHost'
 import { type EraserMode } from '../../storage/eraserSettings'
 import { LASER_COLORS, type LaserSettings } from '../../storage/laserSettings'
 import { LaserTrail, paintLaser } from './laser'
+import { isValidSticky, type Sticky } from '../../model/note'
+import { STICKY_DEFAULT_COLOR, STICKY_HIT_PX, stickyCovers, stickyCreateAt, stickyDrag, stickyHit, stickyMoreCenter, stickyRect, type StickyPart, type StickyRect } from '../../model/sticky'
 import { ERASER_RANGE, TEXT_RANGE, getGestures, getToolSizes } from '../../storage/gestures'
 import { gesturesAxis, gesturesValue, gesturesDoubleTap, type GestureId } from '../../model/gestures'
 import { brushResolve } from '../../model/brush'
@@ -94,9 +96,13 @@ export { PAGE_GAP }
 export type FitMode = 'width' | 'page' | 'free'
 // Who owns the pointers: nobody, a touch stroke, a touch outside the page, a
 // two-finger gesture, fingers to ignore until all lift, a pen/mouse, a pan drag.
-type Mode = 'none' | 'stroke' | 'idle' | 'gesture' | 'ignored' | 'pen' | 'pan' | 'lasso' | 'xform' | 'erase' | 'laser'
+type Mode = 'none' | 'stroke' | 'idle' | 'gesture' | 'ignored' | 'pen' | 'pan' | 'lasso' | 'xform' | 'erase' | 'laser' | 'sticky'
 type PickState = { pointer: number; sx: number; sy: number; scale: number; w: number; h: number; px: Uint8Array | null; loaded: Promise<void>; x: number; y: number }
-export type Tool = 'pen' | 'eraser' | 'lasso' | 'text' | 'shape' | 'fill' | 'pick' | 'laser'
+export type Tool = 'pen' | 'eraser' | 'lasso' | 'text' | 'shape' | 'fill' | 'pick' | 'laser' | 'sticky'
+/** A sticky's ⋯ button on screen, canvas CSS px (its centre). */
+export type StickyNode = { pageId: string; id: string; x: number; y: number }
+/** A press on a sticky's band, corner or ⋯: `from` is the press in document coordinates, (x, y) in client px. */
+type StickyPress = { pointer: number; pageId: string; sticky: Sticky; part: StickyPart; from: [number, number]; x: number; y: number; rect: StickyRect; moved: boolean }
 /** What a size/opacity gesture changes (spec/gestures.md gestures.value targets); `value` is the number the editor writes. */
 export type GestureValue = { target: 'penWidth' | 'opacity' | 'eraser' | 'text'; value: number }
 type GestureTarget = { target: GestureValue['target']; start: number; lo: number; hi: number; step: number }
@@ -241,6 +247,12 @@ export class Writer {
   /** The laser overlay (spec/laser.md): never `drawing`, an op or a save. */
   readonly laser = new LaserTrail(() => this.redraw())
   private laserId = -1
+  private stickyPress: StickyPress | null = null
+  /** A tap on a ⋯ button (or its keyboard button): the editor opens the bubble. */
+  onStickyMenu: (pageId: string, id: string) => void = () => {}
+  /** The ⋯ buttons on screen (for the keyboard/screen-reader buttons); called when they changed. */
+  onStickies: (nodes: StickyNode[]) => void = () => {}
+  private lastStickies = ''
   /** The kind the shape tool draws (spec shape.md `shape.fromDrag`). */
   shapeKind: ShapeKind = 'rect'
   /** The shape tool's own pen (spec/shape.md): used by a dragged shape; a held, recognized shape keeps the slot pen. */
@@ -443,6 +455,7 @@ export class Writer {
     // A window that lost focus may never deliver the release.
     const onBlur = () => {
       this.laser.cancel()
+      this.stickyPress = null
       if (this.drawing) this.finishStroke()
       this.finishErase()
       this.touches.clear()
@@ -643,7 +656,7 @@ export class Writer {
 
   /** A stroke, a gesture or a pan is going on. */
   busy(): boolean {
-    return this.drawing !== null || this.mode === 'gesture' || this.mode === 'pan' || this.mode === 'lasso' || this.mode === 'xform' || this.mode === 'erase'
+    return this.drawing !== null || this.stickyPress !== null || this.mode === 'gesture' || this.mode === 'pan' || this.mode === 'lasso' || this.mode === 'xform' || this.mode === 'erase'
   }
 
   /** Moves to `to`; at once when the system asks for no motion. Not under a stroke or a drag. */
@@ -890,12 +903,15 @@ export class Writer {
         er.preview = er.scan?.targets() ?? null
       }
       const pv = er && er.pageId === s.page.id ? er.preview : null
-      const shown = pv ? { ...s.page, elements: pv.elements } : s.page
+      let shown = pv ? { ...s.page, elements: pv.elements } : s.page
+      const sd = this.stickyPress
+      if (sd?.moved && sd.pageId === s.page.id) shown = { ...shown, elements: shown.elements.map((el) => ((el as El).id === sd.sticky.id ? { ...sd.sticky, ...sd.rect } : el)) as Page['elements'] }
       const xf = this.xform
       const sp = xf && xf.slot.page.id === s.page.id ? this.selMatrix(xf) : null
       paintPage(ctx, shown, at, this.cacheOf(s.page.id), this.drawing?.pageId === s.page.id ? live : null, draft && draft.pageId === s.page.id ? draft : null, this.images ?? undefined, pv ? { ids: pv.fadeIds, alpha: eraserPreviewOpacity(c) } : null, undefined, this.openTapes, sp, true)
     }
     this.emitTapes()
+    this.emitStickies()
     if (this.ring && this.pointer && (this.tool === 'eraser' || this.erase)) {
       const [rx, ry] = this.local(this.pointer.x, this.pointer.y)
       ctx.save()
@@ -980,6 +996,104 @@ export class Writer {
     this.onTapes(nodes)
   }
 
+  private emitStickies(): void {
+    const v = this.viewport
+    const nodes: StickyNode[] = []
+    for (const s of this.slots().list) {
+      for (const e of s.page.elements as unknown[]) {
+        if (!isValidSticky(e)) continue
+        const [mx, my] = stickyMoreCenter(e)
+        const x = v.offsetX + (mx + s.x) * v.scale
+        const y = v.offsetY + (my + s.y) * v.scale
+        if (x >= -STICKY_HIT_PX && y >= -STICKY_HIT_PX && x <= this.cssW + STICKY_HIT_PX && y <= this.cssH + STICKY_HIT_PX) nodes.push({ pageId: s.page.id, id: e.id, x, y })
+      }
+    }
+    const key = JSON.stringify(nodes)
+    if (key === this.lastStickies) return
+    this.lastStickies = key
+    this.onStickies(nodes)
+  }
+
+  // ---- sticky notes (spec/sticky.md)
+
+  /** The sticky part under document point (dx, dy), with its page. */
+  private stickyAt(dx: number, dy: number): { slot: Slot; sticky: Sticky; part: StickyPart } | null {
+    const slack = STICKY_HIT_PX / this.viewport.scale
+    for (const slot of this.slots().list) {
+      if (dx < slot.x - slack || dy < slot.y - slack || dx > slot.x + slot.page.width + slack || dy > slot.y + slot.page.height + slack) continue
+      const hit = stickyHit(slot.page.elements, dx - slot.x, dy - slot.y, slack)
+      if (hit) return { slot, ...hit }
+    }
+    return null
+  }
+
+  /** Document point (dx, dy) is on a sticky: what is under it gets no pointer. */
+  private covered(dx: number, dy: number): boolean {
+    const s = this.hit(dx, dy)
+    return !!s && stickyCovers(s.page.elements, dx - s.x, dy - s.y)
+  }
+
+  /** Takes a press on a band, corner or ⋯: the tool does not get it. */
+  private stickyDown(e: PointerEvent): boolean {
+    if (this.tool === 'laser' || this.tool === 'lasso' || this.stickyPress) return false
+    const p = this.point(e, e.timeStamp)
+    const hit = p && this.stickyAt(p[0]!, p[1]!)
+    if (!p || !hit || hit.part === 'body' || !this.canEdit(hit.slot.page.id)) return false
+    e.preventDefault()
+    this.tapeTap = null
+    this.stickyPress = { pointer: e.pointerId, pageId: hit.slot.page.id, sticky: hit.sticky, part: hit.part, from: [p[0]!, p[1]!], x: e.clientX, y: e.clientY, rect: stickyRect(hit.sticky), moved: false }
+    return true
+  }
+
+  private stickyMove(e: PointerEvent): void {
+    const d = this.stickyPress!
+    // A tap with a little jitter changes nothing.
+    d.moved ||= Math.hypot(e.clientX - d.x, e.clientY - d.y) > CLICK_SLOP
+    const page = this.history.note.pages.find((p) => p.id === d.pageId)
+    const p = this.point(e, e.timeStamp)
+    if (!d.moved || !page || !p) return
+    d.rect = stickyDrag(stickyRect(d.sticky), d.part, p[0]! - d.from[0], p[1]! - d.from[1], page.width, page.height)
+    this.redraw()
+  }
+
+  private stickyUp(e: PointerEvent): void {
+    this.stickyMove(e)
+    const d = this.stickyPress!
+    this.stickyPress = null
+    if (this.leaving) return
+    if (d.part === 'more') {
+      if (!d.moved) this.openStickyMenu(d.pageId, d.sticky.id)
+      return
+    }
+    const a = stickyRect(d.sticky), b = d.rect
+    if (a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height) return this.redraw()
+    this.stickyOp({ op: 'editSticky', pageId: d.pageId, stickyId: d.sticky.id, ...b })
+  }
+
+  /** The stored well-formed sticky, or undefined when it is gone. */
+  sticky(pageId: string, id: string): Sticky | undefined {
+    const els: readonly unknown[] = this.history.note.pages.find((p) => p.id === pageId)?.elements ?? []
+    return els.filter(isValidSticky).find((e) => e.id === id)
+  }
+
+  openStickyMenu(pageId: string, id: string): void {
+    if (this.tool === 'laser' || this.tool === 'lasso' || this.busy() || !this.canEdit(pageId) || !this.sticky(pageId, id)) return
+    this.onStickyMenu(pageId, id)
+  }
+
+  /** One undoable sticky operation; false when nothing was done. */
+  stickyOp(op: Op & { pageId: string }): boolean {
+    if (!this.canEdit(op.pageId)) return false
+    return this.applyEdit(op) === null
+  }
+
+  private createSticky(t: { pageId: string; at: [number, number] }): void {
+    const page = this.history.note.pages.find((p) => p.id === t.pageId)
+    if (!page) return
+    const sticky = { id: newId(), type: 'sticky', ...stickyCreateAt(t.at[0], t.at[1], page.width, page.height), color: STICKY_DEFAULT_COLOR, elements: [] }
+    this.stickyOp({ op: 'createSticky', pageId: t.pageId, sticky })
+  }
+
   /** The selected elements that still exist (undo or a merge may have removed some), with their page's place. */
   private selected(): { slot: Slot; els: El[] } | null {
     const sel = this.selection
@@ -1019,6 +1133,7 @@ export class Writer {
     const was = this.tool
     this.tool = t
     this.laser.clear()
+    this.stickyPress = null
     this.canvas?.classList.toggle('is-eraser', t === 'eraser')
     if (t !== 'lasso') this.clearSelection()
     if (was === 'eraser' || t === 'eraser') this.redraw() // the ring
@@ -1602,6 +1717,7 @@ export class Writer {
     if (!s) return
     if (this.onBlockedIfLocked(s.page.id)) return
     const p = this.point(e, e.timeStamp, undefined, s)!
+    if (this.covered(p[0]! + s.x, p[1]! + s.y)) return
     // On an existing text box: edit it. Anywhere else (strokes and images do not block): a new box.
     const boxes = (shownElements(s.page) as El[]).filter(isTextBox)
     const hit = boxes.find((b) => b.id === selectTap(boxes, [p[0]!, p[1]!]))
@@ -1609,12 +1725,13 @@ export class Writer {
     this.startNew(s, p[0]!, p[1]!)
   }
 
-  /** Paint bucket: a press remembers its spot; the tap (release near it) fills the area there. */
+  /** Paint bucket and sticky tool: a press remembers its spot; the tap (release near it) fills the area or makes a note there. */
   private fillDown(e: PointerEvent): void {
     e.preventDefault()
     const s = this.under(e)
     if (!s || this.onBlockedIfLocked(s.page.id)) return
     const p = this.point(e, e.timeStamp, undefined, s)!
+    if (this.covered(p[0]! + s.x, p[1]! + s.y)) return
     this.fillTap = { pointer: e.pointerId, x: e.clientX, y: e.clientY, pageId: s.page.id, at: [p[0]!, p[1]!] }
   }
 
@@ -1766,6 +1883,8 @@ export class Writer {
     if (this.tool === 'eraser' || this.tool === 'laser') return false
     if (e.pointerType === 'pen' && (this.tool === 'pen' || this.tool === 'shape')) return false // stylus taps are ink
     if (this.tool === 'lasso' && this.onHandle(e)) return false
+    const at = this.point(e, e.timeStamp)
+    if (at && this.stickyAt(at[0]!, at[1]!)) return false
     if (!prev || e.button !== 0 || e.timeStamp - prev.t > DOUBLE_MS || Math.hypot(e.clientX - prev.x, e.clientY - prev.y) > DOUBLE_SLOP) return false
     const s = this.under(e)
     if (!s || this.readOnly || !this.canEdit(s.page.id)) return false
@@ -1971,7 +2090,7 @@ export class Writer {
     const els = shownElements(slot.page) as El[]
     const loc = ([x, y]: [number, number]): [number, number] => [x - slot.x, y - slot.y]
     if (!l.moved) {
-      const id = selectTap(els, loc(at))
+      const id = this.covered(at[0], at[1]) ? null : selectTap(els, loc(at))
       if (l.shift) {
         if (!id) return this.redraw()
         const ids = new Set(this.selection?.pageId === slot.page.id ? this.selection.ids : [])
@@ -2198,6 +2317,10 @@ export class Writer {
   /** Drops the stroke in progress: no op, no save. */
   private discardStroke(): void {
     this.laser.cancel()
+    if (this.stickyPress) {
+      this.stickyPress = null
+      this.redraw()
+    }
     if (!this.drawing) return
     if (this.drawing.hold) clearTimeout(this.drawing.hold.timer)
     this.drawing = null
@@ -2231,10 +2354,10 @@ export class Writer {
     if (this.mode === 'none' && !side && this.doubleDown(e)) return
     this.tapeTap = null
     // A press on a tape may become its toggle: not in select, eraser, text or hand mode, nor from a side button or a second finger.
-    if (this.mode === 'none' && !side && !this.hand && e.button === 0 && this.tool !== 'lasso' && this.tool !== 'eraser' && this.tool !== 'text' && this.tool !== 'fill' && this.tool !== 'pick' && this.tool !== 'laser') {
+    if (this.mode === 'none' && !side && !this.hand && e.button === 0 && this.tool !== 'lasso' && this.tool !== 'eraser' && this.tool !== 'text' && this.tool !== 'fill' && this.tool !== 'pick' && this.tool !== 'laser' && this.tool !== 'sticky') {
       const s = this.under(e)
       const p = s && this.point(e, e.timeStamp, undefined, s)
-      const id = s && p ? tapeAt(shownElements(s.page) as El[], [p[0]!, p[1]!]) : null
+      const id = s && p && !this.covered(p[0]! + s.x, p[1]! + s.y) ? tapeAt(shownElements(s.page) as El[], [p[0]!, p[1]!]) : null
       if (id) this.tapeTap = { pointer: e.pointerId, id, x: e.clientX, y: e.clientY, t: e.timeStamp }
     }
     if (e.pointerType === 'touch') return this.touchDown(e)
@@ -2242,13 +2365,19 @@ export class Writer {
     if (side && this.readOnly && this.tool !== 'laser') return
     if (e.button !== 0 && !middle && !side) return
     if (this.ownedBy(e.pointerId)) this.onCancel(e) // its release was lost
-    if (this.mode === 'pen' || this.mode === 'pan' || this.mode === 'lasso' || this.mode === 'xform' || this.mode === 'erase' || this.mode === 'laser') return
+    if (this.mode === 'pen' || this.mode === 'pan' || this.mode === 'lasso' || this.mode === 'xform' || this.mode === 'erase' || this.mode === 'laser' || this.mode === 'sticky') return
     // A pen or mouse takes over: the touch stroke or gesture is dropped. Fingers
     // still down stay in `touches`, so they never turn into ink.
     this.discardStroke()
     this.gesture = null
     this.capture(e)
     if (side && this.hand) return // the hand tool: a barrel press is neither a pan nor ink
+    // A sticky's handles, whatever the tool; a barrel press without contact is a hover.
+    if (!middle && !this.hand && (!side || (e.buttons & (1 | 32)) !== 0) && this.stickyDown(e)) {
+      this.mode = 'sticky'
+      this.penId = e.pointerId
+      return
+    }
     // Before the erase branch: the laser never changes the note, with a pen button too.
     if (this.tool === 'laser' && !middle && !this.hand) {
       e.preventDefault()
@@ -2262,7 +2391,7 @@ export class Writer {
     // The lasso selects on every page, read-only or conflicted too; before the pan branches so it never leaks into a pan.
     if (this.tool === 'lasso' && !middle && !this.hand) return this.lassoDown(e)
     if (this.tool === 'text' && !middle && !this.hand && !this.readOnly && !this.onLockedPage(e)) return this.textDown(e)
-    if (this.tool === 'fill' && !middle && !this.hand && !this.readOnly) return this.fillDown(e)
+    if ((this.tool === 'fill' || this.tool === 'sticky') && !middle && !this.hand && !this.readOnly) return this.fillDown(e)
     if (this.tool === 'pick' && !middle && !this.hand && !this.readOnly) return this.pickDown(e)
     // Read-only: pen and mouse drags pan (touch took its own path above). So do they on a conflicted page.
     const blocked = !this.readOnly && !middle && !this.hand && this.onLockedPage(e)
@@ -2373,8 +2502,13 @@ export class Writer {
       this.firstId = e.pointerId
       this.firstDown = e.timeStamp
       this.mode = 'idle'
+      // A finger works a sticky's handles with pen-only too.
+      if (this.stickyDown(e)) {
+        this.mode = 'stroke'
+        return
+      }
       if (this.tool === 'text' && !this.readOnly && !this.onLockedPage(e)) this.textDown(e)
-      if (this.tool === 'fill' && !this.readOnly) this.fillDown(e)
+      if ((this.tool === 'fill' || this.tool === 'sticky') && !this.readOnly) this.fillDown(e)
       if (this.tool === 'pick' && !this.readOnly) this.pickDown(e)
       if (this.tool === 'laser') this.laserDown(e) // pen-only too
       else if (!this.penOnly) this.begin(e)
@@ -2390,11 +2524,12 @@ export class Writer {
 
   /** The press lands on something that takes the tap itself: a text box, a tape, a handle, or a fill / eyedropper tool. */
   private tapOnTarget(e: PointerEvent): boolean {
-    if (this.tool === 'fill' || this.tool === 'pick') return true
+    if (this.tool === 'fill' || this.tool === 'pick' || this.tool === 'sticky') return true
     if (this.onHandle(e)) return true
     const s = this.under(e)
     const p = s && this.point(e, e.timeStamp, undefined, s)
     if (!s || !p) return false
+    if (this.covered(p[0]! + s.x, p[1]! + s.y)) return true
     const els = shownElements(s.page) as El[]
     return selectTap(els.filter(isTextBox), [p[0]!, p[1]!]) !== null || tapeAt(els, [p[0]!, p[1]!]) !== null
   }
@@ -2537,7 +2672,7 @@ export class Writer {
   }
 
   private ownedBy(id: number): boolean {
-    return (this.mode === 'pen' && this.penId === id) || (this.mode === 'pan' && this.pan?.id === id) || (this.mode === 'lasso' && this.lasso?.id === id) || (this.mode === 'xform' && this.xform?.id === id) || (this.mode === 'erase' && this.erase?.id === id) || (this.mode === 'laser' && this.laserId === id)
+    return (this.mode === 'pen' && this.penId === id) || (this.mode === 'pan' && this.pan?.id === id) || (this.mode === 'lasso' && this.lasso?.id === id) || (this.mode === 'xform' && this.xform?.id === id) || (this.mode === 'erase' && this.erase?.id === id) || (this.mode === 'laser' && this.laserId === id) || (this.mode === 'sticky' && this.penId === id)
   }
 
   private onMove(e: PointerEvent): void {
@@ -2579,6 +2714,10 @@ export class Writer {
       if (contact && this.laser.pointer !== e.pointerId) this.laserDown(e)
       else if (!contact && this.laser.pointer === e.pointerId) this.laser.up()
     }
+    // Sticky tool: a drag pans or does nothing, it never makes a note.
+    const ft = this.fillTap
+    if (this.tool === 'sticky' && ft?.pointer === e.pointerId && Math.hypot(e.clientX - ft.x, e.clientY - ft.y) > CLICK_SLOP) this.fillTap = null
+    if (this.stickyPress?.pointer === e.pointerId) return this.stickyMove(e)
     if (this.laser.pointer === e.pointerId) {
       const co = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : []
       for (const ev of co.length > 0 ? co : [e]) {
@@ -2643,7 +2782,10 @@ export class Writer {
     const ft = this.fillTap
     if (ft?.pointer === e.pointerId) {
       this.fillTap = null
-      if (!this.leaving && this.mode !== 'gesture' && Math.hypot(e.clientX - ft.x, e.clientY - ft.y) <= CLICK_SLOP) void this.fill(ft)
+      if (!this.leaving && this.mode !== 'gesture' && Math.hypot(e.clientX - ft.x, e.clientY - ft.y) <= CLICK_SLOP) {
+        if (this.tool === 'sticky') this.createSticky(ft)
+        else void this.fill(ft)
+      }
     }
     const tt = this.tapeTap
     if (tt?.pointer === e.pointerId) {
@@ -2657,6 +2799,7 @@ export class Writer {
         return
       }
     }
+    if (this.stickyPress?.pointer === e.pointerId) this.stickyUp(e)
     if (this.laser.pointer === e.pointerId) {
       const at = this.laserAt(e) // the release point counts too
       if (at) this.laser.move(at)
@@ -2715,6 +2858,10 @@ export class Writer {
       this.onPickEnd(null) // a cancelled press still uses the eyedropper up: the earlier tool comes back
     }
     if (this.laser.pointer === e.pointerId) this.laser.cancel()
+    if (this.stickyPress?.pointer === e.pointerId) {
+      this.stickyPress = null
+      this.redraw()
+    }
     if (this.fillTap?.pointer === e.pointerId) this.fillTap = null
     if (this.tapeTap?.pointer === e.pointerId) this.tapeTap = null
     if (this.mode === 'xform' && this.xform?.id === e.pointerId) {
@@ -2744,7 +2891,7 @@ export class Writer {
       this.pan = null
       this.canvas?.classList.remove('is-panning')
       this.mode = 'none'
-    } else if ((this.mode === 'pen' && this.penId === id) || (this.mode === 'laser' && this.laserId === id)) {
+    } else if ((this.mode === 'pen' && this.penId === id) || (this.mode === 'laser' && this.laserId === id) || (this.mode === 'sticky' && this.penId === id)) {
       this.mode = 'none'
     } else if (this.mode === 'gesture' && this.multi?.start.has(id)) {
       this.endMulti()
@@ -3065,6 +3212,7 @@ export class Writer {
   private async finishAndClose(): Promise<void> {
     try {
       this.laser.clear()
+      this.stickyPress = null
       this.commitEdit()
       this.finishStroke()
       this.finishErase()

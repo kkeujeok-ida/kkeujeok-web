@@ -34,7 +34,8 @@ export function PopoverShell({ anchor, tool, onClose, labelledBy, className, rel
   const [pos, setPos] = useState<Placement & { w: number; h: number }>()
   // Measured after render (the height depends on the content) and again on resize or when `relayout` changes.
   const place = () => {
-    const bar = anchor?.closest('[role="toolbar"]')?.getBoundingClientRect()
+    // An anchor outside a toolbar (a sticky's button) is its own bar.
+    const bar = (anchor?.closest('[role="toolbar"]') ?? anchor)?.getBoundingClientRect()
     const b = box.current
     if (!anchor || !bar || !b) return
     const [w, h] = [b.offsetWidth, b.offsetHeight]
