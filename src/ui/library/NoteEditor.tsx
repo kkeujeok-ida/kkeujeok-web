@@ -22,6 +22,8 @@ import { openNoteStore, type NoteStore } from '../../storage/noteStore'
 import { acquireNoteLock } from '../../storage/noteLock'
 import { sharedPenSlots, type PenSlotsStore } from '../../storage/penSlots'
 import { sharedShapePen } from '../../storage/shapePen'
+import { getToolsOff, subscribeToolsOff } from '../../storage/toolsOff'
+import { toolSlots } from '../../model/toolVisibility'
 import { sharedFillColor } from '../../storage/fillColor'
 import { toolStep } from '../../model/toolRules'
 import { sharedRecentColors, type RecentColorsStore } from '../../storage/recentColors'
@@ -369,7 +371,8 @@ export function NoteEditor({
                 if (!live) return
                 const step = toolStep({ tool: 'pick', pickFrom: pickFromRef.current }, { type: 'pickEnd', color: hex })
                 pickFromRef.current = null
-                setTool(step.tool as Tool) // the eyedropper is used once: the earlier tool comes back
+                // The eyedropper is used once: the earlier tool comes back (the pen if it was turned off meanwhile).
+                setTool(getToolsOff().includes(step.tool) ? 'pen' : (step.tool as Tool))
                 if (!hex) return
                 if (step.colorTarget === 'fill') {
                   sharedFillColor().write(hex)
@@ -689,6 +692,26 @@ export function NoteEditor({
   useEffect(() => {
     if (loaded) loaded.writer.ratioLock = ratio
   }, [loaded, ratio])
+  // Tool visibility (spec/tool-visibility.md). Only a change of the off list leaves a mode: a paste may select with the lasso while it is off.
+  const off = useSyncExternalStore(subscribeToolsOff, getToolsOff, getToolsOff)
+  useEffect(() => {
+    if (off.includes(shapeRef.current.tool)) setTool('pen')
+    if (off.includes('eraser')) setEraserPop(false)
+    if (off.includes('shape')) setShapePop(false)
+    if (off.includes('fill')) setFillPop(false)
+    if (off.includes('laser')) setLaserPop(false)
+  }, [off])
+  // A hidden slot is never selected; with none shown, the first enabled kind's default slot is added.
+  useLayoutEffect(() => {
+    const s = toolSlots(pens.map((p) => p.tool), off, selected)
+    if (popover !== null && pens[popover] && !s.visible.includes(popover)) setPopover(null)
+    if (s.add) {
+      const next = [...pens, switchKind(defaultPen, s.add)]
+      penStore.write(next) // not commitSlots: a pending delete undo stays
+      setPens(next)
+      setSelected(next.length - 1)
+    } else if (s.selected !== selected) setSelected(s.selected!)
+  }, [off, pens, selected, popover, penStore])
   // F6 / Shift+F6 cycle corner -> toolbar -> canvas; 1 picks the first slot.
   useEffect(() => {
     if (!ready) return
@@ -720,22 +743,24 @@ export function NoteEditor({
         if (target?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])') || document.querySelector('[role="dialog"], [aria-modal="true"]')) return
         const digit = /^Digit([1-9])$/.exec(e.code)?.[1] ?? (/^[1-9]$/.test(e.key) ? e.key : '')
         const list = pensRef.current
+        const kind = e.code === 'KeyH' || e.key.toLowerCase() === 'h' ? 'highlighter' : 'pen'
+        // 1-9 count the shown slots.
         const i = digit
-          ? Number(digit) - 1
-          : (['pen', 'highlighter'] as const).map((k) => pickByTool(list, k, lastUsed.current[k]))[e.code === 'KeyH' || e.key.toLowerCase() === 'h' ? 1 : 0]!
-        if (i < 0 || i >= list.length) return
+          ? (toolSlots(list.map((p) => p.tool), getToolsOff(), 0).visible[Number(digit) - 1] ?? -1)
+          : getToolsOff().includes(kind) ? -1 : pickByTool(list, kind, lastUsed.current[kind])
+        if (i < 0) return
         e.preventDefault()
         setSelected(i)
         setTool('pen')
-      } else if ((e.code === 'KeyL' || e.key.toLowerCase() === 'l') && !e.shiftKey && !e.repeat && !e.isComposing) {
+      } else if ((e.code === 'KeyL' || e.key.toLowerCase() === 'l') && !getToolsOff().includes('lasso') && !e.shiftKey && !e.repeat && !e.isComposing) {
         const target = e.target as Element | null
         const inside = [toolbar.current, canvas.current].some((r) => r && (r.contains(target) || r.contains(active)))
         if (inside && !target?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) setTool('lasso')
-      } else if ((e.code === 'KeyE' || e.key.toLowerCase() === 'e') && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && !e.isComposing) {
+      } else if ((e.code === 'KeyE' || e.key.toLowerCase() === 'e') && !getToolsOff().includes('eraser') && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && !e.isComposing) {
         const target = e.target as Element | null
         const inside = [toolbar.current, canvas.current].some((r) => r && (r.contains(target) || r.contains(active)))
         if (inside && !readOnly && !target?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])') && !document.querySelector('[role="dialog"], [aria-modal="true"]')) setTool('eraser')
-      } else if ((e.code === 'KeyS' || e.key.toLowerCase() === 's') && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && !e.isComposing) {
+      } else if ((e.code === 'KeyS' || e.key.toLowerCase() === 's') && !getToolsOff().includes('shape') && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && !e.isComposing) {
         // S: the shape tool; pressed again, the next kind.
         const target = e.target as Element | null
         const inside = [toolbar.current, canvas.current].some((r) => r && (r.contains(target) || r.contains(active)))
@@ -744,7 +769,7 @@ export function NoteEditor({
           if (cur.tool === 'shape') setShapeKind(SHAPE_KINDS[(SHAPE_KINDS.indexOf(cur.shapeKind) + 1) % SHAPE_KINDS.length]!)
           else setTool('shape')
         }
-      } else if ((e.code === 'KeyT' || e.key.toLowerCase() === 't') && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && !e.isComposing) {
+      } else if ((e.code === 'KeyT' || e.key.toLowerCase() === 't') && !getToolsOff().includes('text') && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && !e.isComposing) {
         const target = e.target as Element | null
         const inside = [toolbar.current, canvas.current].some((r) => r && (r.contains(target) || r.contains(active)))
         if (inside && !readOnly && !target?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) setTool('text')
@@ -754,6 +779,7 @@ export function NoteEditor({
         const inside = [toolbar.current, canvas.current].some((r) => r && (r.contains(target) || r.contains(active))) || !!target?.closest?.('.drawing-puck, .puck-menu')
         if (!inside || readOnly || target?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])') || document.querySelector('[role="dialog"], [aria-modal="true"]')) return
         const k = puckKey(e)
+        if ((k === 'g' && getToolsOff().includes('fill')) || (k === 'i' && getToolsOff().includes('pick'))) return
         e.preventDefault()
         if (k === 'b') setTool('pen')
         else if (k === 'g') setTool('fill')
@@ -817,13 +843,15 @@ export function NoteEditor({
   }
   const movePenSlot = (from: number, to: number) => {
     if (readOnly || from === to || !pens[from] || to < 0 || to >= pens.length) return
-    commitSlots(moveSlot(pens, from, to))
+    const moved = moveSlot(pens, from, to)
+    commitSlots(moved)
     setSelected(indexAfterMove(selected, from, to))
     for (const k of PEN_TOOLS) {
       const l = lastUsed.current[k]
       if (l !== null) lastUsed.current[k] = indexAfterMove(l, from, to)
     }
-    setAnnounce(fmt(t('editor.slotMoved'), { n: to + 1 }))
+    // Its place among the shown slots.
+    setAnnounce(fmt(t('editor.slotMoved'), { n: toolSlots(moved.map((p) => p.tool), off, 0).visible.indexOf(to) + 1 }))
   }
   const deletePenSlot = (i: number) => {
     if (readOnly || pens.length <= 1 || !pens[i]) return
@@ -832,8 +860,9 @@ export function NoteEditor({
     commitSlots(next)
     const kept = indexAfterRemove(selected, i)
     if (kept === null) setTool('pen')
-    const to = kept ?? Math.min(i, next.length - 1)
-    setSelected(to)
+    // No shown slot left: the effect above appends one at `next.length`.
+    const to = toolSlots(next.map((p) => p.tool), off, kept ?? Math.min(i, next.length - 1)).selected ?? next.length
+    setSelected(Math.min(to, next.length - 1))
     for (const k of PEN_TOOLS) {
       const l = lastUsed.current[k]
       if (l !== null) lastUsed.current[k] = indexAfterRemove(l, i)

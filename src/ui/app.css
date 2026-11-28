@@ -1723,6 +1723,10 @@ h1 {
   background: var(--color-on-accent);
 }
 
+.switch-input[aria-disabled='true'] ~ .switch-track {
+  opacity: 0.5;
+}
+
 .switch-input:focus-visible ~ .switch-track {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;

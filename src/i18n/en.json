@@ -128,6 +128,8 @@
   "settings.visibleToolsLess": "Show fewer tools",
   "settings.visibleToolsMore": "Show more tools",
   "settings.palette": "Pen and highlighter palette",
+  "settings.toolVisibility": "Show or hide tools",
+  "settings.toolVisibility.lastPen": "At least one pen kind stays on",
   "settings.paletteAdd": "Add color",
   "settings.paletteReset": "Reset to default",
   "settings.paletteFull": "A palette holds at most 18 colors.",

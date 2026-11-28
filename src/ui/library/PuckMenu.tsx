@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MutableRefObject } from 'react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MutableRefObject, useSyncExternalStore } from 'react'
 import { fmt, useI18n } from '../../i18n'
 import type { Key } from '../../i18n'
 import { penIcon } from '../../model/penGlyph'
@@ -6,6 +6,7 @@ import { ToolIconShapes } from './ToolIconShapes'
 import type { Pen } from '../../model/pen'
 import { ITEM_SIZE, PUCK_ITEMS, itemPos, puckArc, puckHit, puckValue, sizeText, stepValue, type PuckItemId } from '../../model/puck'
 import { getPuckDwell } from '../../storage/puckDwell'
+import { getToolsOff, subscribeToolsOff } from '../../storage/toolsOff'
 import { ICON, REDO_D, UNDO_D } from './puckIcons'
 
 export type PuckKind = 'size' | 'opacity'
@@ -25,6 +26,8 @@ type Edit = { kind: PuckKind; v0: number; y0: number; v: number }
 
 const DWELL_SLOP = 10 // hand tremor radius of the dwell (spec Edit state 1)
 const isValueItem = (id: string): id is PuckKind => id === 'size' || id === 'opacity'
+// The items that can be turned off, by their tool id (spec/tool-visibility.md); `brush` and the rest always stay.
+const TOOL_OF: Partial<Record<PuckItemId, string>> = { eraser: 'eraser', fill: 'fill', eyedropper: 'pick', shape: 'shape', lasso: 'lasso' }
 const UNDO_REDO: Partial<Record<PuckItemId, string>> = { undo: UNDO_D, redo: REDO_D }
 
 /**
@@ -45,12 +48,14 @@ export function PuckMenu({ via, c, win, leftHanded, pen, pointer, api, handle, o
   onAnnounce: (text: string) => void
 }) {
   const { t } = useI18n()
-  const layout = useMemo(() => puckArc({ width: win.w, height: win.h, cx: c.x, cy: c.y, count: PUCK_ITEMS.length, leftHanded }), [win.w, win.h, c.x, c.y, leftHanded])
+  const off = useSyncExternalStore(subscribeToolsOff, getToolsOff, getToolsOff)
+  const ids = useMemo(() => PUCK_ITEMS.filter((id) => !off.includes(TOOL_OF[id] ?? '')), [off])
+  const layout = useMemo(() => puckArc({ width: win.w, height: win.h, cx: c.x, cy: c.y, count: ids.length, leftHanded }), [win.w, win.h, c.x, c.y, ids.length, leftHanded])
   const placed = useMemo(() => {
     // noRoom (a viewport under 360): one full ring, clipped
-    const rings = layout.rings ?? [{ radius: 136, angles: PUCK_ITEMS.map((_, i) => (i * 360) / PUCK_ITEMS.length) }]
+    const rings = layout.rings ?? [{ radius: 136, angles: ids.map((_, i) => (i * 360) / ids.length) }]
     let k = 0
-    const out = PUCK_ITEMS.map((id) => {
+    const out = ids.map((id) => {
       let ring = 0, j = k
       while (ring < rings.length - 1 && j >= rings[ring]!.angles.length) j -= rings[ring++]!.angles.length
       k++
@@ -58,7 +63,7 @@ export function PuckMenu({ via, c, win, leftHanded, pen, pointer, api, handle, o
       return { id, ring: ring + 1, angle: angles[j]!, ...itemPos(c, radius, angles[j]!) }
     })
     return out
-  }, [layout, c.x, c.y])
+  }, [layout, ids, c.x, c.y])
   const name = (id: PuckItemId) => t(`puck.item.${id}` as Key)
   const hitAt = (x: number, y: number): PuckItemId | null =>
     puckHit({ items: placed.filter((p) => api.enabled(p.id)).map((p) => ({ id: p.id, ring: p.ring, angle: p.angle })), dx: x - c.x, dy: y - c.y }).id as PuckItemId | null
@@ -67,7 +72,7 @@ export function PuckMenu({ via, c, win, leftHanded, pen, pointer, api, handle, o
   const [edit, setEdit] = useState<Edit | null>(null)
   const editRef = useRef<Edit | null>(null)
   editRef.current = edit
-  const [focusId, setFocusId] = useState<PuckItemId>(api.current ?? 'size')
+  const [focusId, setFocusId] = useState<PuckItemId>(api.current && ids.includes(api.current) ? api.current : 'size')
   const items = useRef(new Map<PuckItemId, HTMLButtonElement>())
   const ptr = useRef(pointer)
   ptr.current = pointer
@@ -206,11 +211,11 @@ export function PuckMenu({ via, c, win, leftHanded, pen, pointer, api, handle, o
       e.preventDefault()
       return
     }
-    const at = PUCK_ITEMS.indexOf(id)
-    const to = k === 'ArrowRight' || k === 'ArrowDown' ? at + 1 : k === 'ArrowLeft' || k === 'ArrowUp' ? at - 1 : k === 'Home' ? 0 : k === 'End' ? PUCK_ITEMS.length - 1 : null
+    const at = ids.indexOf(id)
+    const to = k === 'ArrowRight' || k === 'ArrowDown' ? at + 1 : k === 'ArrowLeft' || k === 'ArrowUp' ? at - 1 : k === 'Home' ? 0 : k === 'End' ? ids.length - 1 : null
     if (to !== null) {
       e.preventDefault()
-      const next = PUCK_ITEMS[(to + PUCK_ITEMS.length) % PUCK_ITEMS.length]!
+      const next = ids[(to + ids.length) % ids.length]!
       setFocusId(next)
       items.current.get(next)?.focus()
     } else if (k === 'Enter' || k === ' ') {

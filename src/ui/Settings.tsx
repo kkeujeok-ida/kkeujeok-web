@@ -14,6 +14,7 @@ import { getLeftHanded, setLeftHanded, subscribeLeftHanded } from '../storage/le
 import { THEMES, getTheme, setTheme, subscribeTheme } from '../storage/theme'
 import { Help } from './Help'
 import { PenPaletteEditor } from './PenPaletteEditor'
+import { ToolVisibilityEditor } from './ToolVisibilityEditor'
 import { SMOOTH_MAX } from '../model/smooth'
 import { getSmooth, setSmooth, subscribeSmooth } from '../storage/smooth'
 import { PressureCurveSetting } from './PressureCurveSetting'
@@ -210,6 +211,7 @@ export function Settings({
     gesturesReset: t('gesture.reset'),
     visibleTools: t('settings.visibleTools'),
     penPalette: t('settings.palette'),
+    toolVisibility: t('settings.toolVisibility'),
     puckDwell: t('puck.dwell'),
     puckReset: t('puck.reset'),
     help: t('settings.help'),
@@ -366,6 +368,7 @@ export function Settings({
       </div>
     ),
     penPalette: <PenPaletteEditor />,
+    toolVisibility: <ToolVisibilityEditor />,
     help: (
       <button ref={helpBtn} type="button" className="btn" onClick={() => setHelp(true)}>
         {t('settings.help')}

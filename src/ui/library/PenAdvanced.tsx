@@ -1,8 +1,9 @@
-import { useId, useRef, useState } from 'react'
+import { useId, useRef, useState, useSyncExternalStore } from 'react'
 import { useI18n } from '../../i18n'
 import { type BrushPatch, brushLegacyTilt, brushResolve, curvesOffOf, patchBrush } from '../../model/brush'
 import { editPoints, opacityPressureCurve, validCurve } from '../../model/curve'
 import { type BrushPreset, sharedBrushPresets } from '../../storage/brushPresets'
+import { getToolsOff, subscribeToolsOff } from '../../storage/toolsOff'
 import { CurveEditor } from '../CurveEditor'
 import { isStampTool } from '../../render/pencilTexture'
 import { BLEND_NAMES, advancedParams, brushBlendName } from '../../model/brushAdvanced'
@@ -373,6 +374,7 @@ export function PenPresets({ pen, onChange, files }: Props & { files?: BrushFile
     setPresets(next)
   }
   const [presets, setPresets] = useState(() => sharedBrushPresets().read())
+  const off = useSyncExternalStore(subscribeToolsOff, getToolsOff, getToolsOff)
   const [naming, setNaming] = useState(false)
   const [name, setName] = useState('')
   const save = () => {
@@ -421,7 +423,8 @@ export function PenPresets({ pen, onChange, files }: Props & { files?: BrushFile
         </button>
       )}
       {error && <div role="alert" className="pen-adv-error">{error}</div>}
-      {presets.map((p) => (
+      {/* A preset of a kind that is off would hide the slot. */}
+      {presets.filter((p) => !off.includes(p.tool)).map((p) => (
         <PresetChip
           key={p.id}
           p={p}

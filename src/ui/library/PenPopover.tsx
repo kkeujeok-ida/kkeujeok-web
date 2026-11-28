@@ -1,5 +1,5 @@
 import { type BrushFiles, PenAdvancedPanel, PenOpacity, PenPresets, PenStampSettings, SliderRow } from './PenAdvanced'
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, useSyncExternalStore } from 'react'
 import { useI18n } from '../../i18n'
 import { PEN_WIDTH, colorNameKey, paletteFamily, snapWidth, type Pen, type PenTool } from '../../model/pen'
 import { stabilizePoints } from '../../model/brushAdvanced'
@@ -7,6 +7,8 @@ import { advancedParams, brushBlendName } from '../../model/brushAdvanced'
 import { isStampTool } from '../../render/pencilTexture'
 import { ToolIconShapes } from './ToolIconShapes'
 import { sharedPenPalette } from '../../storage/penPalette'
+import { enabledPens } from '../../model/toolVisibility'
+import { getToolsOff, subscribeToolsOff } from '../../storage/toolsOff'
 import { highlighterOutline, windAlike } from '../../render/highlighterOutline'
 import { strokeOutlineFor } from '../../render/strokeOutline'
 import { brushAssets } from '../../render/brushAssets'
@@ -22,7 +24,6 @@ const AMP = 8
 const MARGIN = 32 // room for the round caps
 const SCALE = 3 // the preview is drawn this much thicker than the page
 const PALETTE_COLUMNS = 8 // 37 px cells (spec/brush.md "Sizes"): more fit in a row than the 6 of the model
-const TOOLS: PenTool[] = ['pen', 'highlighter', 'fountain', 'pencil', 'tape', 'marker', 'airbrush', 'paintbrush', 'watercolor', 'crayon', 'charcoal', 'spray']
 
 // A wave whose pressure rises and falls: flat when "use pressure" is off. The highlighter is the chisel rectangles in one path.
 const previewPts = () => {
@@ -113,7 +114,8 @@ export function PenPopover({ pen, anchor, tool, recent, canDelete, onChange, onR
   onClose: () => void
 }) {
   const { t } = useI18n()
-  const toolBtns = useRef<(HTMLButtonElement | null)[]>([])
+  const kinds = enabledPens(useSyncExternalStore(subscribeToolsOff, getToolsOff, getToolsOff))
+  const toolBtns = useRef<Partial<Record<PenTool, HTMLButtonElement | null>>>({})
   const cells = useRef<(HTMLButtonElement | null)[]>([])
   const recents = useRef<(HTMLButtonElement | null)[]>([])
   const titleId = useId()
@@ -123,7 +125,7 @@ export function PenPopover({ pen, anchor, tool, recent, canDelete, onChange, onR
   const live = useRef({ onChange, onRecent })
   live.current = { onChange, onRecent }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => toolBtns.current[TOOLS.indexOf(pen.tool)]?.focus(), [])
+  useEffect(() => toolBtns.current[pen.tool]?.focus(), [])
 
   const colors = sharedPenPalette().read(paletteFamily(pen.tool))
   const columns = PALETTE_COLUMNS
@@ -227,14 +229,14 @@ export function PenPopover({ pen, anchor, tool, recent, canDelete, onChange, onR
           />
         ) : (
           <>
-        {shapeRow ?? [TOOLS.slice(0, 6), TOOLS.slice(6)].map((row, r) => (
+        {shapeRow ?? [kinds.slice(0, 6), kinds.slice(6)].filter((row) => row.length).map((row, r) => (
           <div key={r} className="pen-tool-switch" role="radiogroup" aria-label={t('editor.toolKind')}>
             {row.map((k, i) => {
               const pick = () => onChange({ tool: k }) // the same kind again resets the width (pen.switchKind)
               return (
                 <button
                   key={k}
-                  ref={(el) => void (toolBtns.current[TOOLS.indexOf(k)] = el)}
+                  ref={(el) => void (toolBtns.current[k] = el)}
                   type="button"
                   role="radio"
                   aria-checked={pen.tool === k}
@@ -246,7 +248,7 @@ export function PenPopover({ pen, anchor, tool, recent, canDelete, onChange, onR
                     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
                       e.preventDefault()
                       const to = row[i + (e.key === 'ArrowLeft' ? -1 : 1)]
-                      if (to) toolBtns.current[TOOLS.indexOf(to)]?.focus()
+                      if (to) toolBtns.current[to]?.focus()
                     } else if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault()
                       pick()

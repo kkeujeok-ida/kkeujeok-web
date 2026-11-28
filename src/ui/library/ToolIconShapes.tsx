@@ -1,4 +1,20 @@
 import { toolIcon } from '../../model/toolIcons'
+import { ICON } from './puckIcons'
+
+/** The glyph of a tool id (spec/tool-visibility.md), the same drawing as its toolbar button: 24 x 24, a pen kind 24 x 36. */
+export function ToolGlyph({ id }: { id: string }) {
+  if (id === 'lasso' || id === 'text' || id === 'fill' || id === 'pick') return <path d={ICON[id]} fill="currentColor" />
+  if (id === 'laser')
+    return (
+      <>
+        <circle cx="12" cy="12" r="3.5" fill="currentColor" />
+        <path d="M12 2v5M12 17v5M2 12h5M17 12h5M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3" stroke="currentColor" strokeWidth="1.8" fill="none" />
+      </>
+    )
+  if (id === 'sticky') return <path d="M4 4h16v10l-6 6H4V4zM14 20v-6h6" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" fill="none" />
+  if (id === 'image') return <path d="M19 5v14H5V5h14m0-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-4.86 8.86l-3 3.87L9 13.14 6 17h12l-3.86-5.14z" fill="currentColor" />
+  return <ToolIconShapes id={id === 'shape' ? 'shapes' : id} />
+}
 
 /**
  * The shapes of a tool icon file (spec/tool-icon-svg.md "Drawing"), to place inside the caller's
