@@ -618,6 +618,10 @@ export function NoteEditor({
   const isCanvas = mode === 'canvas'
   const readOnly = (loaded?.readOnly ?? false) || newer || mode === 'readOnly'
   const readOnlyRef = useRef(readOnly)
+  // A bubble whose memo or button is gone is closed, so it never blocks the shortcuts.
+  useEffect(() => {
+    if (stickyPop && !(!readOnly && stickies.some((s) => s.id === stickyPop.id && s.pageId === stickyPop.pageId))) setStickyPop(null)
+  }, [stickyPop, stickies, readOnly])
   readOnlyRef.current = readOnly
   // Conflict pages (Story 3.20): the writer learns about pages the status store knows (never unlocks), and
   // a conflict that appears while the editor is open is announced at once.
