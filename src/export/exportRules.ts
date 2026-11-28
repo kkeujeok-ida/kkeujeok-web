@@ -2,7 +2,7 @@
 import { isPlainLayers } from '../model/layers'
 import { brushAssetRefs, brushBlendName } from '../model/brushAdvanced'
 import { isAssetHash } from '../model/imageRules'
-import { isCustomBackground, isValidSticky, type Sticky } from '../model/note'
+import { isCustomBackground, isValidSticky, isValidStroke, type Sticky } from '../model/note'
 import { isPdfBackground, patternOf } from '../model/pdfRules'
 import { round2 } from '../model/number'
 import { trimTitle } from '../model/noteTitle'
@@ -172,7 +172,7 @@ export function exportPlan({ note, range, localAssets }: PlanInput): PlanResult 
       min += 3; max += 3 // ground, band, edge
       const children: PlanElement[] = []
       // strokes and text boxes only; one wholly outside the note is left out
-      for (const k of s.elements as unknown as El[]) if ((k.type === 'stroke' || k.type === 'text') && visible(k, s.width, s.height)) add(k, children)
+      for (const k of s.elements as unknown as El[]) if ((isValidStroke(k) || k.type === 'text') && visible(k, s.width, s.height)) add(k, children)
       elements.push({ id: s.id, kind: 'sticky', x: s.x, y: s.y, width: s.width, height: s.height, color: s.color, elements: children })
     }
     if (raster) {
