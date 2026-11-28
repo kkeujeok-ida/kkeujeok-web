@@ -11,6 +11,8 @@ import { ALL_NOTES_HREF, folderHref, parseFolderRoute, useFolders } from './libr
 import type { FolderService } from '../library/folderService'
 import { SNACKBAR_MS } from './snackbar'
 import { TRASH_HREF, Trash } from './Trash'
+import { MARKET_HREF, MarketScreen } from '../market/MarketScreen'
+import { marketIdentity } from '../market/identity'
 import { type TrashService, createTrashService } from '../library/trashService'
 import { createAuthedDrive } from '../drive/authedDrive'
 import { createSyncDeviceStore } from '../storage/syncDevice'
@@ -60,6 +62,10 @@ export function App({ auth = defaultAuth, root, uploads, receiver, gate, unsentI
   const { token, notice, busy, expired, restoring } = useSyncExternalStore(auth.subscribe, auth.getState, auth.getState)
   // Story 11.8: a reload signs in again silently; test stand-ins of Auth may not have `restore`.
   useEffect(() => void auth.restore?.(), [auth])
+  // Signed out (not merely expired): the market's ID token goes too.
+  useEffect(() => {
+    if (!token && !expired) marketIdentity.forget()
+  }, [token, expired])
   if (isPrivacyPath(globalThis.location?.pathname ?? '/')) return <PrivacyPolicy />
   if (isPenTipsPath(globalThis.location?.pathname ?? '/')) return <PenTipsTest />
   if (restoring) return null
@@ -114,6 +120,19 @@ function Shell({ auth, root: rootProp, uploads: uploadsProp, receiver: receiverP
   const hash = useHash()
   const noteId = parseNoteRoute(hash)
   const trashOpen = hash === TRASH_HREF && !!trashService
+  const marketOpen = hash === MARKET_HREF
+  // Entered from the sidebar: ← is a browser back. Opened by address: there is nothing to go back to.
+  const marketPushed = useRef(false)
+  const marketButton = useRef<HTMLButtonElement>(null)
+  const wasMarket = useRef(false)
+  useEffect(() => {
+    if (wasMarket.current && !marketOpen) {
+      marketButton.current?.focus()
+      marketPushed.current = false
+    }
+    wasMarket.current = marketOpen
+  }, [marketOpen])
+  const closeMarket = () => (marketPushed.current ? window.history.back() : window.location.replace(folderHref(null)))
   const routeFolder = parseFolderRoute(hash)
   // Story 18.5: the address without a folder shows the top level; `#/all` is "모든 노트". null = all notes (also without folders).
   const folderId = !folderService || hash === ALL_NOTES_HREF ? null : routeFolder !== null && view.has(routeFolder) ? routeFolder : 'root'
@@ -147,6 +166,9 @@ function Shell({ auth, root: rootProp, uploads: uploadsProp, receiver: receiverP
 
   return (
     <SyncUiProvider auth={auth} uploads={uploads} receiver={receiver} resolve={requestResolve} {...(otherTime && { otherTime })} {...(versions && { versions })} {...syncUi}>
+    {marketOpen ? (
+      <MarketScreen onBack={closeMarket} />
+    ) : (
     <div className="shell">
       {/* The writing screen covers the window; the sidebar is not reachable behind it. */}
       <nav
@@ -185,6 +207,12 @@ function Shell({ auth, root: rootProp, uploads: uploadsProp, receiver: receiverP
             )
           )}
         </div>
+        <button ref={marketButton} type="button" className="btn side-item" onClick={() => ((marketPushed.current = true), (window.location.hash = MARKET_HREF), setSettingsOpen(false))}>
+          <svg className="icon" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M3 6h10v7.5H3zM2 6l1.5-3.5h9L14 6M6.5 13.5v-4h3v4" stroke="currentColor" strokeWidth="1.5" fill="none" />
+          </svg>
+          <span className={hidden}>{t('sidebar.market')}</span>
+        </button>
         {trashService && (
           <button type="button" className="btn side-item" aria-current={trashOpen && !settingsOpen ? 'page' : undefined} onClick={() => ((window.location.hash = TRASH_HREF), setSettingsOpen(false))}>
             <svg className="icon" viewBox="0 0 16 16" aria-hidden="true">
@@ -218,6 +246,7 @@ function Shell({ auth, root: rootProp, uploads: uploadsProp, receiver: receiverP
         )}
       </main>
     </div>
+    )}
     <ExportNotice />
     <ReviveSnackbar />
     {reviveShown && (

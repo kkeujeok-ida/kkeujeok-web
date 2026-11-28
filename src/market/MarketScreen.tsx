@@ -1,0 +1,188 @@
+// Story 64.8: the market screen (`#/market`): sign-in, terms gate, top bar and profile menu.
+// The server is called only while this screen is open.
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useI18n } from '../i18n'
+import { MarketError, marketApi, type MarketApi } from './api'
+import { marketIdentity, type MarketIdentity } from './identity'
+import { NicknameDialog } from './NicknameDialog'
+import { SignInButton } from './SignInButton'
+
+export const MARKET_HREF = '#/market'
+
+/** Until this long, a wait is plain loading; after it, the server is taken to be waking up. */
+export const WAKING_MS = 3000
+
+type Phase =
+  | { at: 'signIn' }
+  | { at: 'loading' }
+  | { at: 'error'; code: string }
+  | { at: 'terms'; version: string; busy?: boolean; failed?: string }
+  | { at: 'ready'; nickname: string | null }
+
+const codeOf = (e: unknown) => (e instanceof MarketError ? e.code : 'failed')
+
+export function MarketScreen({ onBack, api = marketApi, identity = marketIdentity }: { onBack: () => void; api?: MarketApi; identity?: MarketIdentity }) {
+  const { t, locale } = useI18n()
+  const [phase, setPhase] = useState<Phase>(() => ({ at: identity.getToken() ? 'loading' : 'signIn' }))
+  const [waking, setWaking] = useState(false)
+  const [menu, setMenu] = useState(false)
+  const [renaming, setRenaming] = useState(false)
+  const profile = useRef<HTMLButtonElement>(null)
+  const title = useRef<HTMLHeadingElement>(null)
+  // The screen replaced the library: move focus to its heading so the change is announced.
+  useEffect(() => title.current?.focus(), [])
+
+  // An answer that arrives after the screen is closed must not start another request.
+  const alive = useRef(true)
+  useEffect(() => {
+    alive.current = true
+    return () => void (alive.current = false)
+  }, [])
+  // Loads can overlap; only the newest answer is shown.
+  const loadSeq = useRef(0)
+  const load = useCallback(async () => {
+    if (!alive.current) return
+    const mine = ++loadSeq.current
+    setPhase({ at: 'loading' })
+    let next: Phase
+    try {
+      const terms = await api.terms()
+      next = terms.accepted ? { at: 'ready', nickname: (await api.me()).nickname } : { at: 'terms', version: terms.version }
+    } catch (e) {
+      next = codeOf(e) === 'signedOut' ? { at: 'signIn' } : { at: 'error', code: codeOf(e) }
+    }
+    if (mine === loadSeq.current) setPhase(next)
+  }, [api])
+  useEffect(() => {
+    if (identity.getToken()) void load()
+    return () => void loadSeq.current++
+  }, [identity, load])
+  const signingIn = phase.at === 'signIn'
+  useEffect(() => {
+    if (!signingIn) return
+    return identity.subscribe(() => identity.getToken() && void load())
+  }, [signingIn, identity, load])
+  useEffect(() => {
+    setWaking(false)
+    if (phase.at !== 'loading') return
+    const timer = setTimeout(() => setWaking(true), WAKING_MS)
+    return () => clearTimeout(timer)
+  }, [phase.at])
+
+  async function agree(version: string) {
+    setPhase({ at: 'terms', version, busy: true })
+    try {
+      await api.consent(version)
+    } catch (e) {
+      const code = codeOf(e)
+      if (code === 'termsVersionMismatch' || code === 'accountChanged') return void load()
+      return setPhase(code === 'signedOut' ? { at: 'signIn' } : { at: 'terms', version, failed: code })
+    }
+    void load()
+  }
+
+  const closeRename = () => {
+    setRenaming(false)
+    profile.current?.focus()
+  }
+  // The Korean pages are at the root, the English ones under /en/.
+  const prefix = locale === 'ko' ? '' : '/en'
+  const page = (path: 'terms' | 'privacy', label: string, className?: string) => (
+    <a className={className} href={`${prefix}/${path}`} target="_blank" rel="noopener noreferrer">
+      {label}
+    </a>
+  )
+
+  return (
+    <main className="market" aria-labelledby="market-title">
+      <header className="market-bar">
+        <button type="button" className="btn" aria-label={t('market.back')} onClick={onBack}>
+          <span aria-hidden="true">←</span>
+        </button>
+        <h1 id="market-title" ref={title} tabIndex={-1} className="library-heading">
+          {t('market.title')}
+        </h1>
+        {phase.at === 'ready' && (
+          <div
+            className="market-profile"
+            onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setMenu(false)}
+            onKeyDown={(e) => {
+              if (e.key !== 'Escape' || !menu) return
+              e.preventDefault()
+              setMenu(false)
+              profile.current?.focus()
+            }}
+          >
+            <button ref={profile} type="button" className="btn" aria-expanded={menu} onClick={() => setMenu(!menu)}>
+              <span className="market-avatar" aria-hidden="true" />
+              <span className="sr-only">{t('market.profile')}</span>
+              {phase.nickname && <span>{phase.nickname}</span>}
+            </button>
+            {menu && (
+              <div className="market-menu">
+                <button type="button" className="btn" onClick={() => (setMenu(false), setRenaming(true))}>
+                  {t('market.changeNickname')}
+                </button>
+                {page('terms', t('market.terms'), 'btn')}
+              </div>
+            )}
+          </div>
+        )}
+      </header>
+
+      {phase.at === 'signIn' && (
+        <div className="market-state">
+          <p>{t('market.signInPrompt')}</p>
+          <SignInButton identity={identity} />
+        </div>
+      )}
+      {phase.at === 'loading' && (
+        <div className="market-state" role="status">
+          <p>{t(waking ? 'market.waking' : 'market.loading')}</p>
+          <progress aria-label={t('market.loading')} />
+        </div>
+      )}
+      {phase.at === 'error' && (
+        <div className="market-state">
+          <p role="alert">{t(phase.code === 'offline' ? 'market.offline' : 'market.failed')}</p>
+          <button type="button" className="btn" onClick={() => void load()}>
+            {t('market.retry')}
+          </button>
+        </div>
+      )}
+      {phase.at === 'terms' && (
+        <section className="market-state market-terms" aria-labelledby="market-terms-title">
+          <h2 id="market-terms-title" className="dialog-title">
+            {t('market.consent.title')}
+          </h2>
+          <ul>
+            <li>{t('market.consent.license')}</li>
+            <li>{t('market.consent.rights')}</li>
+            <li>{t('market.consent.stored')}</li>
+            <li>{t('market.consent.deletion')}</li>
+          </ul>
+          <p className="market-links">
+            {page('terms', t('market.consent.termsLink'))}
+            {page('privacy', t('market.consent.privacyLink'))}
+          </p>
+          <div role="alert" className="dialog-error">
+            {phase.failed && t(phase.failed === 'offline' ? 'market.offline' : 'market.failed')}
+          </div>
+          <button type="button" className="btn btn-primary" aria-disabled={phase.busy} aria-busy={phase.busy} onClick={() => !phase.busy && void agree(phase.version)}>
+            {t('market.consent.agree')}
+          </button>
+        </section>
+      )}
+      {renaming && phase.at === 'ready' && (
+        <NicknameDialog
+          api={api}
+          identity={identity}
+          initial={phase.nickname ?? ''}
+          onSaved={(nickname) => (setPhase({ at: 'ready', nickname }), closeRename())}
+          onStale={() => (setRenaming(false), void load())}
+          onClose={closeRename}
+        />
+      )}
+    </main>
+  )
+}
