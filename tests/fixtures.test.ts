@@ -798,6 +798,10 @@ const PENDING: string[] = [
   // Favorites (Epic 57) are Android only for now.
   'favorites.toggle',
   'favorites.list',
+  // Epic 65 library record (Story 65.1): runners arrive with Story 65.8.
+  'market.record',
+  'market.recordDuplicates',
+  'market.choices',
   // Library rules (Story 7.1) arrive with the web stories 7.4, 7.6, 7.8, 7.10.
 ]
 
