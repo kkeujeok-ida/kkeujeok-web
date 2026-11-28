@@ -773,6 +773,8 @@ export function paintPage(
   selPreview?: { ids: ReadonlySet<string>; m: Affine } | null,
   /** A canvas page (transparent or color ground) draws a white ground whatever the file says; false keeps the file's ground (PNG export). */
   canvasWhite = false,
+  /** The sticky that `live` / `draft` are in (their coordinates are then relative to it); none: the page. */
+  inSticky?: { live?: string; draft?: string },
 ): void {
   const { width: w, height: h } = page
   const { scale, offsetX, offsetY } = viewport
@@ -846,7 +848,7 @@ export function paintPage(
     // Partial erase: pieces `<id>~<j>` of a faded stroke; its faded copy is clipped to skip them so nothing composites twice.
     const pieces = new Map<string, unknown[]>()
     if (fade && Array.isArray(elements)) {
-      for (const e of elements) {
+      for (const e of [...elements, ...elements.filter(isValidSticky).flatMap((s) => s.elements)]) {
         const id = (e as { id?: unknown } | null)?.id
         const i = typeof id === 'string' ? id.lastIndexOf('~') : -1
         if (i > 0 && fade.ids.has((id as string).slice(0, i))) {
@@ -857,6 +859,7 @@ export function paintPage(
     }
     let ink = dark ? inkHex : undefined
     let drafted = false
+    let boxDraft = inSticky?.draft ? null : draft // the draft of what `drawEls` is drawing now
     // The elements of `list` drawn onto `ctx` (the page's, or a layer's offscreen canvas).
     const drawEls = (ctx: CanvasRenderingContext2D, list: unknown[]) => {
     for (const e of list) {
@@ -866,9 +869,9 @@ export function paintPage(
         ctx.transform(...selPreview!.m)
       }
       try {
-        if (draft && (e as { id?: unknown } | null)?.id === draft.id) {
+        if (boxDraft && (e as { id?: unknown } | null)?.id === boxDraft.id) {
           drafted = true
-          paintTextBox(ctx, draft.el, ink)
+          paintTextBox(ctx, boxDraft.el, ink)
         } else if (drawableText(e)) paintTextBox(ctx, e, ink)
         else if (drawableFill(e)) {
           // Opaque, even-odd, no outline; its color is ink in All Dark (spec/fill.md).
@@ -955,8 +958,8 @@ export function paintPage(
     const drawLayers = () => {
       const { groups } = composite(page as { layers?: unknown; elements: unknown[] })
       for (const e of elements as unknown[]) if (isValidStroke(e)) ids.add(e.id)
-      const lv = live && isValidStroke(live) ? layerIdOf(ls, live) : null
-      const cacheable = !fade && !selPreview && !draft
+      const lv = !inSticky?.live && live && isValidStroke(live) ? layerIdOf(ls, live) : null
+      const cacheable = !fade && !selPreview && !boxDraft
       for (const g of groups) {
         const list = (elements as unknown[]).filter((e) => layerIdOf(ls, e) === g.layerId)
         const hasLive = lv === g.layerId
@@ -995,14 +998,16 @@ export function paintPage(
     }
     if (grouped) drawLayers()
     else drawEls(ctx, Array.isArray(elements) ? elements : [])
-    if (draft && !drafted) {
+    const drawNewDraft = () => {
+      if (!boxDraft || drafted) return
       try {
-        paintTextBox(ctx, draft.el, ink)
+        paintTextBox(ctx, boxDraft.el, ink)
       } catch {
         // the draft is skipped for this frame
       }
     }
-    if (!grouped) drawLive(ctx)
+    drawNewDraft()
+    if (!grouped && !inSticky?.live) drawLive(ctx)
     // Above every layer and the stroke in progress, in array order. A sticky is never inverted, so its
     // content is not either (spec/sticky.md).
     dark = false
@@ -1016,7 +1021,11 @@ export function paintPage(
       ctx.rect(s.x, s.y, s.width, s.height)
       ctx.clip()
       ctx.translate(s.x, s.y)
+      boxDraft = inSticky?.draft === s.id ? draft : null
+      drafted = false
       drawEls(ctx, s.elements.filter((k) => drawableText(k) || isValidStroke(k)))
+      drawNewDraft()
+      if (inSticky?.live === s.id) drawLive(ctx)
       ctx.restore()
       paintStickyControls(ctx, s)
     }

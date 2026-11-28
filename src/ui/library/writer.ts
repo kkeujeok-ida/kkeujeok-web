@@ -21,7 +21,7 @@ import { type EraserMode } from '../../storage/eraserSettings'
 import { LASER_COLORS, type LaserSettings } from '../../storage/laserSettings'
 import { LaserTrail, paintLaser } from './laser'
 import { isValidSticky, type Sticky } from '../../model/note'
-import { STICKY_DEFAULT_COLOR, STICKY_HIT_PX, stickyCovers, stickyCreateAt, stickyDrag, stickyHit, stickyMoreCenter, stickyRect, type StickyPart, type StickyRect } from '../../model/sticky'
+import { STICKY_DEFAULT_COLOR, STICKY_HIT_PX, eraseRunsOp, outsideRuns, stickyCovers, stickyCreateAt, stickyDrag, stickyHit, stickyMoreCenter, stickyRect, stickyTextBox, stickyUnder, type StickyPart, type StickyRect } from '../../model/sticky'
 import { ERASER_RANGE, TEXT_RANGE, getGestures, getToolSizes } from '../../storage/gestures'
 import { gesturesAxis, gesturesValue, gesturesDoubleTap, type GestureId } from '../../model/gestures'
 import { brushResolve } from '../../model/brush'
@@ -82,7 +82,7 @@ export type WriterMessage =
 /** `ox`, `oy`: where the page of the stroke starts in the continuous scroll; `points` are in that page's coordinates. */
 /** Line straightening state of one stroke (pen-feel.md pen.straighten): `anchor` is the still-detection anchor, `dead` once a second pointer came. */
 type Hold = { /** A recognized shape shown while held (shape.recognizeTilted) and following the pen (shape.holdResize): `shape0` as recognized, `p0` the pen then; `flash` briefly thickens it. */ shape?: Shape; shape0?: Shape; p0?: number[]; flash?: boolean; anchor: number[] | null; timer: ReturnType<typeof setTimeout> | undefined; active: boolean; dead: boolean }
-type Drawing = { line?: boolean; /** Shape tool: the kind being dragged, and whether Shift locks the ratio. */ shape?: string; lock?: boolean;  id: number; strokeId: string; type: string; t0: number; points: number[][]; pageId: string; ox: number; oy: number; hold?: Hold }
+type Drawing = { line?: boolean; /** Shape tool: the kind being dragged, and whether Shift locks the ratio. */ shape?: string; lock?: boolean; /** The sticky the stroke is in; `points` and `ox`, `oy` are then of it. */ sticky?: string;  id: number; strokeId: string; type: string; t0: number; points: number[][]; pageId: string; ox: number; oy: number; hold?: Hold }
 const POINTER_TYPES = ['pen', 'mouse', 'touch']
 /** A second finger this soon after the first turns the stroke into a gesture. */
 const SECOND_FINGER_MS = 150
@@ -107,7 +107,7 @@ type StickyPress = { pointer: number; pageId: string; sticky: Sticky; part: Stic
 export type GestureValue = { target: 'penWidth' | 'opacity' | 'eraser' | 'text'; value: number }
 type GestureTarget = { target: GestureValue['target']; start: number; lo: number; hi: number; step: number }
 /** An eraser gesture: one press to release is one operation. `path` is in the coordinates of the page it started on; `preview` is that page's elements with the struck strokes marked (drawn translucent). */
-type Erase = { id: number; type: string; temporary: boolean; pageId: string | null; ox: number; oy: number; path: number[][]; scan: EraseScan | null; scanned: number; preview: ReturnType<EraseScan['targets']> | null; src: Page | null }
+type Erase = { id: number; type: string; temporary: boolean; pageId: string | null; ox: number; oy: number; path: number[][]; scan: EraseScan | null; scanned: number; preview: ReturnType<EraseScan['targets']> | null; src: Page | null; /** The sticky it erases in (`path`, `ox`, `oy` are of it); none: the page, around its stickies. */ sticky?: string }
 /** What an eraser gesture did: `touched` is false when it hit no stroke; `temporary` is a pen-button erase under another tool. */
 export type ErasedInfo = { pointerType: string; touched: boolean; temporary: boolean }
 /** A press and release this close together (ms) and this near (CSS px) are a double click. */
@@ -117,6 +117,8 @@ const TAP_SLOP = 10 // a tap that travels farther is not a tap (as the Android c
 /** A text box being edited (Story 4.10). `el` holds the box without its text and runs; `before` is the stored content of an existing box. */
 type Edit = {
   pageId: string
+  /** The sticky the box is in; `el.x`, `el.y` are then relative to it. */
+  sticky?: string
   id: string
   isNew: boolean
   el: El
@@ -887,7 +889,7 @@ export class Writer {
     this.images?.watch(this.history.note)
     this.pruneTapes()
     const live = this.drawing ? this.strokeOf(this.drawing) : null
-    const draft = this.edit ? { pageId: this.edit.pageId, id: this.edit.id, el: this.draftEl(this.edit) } : null
+    const draft = this.edit ? { pageId: this.edit.pageId, id: this.edit.id, el: this.draftEl(this.edit), sticky: this.edit.sticky } : null
     for (const s of this.slots().list) {
       // A page that is off screen is not painted.
       const top = vp.offsetY + s.y * vp.scale
@@ -898,17 +900,18 @@ export class Writer {
       // The preview is a snapshot: the page changed mid-gesture (undo, remote update), so recompute it.
       if (er && er.pageId === s.page.id && er.preview && er.src !== s.page) {
         er.src = s.page
-        er.scan = this.scanOf(s.page, er.path)
+        er.scan = this.scanOf(s.page, er)
         er.scanned = er.path.length
         er.preview = er.scan?.targets() ?? null
       }
       const pv = er && er.pageId === s.page.id ? er.preview : null
-      let shown = pv ? { ...s.page, elements: pv.elements } : s.page
+      let shown = !pv ? s.page : !er!.sticky ? { ...s.page, elements: pv.elements }
+        : { ...s.page, elements: s.page.elements.map((el) => ((el as El).id === er!.sticky ? { ...(el as El), elements: pv.elements } : el)) as Page['elements'] }
       const sd = this.stickyPress
       if (sd?.moved && sd.pageId === s.page.id) shown = { ...shown, elements: shown.elements.map((el) => ((el as El).id === sd.sticky.id ? { ...sd.sticky, ...sd.rect } : el)) as Page['elements'] }
       const xf = this.xform
       const sp = xf && xf.slot.page.id === s.page.id ? this.selMatrix(xf) : null
-      paintPage(ctx, shown, at, this.cacheOf(s.page.id), this.drawing?.pageId === s.page.id ? live : null, draft && draft.pageId === s.page.id ? draft : null, this.images ?? undefined, pv ? { ids: pv.fadeIds, alpha: eraserPreviewOpacity(c) } : null, undefined, this.openTapes, sp, true)
+      paintPage(ctx, shown, at, this.cacheOf(s.page.id), this.drawing?.pageId === s.page.id ? live : null, draft && draft.pageId === s.page.id ? draft : null, this.images ?? undefined, pv ? { ids: pv.fadeIds, alpha: eraserPreviewOpacity(c) } : null, undefined, this.openTapes, sp, true, { live: this.drawing?.sticky, draft: draft?.pageId === s.page.id ? draft.sticky : undefined })
     }
     this.emitTapes()
     this.emitStickies()
@@ -1079,6 +1082,11 @@ export class Writer {
   openStickyMenu(pageId: string, id: string): void {
     if (this.tool === 'laser' || this.tool === 'lasso' || this.busy() || !this.canEdit(pageId) || !this.sticky(pageId, id)) return
     this.onStickyMenu(pageId, id)
+  }
+
+  /** `inner` as it applies to the page, or into the sticky `stickyId`. */
+  private onTarget(pageId: string, stickyId: string | undefined, inner: Op): Op {
+    return stickyId ? { op: 'inSticky', pageId, stickyId, inner } : inner
   }
 
   /** One undoable sticky operation; false when nothing was done. */
@@ -1617,6 +1625,8 @@ export class Writer {
     const target = this.pasteTarget(clientAt)
     if (!target) return false
     const { slot, at } = target
+    // A drop on a sticky: it takes no image, and the page under it gets none.
+    if (typeof clientAt === 'object' && this.covered(at[0] + slot.x, at[1] + slot.y)) return false
     const size = imageInitialSize(p.pxWidth, p.pxHeight, slot.page.width, slot.page.height)
     const id = newId()
     const err = this.applyEdit(
@@ -1661,29 +1671,31 @@ export class Writer {
 
   /** The stored box under the edit, or undefined once it is gone (undo, a merge). */
   private stored(ed: Edit): El | undefined {
-    return (this.history.note.pages.find((p) => p.id === ed.pageId)?.elements as El[] | undefined)?.find((e) => e?.id === ed.id)
+    const els = ed.sticky ? this.sticky(ed.pageId, ed.sticky)?.elements : this.history.note.pages.find((p) => p.id === ed.pageId)?.elements
+    return (els as El[] | undefined)?.find((e) => e?.id === ed.id)
   }
 
   private draftEl(ed: Edit): El {
     return { ...ed.el, text: ed.text, runs: ed.runs }
   }
 
-  private startEdit(slot: Slot, el: El, isNew: boolean): void {
+  private startEdit(slot: Slot, el: El, isNew: boolean, sticky?: string): void {
     this.clearSelection()
     const text = isNew ? '' : (el.text as string)
     const runs = isNew ? [] : (normalizeRuns(Array.isArray(el.runs) ? el.runs : [], cpLen(text)))
     const { text: _t, runs: _r, ...rest } = el
     const end = cpLen(text)
-    this.edit = { pageId: slot.page.id, id: el.id as string, isNew, el: rest, text, runs, before: isNew ? null : { text, runs }, sel: [end, end], pending: null }
+    this.edit = { pageId: slot.page.id, sticky, id: el.id as string, isNew, el: rest, text, runs, before: isNew ? null : { text, runs }, sel: [end, end], pending: null }
     this.lastEdit = ''
     this.redraw()
   }
 
-  /** A new empty box with its top-left at (x, y) of the page, half the page wide, in edit. */
-  private startNew(slot: Slot, x: number, y: number): void {
-    const width = slot.page.width / 2
-    const el: El = { id: newId(), type: 'text', x, y, width, rotation: 0, size: getToolSizes().text, color: COLOR_DEFAULT, bold: false, italic: false }
-    this.startEdit(slot, el, true)
+  /** A new empty box with its top-left at (x, y) of the page, half the page wide, in edit; in a sticky: of it, and kept inside. */
+  private startNew(slot: Slot, x: number, y: number, sticky?: Sticky): void {
+    const half = slot.page.width / 2
+    const at = sticky ? stickyTextBox(x, sticky.width, half) : { x, width: half }
+    const el: El = { id: newId(), type: 'text', x: at.x, y, width: at.width, rotation: 0, size: getToolSizes().text, color: COLOR_DEFAULT, bold: false, italic: false }
+    this.startEdit(slot, el, true, sticky?.id)
   }
 
   /** Text tool + Enter: a new box in the page at the middle of the view. */
@@ -1717,12 +1729,14 @@ export class Writer {
     if (!s) return
     if (this.onBlockedIfLocked(s.page.id)) return
     const p = this.point(e, e.timeStamp, undefined, s)!
-    if (this.covered(p[0]! + s.x, p[1]! + s.y)) return
+    // On a sticky the box is looked for, and made, in it.
+    const on = stickyUnder(s.page.elements, p[0]!, p[1]!)
+    const x = p[0]! - (on?.x ?? 0), y = p[1]! - (on?.y ?? 0)
     // On an existing text box: edit it. Anywhere else (strokes and images do not block): a new box.
-    const boxes = (shownElements(s.page) as El[]).filter(isTextBox)
-    const hit = boxes.find((b) => b.id === selectTap(boxes, [p[0]!, p[1]!]))
-    if (hit) return this.startEdit(s, hit, false)
-    this.startNew(s, p[0]!, p[1]!)
+    const boxes = ((on ? on.elements : shownElements(s.page)) as El[]).filter(isTextBox)
+    const hit = boxes.find((b) => b.id === selectTap(boxes, [x, y]))
+    if (hit) return this.startEdit(s, hit, false, on?.id)
+    this.startNew(s, x, y, on)
   }
 
   /** Paint bucket and sticky tool: a press remembers its spot; the tap (release near it) fills the area or makes a note there. */
@@ -1924,7 +1938,8 @@ export class Writer {
     const ed = this.edit
     if (!ed) return null
     const slot = this.slots().list.find((s) => s.page.id === ed.pageId)
-    if (!slot || (!ed.isNew && !this.stored(ed))) {
+    const sticky = ed.sticky ? this.sticky(ed.pageId, ed.sticky) : undefined
+    if (!slot || (ed.sticky && !sticky) || (!ed.isNew && !this.stored(ed))) {
       this.edit = null // the page or the box went away under the edit
       return null
     }
@@ -1933,8 +1948,8 @@ export class Writer {
     const w = Math.max(WIDTH_MIN, ed.el.width as number)
     return {
       id: ed.id,
-      left: v.offsetX + (slot.x + (ed.el.x as number)) * v.scale,
-      top: v.offsetY + (slot.y + (ed.el.y as number)) * v.scale,
+      left: v.offsetX + (slot.x + (sticky?.x ?? 0) + (ed.el.x as number)) * v.scale,
+      top: v.offsetY + (slot.y + (sticky?.y ?? 0) + (ed.el.y as number)) * v.scale,
       width: w * v.scale,
       height: textHeight(el) * v.scale,
       scale: v.scale,
@@ -1995,7 +2010,8 @@ export class Writer {
     const slot = this.slots().list.find((s) => s.page.id === ed.pageId)
     if (!slot) return
     const w = Math.max(WIDTH_MIN, ed.el.width as number) + (right ? dx : -dx)
-    ed.el = { ...ed.el, width: Math.round(Math.min(slot.page.width, Math.max(WIDTH_MIN, w)) * 100) / 100 }
+    const max = (ed.sticky ? this.sticky(ed.pageId, ed.sticky)?.width : undefined) ?? slot.page.width
+    ed.el = { ...ed.el, width: Math.round(Math.min(max, Math.max(WIDTH_MIN, w)) * 100) / 100 }
     this.redraw()
   }
 
@@ -2005,21 +2021,24 @@ export class Writer {
     if (!ed) return
     this.edit = null
     this.lastEdit = ''
+    const apply = (op: Op, extra?: { ids: string[] }) => this.applyEdit(this.onTarget(ed.pageId, ed.sticky, op), extra)
     try {
+      // A sticky that went away takes the edit with it: nothing goes on the page.
+      if (ed.sticky && !this.sticky(ed.pageId, ed.sticky)) return
       if (this.readOnly || this.leaving || this.history.isLocked(ed.pageId)) {
         this.onBlockedIfLocked(ed.pageId)
       } else if (ed.isNew) {
         if (!isBlankText(ed.text)) {
-          this.applyEdit({ op: 'createTextBox', pageId: ed.pageId, ...this.layerField(this.history.note.pages.find((p) => p.id === ed.pageId)), x: ed.el.x, y: ed.el.y, width: ed.el.width, text: ed.text, runs: ed.runs }, { ids: [ed.id] })
+          apply({ op: 'createTextBox', pageId: ed.pageId, ...(ed.sticky ? {} : this.layerField(this.history.note.pages.find((p) => p.id === ed.pageId))), x: ed.el.x, y: ed.el.y, width: ed.el.width, text: ed.text, runs: ed.runs }, { ids: [ed.id] })
         }
       } else {
         if (ed.before && (ed.text !== ed.before.text || JSON.stringify(ed.runs) !== JSON.stringify(ed.before.runs))) {
-          this.applyEdit({ op: 'editText', pageId: ed.pageId, id: ed.id, text: ed.text, runs: ed.runs })
+          apply({ op: 'editText', pageId: ed.pageId, id: ed.id, text: ed.text, runs: ed.runs })
         }
         // A new width on a stored box is its own op (and undo step).
         const stored = this.stored(ed)
         if (stored && typeof stored.width === 'number' && Math.abs((ed.el.width as number) - stored.width) > 0.01) {
-          this.applyEdit({ op: 'setTextBoxWidth', pageId: ed.pageId, id: ed.id, width: ed.el.width })
+          apply({ op: 'setTextBoxWidth', pageId: ed.pageId, id: ed.id, width: ed.el.width })
         }
       }
     } finally {
@@ -2117,7 +2136,7 @@ export class Writer {
   /** The stroke a drawing shows and stores; null for a shape drag under 4 pt (no stroke). */
   private strokeOf(d: Drawing, live = true): Stroke | null {
     const held = d.hold?.shape
-    const layerId = this.newLayerId(d.pageId)
+    const layerId = d.sticky ? undefined : this.newLayerId(d.pageId)
     if (held) {
       const st = this.build(shapeCorners(held)!, d.strokeId, true, held, this.pen(), layerId)
       return d.hold!.flash ? { ...st, width: st.width * 1.6 } : st
@@ -2208,14 +2227,19 @@ export class Writer {
     const s = this.under(e)
     if (!s) return
     if (this.history.isLocked(s.page.id)) return this.onBlocked() // a page waiting for its conflict to be settled
-    const p = this.point(e, e.timeStamp, undefined, s)!
+    const at = this.point(e, e.timeStamp, undefined, s)!
+    // A press on a sticky's body writes into it; it takes no shape.
+    const on = stickyUnder(s.page.elements, at[0]!, at[1]!)
     e.preventDefault()
     try {
       this.canvas?.focus({ preventScroll: true })
     } catch {
       // focus is a convenience
     }
-    const d: Drawing = { id: e.pointerId, strokeId: newId(), type: e.pointerType, t0: e.timeStamp, points: [p], pageId: s.page.id, ox: s.x, oy: s.y }
+    if (on && this.tool === 'shape') return
+    const o = { x: s.x + (on?.x ?? 0), y: s.y + (on?.y ?? 0) }
+    const p = this.point(e, e.timeStamp, undefined, o)!
+    const d: Drawing = { id: e.pointerId, strokeId: newId(), type: e.pointerType, t0: e.timeStamp, points: [p], pageId: s.page.id, ox: o.x, oy: o.y, sticky: on?.id }
     if (this.tool === 'shape') {
       d.shape = this.shapeKind // shape tool: no hold detection, no line mode
       d.lock = e.shiftKey
@@ -2420,7 +2444,9 @@ export class Writer {
       // focus is a convenience
     }
     this.mode = 'erase'
-    this.erase = { id: e.pointerId, type: e.pointerType, temporary, pageId: s && !locked ? s.page.id : null, ox: s?.x ?? 0, oy: s?.y ?? 0, path: [], scan: null, scanned: 0, preview: null, src: null }
+    const at = s && this.point(e, e.timeStamp, undefined, s)
+    const on = s && at ? stickyUnder(s.page.elements, at[0]!, at[1]!) : undefined
+    this.erase = { id: e.pointerId, type: e.pointerType, temporary, pageId: s && !locked ? s.page.id : null, ox: (s?.x ?? 0) + (on?.x ?? 0), oy: (s?.y ?? 0) + (on?.y ?? 0), path: [], scan: null, scanned: 0, preview: null, src: null, sticky: on?.id }
     this.erasePush([e])
   }
 
@@ -2438,8 +2464,8 @@ export class Writer {
       // Incremental: only the new path points are tested (EraseScan); a changed page restarts the scan.
       if (d.src !== page || !d.scan) {
         d.src = page
-        d.scan = this.scanOf(page, d.path)
-      } else for (let i = d.scanned; i < d.path.length; i++) d.scan.push(d.path[i]!)
+        d.scan = this.scanOf(page, d)
+      } else this.scanPush(d.scan, page, d, d.scanned)
       d.scanned = d.path.length
       d.preview = d.scan?.targets() ?? null
     }
@@ -2449,11 +2475,32 @@ export class Writer {
     })
   }
 
-  private scanOf(page: Page, path: number[][]): EraseScan | null {
-    if (path.length === 0) return null
-    const sc = new EraseScan(page, getToolSizes().eraser, this.eraserMode === 'partial')
-    for (const p of path) sc.push(p)
+  /** What the gesture erases: the page, or its sticky's elements as a page; undefined once the sticky is gone. */
+  private eraseSource(page: Page, d: Erase): Page | undefined {
+    if (!d.sticky) return page
+    const s = this.sticky(page.id, d.sticky)
+    return s && ({ ...page, elements: s.elements, layers: undefined } as Page)
+  }
+
+  private scanOf(page: Page, d: Erase): EraseScan | null {
+    const src = this.eraseSource(page, d)
+    if (d.path.length === 0 || !src) return null
+    const sc = new EraseScan(src, getToolSizes().eraser, this.eraserMode === 'partial')
+    this.scanPush(sc, page, d, 0)
     return sc
+  }
+
+  /** Feeds `d.path` from `from` on; a page erase does nothing while over a sticky. */
+  private scanPush(sc: EraseScan, page: Page, d: Erase, from: number): void {
+    const rects = d.sticky ? [] : (page.elements as unknown[]).filter(isValidSticky)
+    for (let i = from; i < d.path.length; i++) {
+      if (rects.length === 0) sc.push(d.path[i]!)
+      else
+        for (const run of outsideRuns(d.path.slice(Math.max(0, i - 1), i + 1), rects)) {
+          sc.lift()
+          for (const p of run) sc.push(p)
+        }
+    }
   }
 
   /** Ends the eraser gesture: one operation for the whole path, one history step. */
@@ -2464,17 +2511,29 @@ export class Writer {
     this.eraseFrame = 0
     if (!d) return
     const page = d.pageId ? this.history.note.pages.find((p) => p.id === d.pageId) : undefined
+    const src = page && this.eraseSource(page, d)
     let touched = false
-    if (page && d.path.length > 0 && !this.readOnly) {
+    if (page && src && d.path.length > 0 && !this.readOnly) {
       const partial = this.eraserMode === 'partial'
-      const hits = erasePieces(page, d.path, getToolSizes().eraser)
-      const count = partial ? hits.reduce((n, h) => n + h.pieces.length, 0) : 0
-      const err = this.history.doOp(
-        { op: partial ? 'erasePartial' : 'eraseStrokes', pageId: page.id, path: d.path, width: getToolSizes().eraser },
-        { ...this.ctx(), ids: Array.from({ length: count }, newId) },
-      )
+      const rects = d.sticky ? [] : (page.elements as unknown[]).filter(isValidSticky)
+      const runs = outsideRuns(d.path, rects)
+      let op: Op | null
+      let hit: boolean
+      let count = 0
+      if (runs.length !== 1 || runs[0] !== d.path) {
+        // The path crossed a sticky: what it covers there stays.
+        const targets = this.scanOf(page, d)?.targets()
+        op = targets ? eraseRunsOp(page.id, targets, newId) : null
+        hit = op !== null
+      } else {
+        const hits = erasePieces(src, d.path, getToolSizes().eraser)
+        count = partial ? hits.reduce((n, h) => n + h.pieces.length, 0) : 0
+        hit = hits.length > 0
+        op = this.onTarget(page.id, d.sticky, { op: partial ? 'erasePartial' : 'eraseStrokes', pageId: page.id, path: d.path, width: getToolSizes().eraser })
+      }
+      const err = op && this.history.doOp(op, { ...this.ctx(), ids: Array.from({ length: count }, newId) })
       if (err) this.message('strokeNotAdded')
-      else if (hits.length > 0) {
+      else if (hit) {
         touched = true
         this.queue.commit(this.history.note)
         this.onChange()
@@ -2912,12 +2971,13 @@ export class Writer {
     this.drawing = null
     if (d?.hold) clearTimeout(d.hold.timer)
     if (this.readOnly || !d) return this.releaseStrokeWaiters(null)
-    const stroke = this.strokeOf(d, false)
+    // A sticky that went away takes the stroke with it: nothing goes on the page.
+    const stroke = d.sticky && !this.sticky(d.pageId, d.sticky) ? null : this.strokeOf(d, false)
     if (!stroke) {
       this.redraw()
       return this.releaseStrokeWaiters(null)
     }
-    const err = this.history.doOp({ op: 'addStroke', pageId: d.pageId, stroke }, this.ctx())
+    const err = this.history.doOp(this.onTarget(d.pageId, d.sticky, { op: 'addStroke', pageId: d.pageId, stroke }), this.ctx())
     this.redraw()
     if (err) this.message('strokeNotAdded')
     else {

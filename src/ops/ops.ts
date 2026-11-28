@@ -579,6 +579,11 @@ export class EraseScan {
     this.r = width / 2 + EPS
   }
 
+  /** The next point starts a new path: no segment joins it to the one before. */
+  lift(): void {
+    this.last = null
+  }
+
   push(p: Pt): void {
     const q = this.last
     this.last = p

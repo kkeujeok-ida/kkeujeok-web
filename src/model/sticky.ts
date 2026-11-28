@@ -62,6 +62,74 @@ export const stickyCreateAt = (x: number, y: number, pageW: number, pageH: numbe
   height: STICKY_SIZE,
 })
 
+/** The topmost well-formed sticky at page point (x, y), or undefined. */
+export const stickyUnder = (elements: readonly unknown[], x: number, y: number): Sticky | undefined =>
+  elements.filter(isValidSticky).reverse().find((s) => inside(s, x, y))
+
+/** New text box in a sticky `stickyW` wide, tapped at `x`: left edge and width that keep it inside, at most `widest`, at least 80. */
+export function stickyTextBox(x: number, stickyW: number, widest: number): { x: number; width: number } {
+  const width = Math.max(STICKY_MIN, Math.min(widest, stickyW - x))
+  return { x: Math.max(0, Math.min(x, stickyW - width)), width }
+}
+
+// The part of a->b inside `r` as a [from, to] fraction, or null.
+function span(a: readonly number[], b: readonly number[], r: StickyRect): [number, number] | null {
+  let from = 0, to = 1
+  for (const [p, d, lo, hi] of [[a[0]!, b[0]! - a[0]!, r.x, r.x + r.width], [a[1]!, b[1]! - a[1]!, r.y, r.y + r.height]] as const) {
+    if (d === 0) {
+      if (p < lo || p >= hi) return null
+      continue
+    }
+    const t1 = (lo - p) / d, t2 = (hi - p) / d
+    from = Math.max(from, Math.min(t1, t2))
+    to = Math.min(to, Math.max(t1, t2))
+  }
+  return from < to ? [from, to] : null
+}
+
+/** The runs of `path` outside every rect: a page eraser does nothing while over a sticky. `[path]` itself when nothing is cut. */
+export function outsideRuns(path: number[][], rects: readonly StickyRect[]): number[][][] {
+  if (path.length === 1) return rects.some((r) => inside(r, path[0]![0]!, path[0]![1]!)) ? [] : [path]
+  const out: number[][][] = []
+  let open = false, cut = false
+  for (let i = 0; i + 1 < path.length; i++) {
+    const a = path[i]!, b = path[i + 1]!
+    const at = (t: number) => (t === 0 ? a : t === 1 ? b : [a[0]! + (b[0]! - a[0]!) * t, a[1]! + (b[1]! - a[1]!) * t])
+    const hidden = rects.flatMap((r) => {
+      const s = span(a, b, r)
+      return s ? [s] : []
+    }).sort((x, y) => x[0] - y[0])
+    cut ||= hidden.length > 0
+    const joined = open
+    open = false
+    let from = 0
+    for (const [s, e] of [...hidden, [1, 1] as const]) {
+      if (s > from) {
+        if (from === 0 && joined) out[out.length - 1]!.push(at(s))
+        else out.push([at(from), at(s)])
+        open = s === 1
+      }
+      from = Math.max(from, e)
+    }
+  }
+  return cut ? out : [path]
+}
+
+/**
+ * A page erase that went around stickies as one `insertElements` (one undo step), since an eraser op takes one path
+ * only. `targets` is the eraser preview: struck elements kept, their pieces `<id>~<j>` after them. Null: nothing struck.
+ */
+export function eraseRunsOp(pageId: string, targets: { elements: readonly unknown[]; fadeIds: ReadonlySet<string> }, newId: () => string) {
+  const { elements, fadeIds } = targets
+  if (fadeIds.size === 0) return null
+  const left = (elements as { id: string }[]).filter((e) => !fadeIds.has(e.id))
+  const items = left.flatMap((e, index) => {
+    const i = e.id.lastIndexOf('~')
+    return i > 0 && fadeIds.has(e.id.slice(0, i)) ? [{ index, element: { ...e, id: newId() } }] : []
+  })
+  return { op: 'insertElements', pageId, removeIds: [...fadeIds], items }
+}
+
 /**
  * `start` after dragging `part` by (dx, dy): the band moves, a corner resizes with the opposite corner
  * fixed. Kept inside the page, at least 80 x 80.
