@@ -1,6 +1,7 @@
 // Runs every fixture in the root repo's test/ folder (read unchanged from the
 // sibling path) against this client's implementation of the rule.
 import { penIcon } from '../src/model/penGlyph'
+import { canDisable, enabledPens, readOffList, setToolOff, toolSlots } from '../src/model/toolVisibility'
 import { JSDOM } from 'jsdom'
 import { parseToolIcon, validateToolIcon } from '../src/model/toolIcon'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -631,6 +632,8 @@ const runners: Record<string, (c: Case) => void | Promise<void>> = {
   'pen.palette': penKinds,
   'pen.kinds': penKinds,
   'pen.icon': penIconRunner,
+  'tools.offList': toolsOffListRunner,
+  'tools.slots': toolsSlotsRunner,
   'toolicon.validate': ({ input, expected }) => void expect(validateToolIcon(withDom((input as { svg: string }).svg))).toEqual(expected),
   'toolicon.parse': ({ input, expected }) => void expect(parseToolIcon(withDom((input as { svg: string }).svg))).toEqual(expected),
   'pen.switchKind': ({ input, expected }) => {
@@ -792,6 +795,19 @@ const PENDING: string[] = [
   'favorites.list',
   // Library rules (Story 7.1) arrive with the web stories 7.4, 7.6, 7.8, 7.10.
 ]
+
+function toolsOffListRunner({ input, expected }: Case) {
+  const i = input as { stored?: unknown; set?: { id: string; off: boolean } }
+  let off = readOffList(i.stored)
+  const can = i.set?.off ? { canDisable: canDisable(off, i.set.id) } : {}
+  if (i.set) off = setToolOff(off, i.set.id, i.set.off)
+  expect({ off, enabledPens: enabledPens(off), ...can }).toEqual(expected)
+}
+
+function toolsSlotsRunner({ input, expected }: Case) {
+  const i = input as { slots: string[]; off: unknown; selected: number }
+  expect(toolSlots(i.slots, readOffList(i.off), i.selected)).toEqual(expected)
+}
 
 function penIconRunner({ input, expected }: Case) {
   const i = input as { tool: string; color: string; width: number; texture?: string }
