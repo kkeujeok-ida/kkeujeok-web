@@ -144,7 +144,7 @@
   "privacy.scope.heading": "Permission we ask for",
   "privacy.scope.body": "Kkeujeok asks for one Google Drive permission, drive.file. It only works with files Kkeujeok created and cannot see other files in your Drive.",
   "privacy.noserver.heading": "Servers and data collection",
-  "privacy.noserver.body": "Kkeujeok has no server. It uses no analytics and no crash reporting.",
+  "privacy.noserver.body": "Only when you use the market, the market server stores your account information and what you upload. Notes and Drive tokens are never sent to it. There is no analytics and no crash reporting.",
   "privacy.encryption.heading": "Encryption",
   "privacy.encryption.body": "Kkeujeok does not separately encrypt the note files in your Drive.",
   "privacy.revoke.heading": "Disconnecting and revoking access",

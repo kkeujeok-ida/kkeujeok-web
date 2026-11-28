@@ -144,7 +144,7 @@
   "privacy.scope.heading": "요청하는 권한",
   "privacy.scope.body": "Kkeujeok은 Google Drive 권한 중 drive.file 하나만 요청해요. Kkeujeok이 만든 파일만 다루고, Drive에 있는 다른 파일은 볼 수 없어요.",
   "privacy.noserver.heading": "서버와 수집",
-  "privacy.noserver.body": "Kkeujeok에는 서버가 없어요. 분석 도구와 크래시 리포팅도 쓰지 않아요.",
+  "privacy.noserver.body": "마켓을 쓸 때만 마켓 서버에 계정 정보와 올린 상품을 저장해요. 노트와 Drive 토큰은 보내지 않아요. 분석 도구와 크래시 리포팅은 쓰지 않아요.",
   "privacy.encryption.heading": "암호화",
   "privacy.encryption.body": "Drive 안에 있는 노트 파일은 Kkeujeok이 따로 암호화하지 않아요.",
   "privacy.revoke.heading": "연결 해제와 권한 철회",
