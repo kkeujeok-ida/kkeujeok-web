@@ -55,7 +55,7 @@ export function libraryCoverEntries(index: unknown): CoverEntry[] {
   for (const e of ix.covers as Record<string, any>[]) {
     if (typeof e !== 'object' || e === null) continue
     if (typeof e.id !== 'string' || !/^[a-z][a-z0-9-]{0,31}$/.test(e.id) || out.some((o) => o.id === e.id)) continue
-    if (!nonEmpty(e.name?.ko) || !nonEmpty(e.name?.en) || typeof e.file !== 'string' || !/^[a-z0-9][a-z0-9-]*\.svg$/.test(e.file)) continue
+    if (!nonEmpty(e.name?.ko) || !nonEmpty(e.name?.en) || typeof e.file !== 'string' || !/^[a-z0-9][a-z0-9-]*\.(svg|webp)$/.test(e.file)) continue
     out.push({ id: e.id, name: { ko: e.name.ko, en: e.name.en }, file: e.file })
   }
   return out

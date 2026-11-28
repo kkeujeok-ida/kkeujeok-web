@@ -1,4 +1,4 @@
-// Note covers (Story 7.4, spec library "Covers"): the list comes from the design token index, the pictures are its SVG files.
+// Note covers (Story 7.4, spec library "Covers"): the list comes from the design token index, the pictures are its SVG or WebP files.
 import { useEffect, useId, useReducer, useRef, useState } from 'react'
 import type { ImageHost } from '../../render/imageHost'
 import { useI18n, type Locale } from '../../i18n'
@@ -7,7 +7,7 @@ import { USER_COVER_PREFIX, userCoverAsset } from '../../model/customRules'
 import { UserImageTiles, type UserHost } from './UserImages'
 import index from '../../../design_tokens/covers/index.json'
 
-const urls = import.meta.glob<string>('../../../design_tokens/covers/*.svg', { query: '?url', import: 'default', eager: true })
+const urls = import.meta.glob<string>('../../../design_tokens/covers/*.{svg,webp}', { query: '?url', import: 'default', eager: true })
 const urlOf = (file: string) => urls[`../../../design_tokens/covers/${file}`]
 
 /** The valid index entries that have a picture, in display order. */
