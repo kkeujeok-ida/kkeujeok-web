@@ -8,7 +8,7 @@ const index = JSON.parse(readFileSync(join(dir, 'index.json'), 'utf8'))
 describe('cover assets', () => {
   it('index has version 1 and the covers in order', () => {
     expect(index.version).toBe(1)
-    expect(index.covers.map((c: { id: string }) => c.id)).toEqual(['linen', 'midnight', 'sage', 'coral', 'bear-peek', 'bear', 'cloud', 'little-cloud', 'sprout-hill', 'sprout', 'night-cloud', 'moon', 'mountain', 'blossom', 'pencil', 'ribbon', 'sparkle', 'shooting-star', 'sakura', 'lily', 'galaxy'])
+    expect(index.covers.map((c: { id: string }) => c.id)).toEqual(['linen', 'midnight', 'sage', 'coral', 'bear-peek', 'bear', 'cloud', 'little-cloud', 'sprout-hill', 'sprout', 'night-cloud', 'moon', 'mountain', 'blossom', 'pencil', 'ribbon', 'sparkle', 'shooting-star', 'lily', 'galaxy'])
   })
 
   for (const c of index.covers) {
