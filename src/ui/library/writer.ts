@@ -564,6 +564,15 @@ export class Writer {
     return this.clamp({ scale: v.scale, offsetX: (mode === 'width' ? 0 : v.offsetX) - u.x * v.scale, offsetY: mode === 'width' ? v.offsetY : v.offsetY - u.y * v.scale })
   }
 
+  /** Width fit asked by the user: vertical keeps the document point at the view's vertical middle (as zoom +/- does). */
+  private fitWidthHere(): PageViewport {
+    const to = this.fitFor('width')
+    if (this.isCanvas || this.viewMode.direction !== 'vertical') return to
+    const v = this.anim?.to ?? this.viewport
+    const mid = this.cssH / 2
+    return this.clamp({ ...to, offsetY: mid - ((mid - v.offsetY) / v.scale) * to.scale })
+  }
+
   /** `v` moved so that the current page (unit) starts the view along the page axis. */
   private atStart(v: PageViewport): PageViewport {
     const d = this.slots()
@@ -711,7 +720,7 @@ export class Writer {
   /** Width or whole-page fit; the mode stays until the view is changed by hand. */
   fit(mode: 'width' | 'page'): void {
     if (!this.page || this.busy()) return
-    this.goTo(this.fitFor(mode), mode)
+    this.goTo(mode === 'width' ? this.fitWidthHere() : this.fitFor(mode), mode)
   }
 
   /** Scrolls the view by (dx, dy) CSS px: positive moves right / down over the page. Not under a stroke or drag. */
@@ -2617,7 +2626,7 @@ export class Writer {
   /** Display only: fit width and, on a canvas, rotation 0 together. Nothing when already so. */
   private fitUpright(): void {
     if (!this.page || this.busy()) return
-    const to = this.fitFor('width')
+    const to = this.fitWidthHere()
     const cur = this.anim?.to ?? this.viewport
     const same = (a: number, b: number) => Math.abs(a - b) < 1e-6
     if (same(cur.scale, to.scale) && same(cur.offsetX, to.offsetX) && same(cur.offsetY, to.offsetY) && this.rot === 0) return

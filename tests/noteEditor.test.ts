@@ -1364,6 +1364,24 @@ describe('zoom and pan', () => {
     expect(Number.parseFloat(ys.style.top) + Number.parseFloat(ys.style.height)).toBeCloseTo(100, 3)
   })
 
+  test('Ctrl+0 width fit keeps the scroll place instead of going to the top', async () => {
+    const proto = HTMLCanvasElement.prototype
+    const orig = proto.getBoundingClientRect
+    proto.getBoundingClientRect = () => ({ width: 800, height: 600, left: 0, top: 0, right: 800, bottom: 600, x: 0, y: 0, toJSON() {} }) as DOMRect
+    try {
+      await mountEditor()
+      const top = () => Number.parseFloat(q('.editor-scroll-y > span')!.style.top)
+      wheel({ deltaY: 300 })
+      const before = top()
+      expect(before).toBeGreaterThan(0)
+      key(q('canvas')!, '0', { ctrlKey: true })
+      await flush()
+      expect(top()).toBeCloseTo(before, 1)
+    } finally {
+      proto.getBoundingClientRect = orig
+    }
+  })
+
   test('the toolbar height adds to the room under the page end', async () => {
     const spy = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(60)
     try {
