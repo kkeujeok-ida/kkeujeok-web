@@ -16,10 +16,33 @@ export class MarketError extends Error {
 export interface MarketApi {
   terms(): Promise<{ version: string; accepted: boolean }>
   consent(version: string): Promise<void>
-  me(): Promise<{ nickname: string | null; blocked: boolean }>
+  me(): Promise<{ nickname: string | null; blocked: boolean; usedBytes: number; quotaBytes: number }>
   setNickname(nickname: string): Promise<{ nickname: string }>
   /** `existing`: the server already had this `productId` (200) and changed nothing. */
   upload(product: NewProduct): Promise<{ existing: boolean }>
+  /** Own products, newest first; `cursor` is the previous page's `nextCursor`. */
+  myProducts(cursor?: string): Promise<{ items: Product[]; nextCursor: string | null }>
+  update(productId: string, patch: ProductPatch): Promise<Product>
+  remove(productId: string): Promise<void>
+}
+
+/** The owner's view of a product (spec/market.md). Photo URLs are signed: never stored or logged. */
+export interface Product {
+  productId: string
+  kind: 'brush' | 'paper' | 'cover'
+  title: string
+  description: string
+  status: 'public' | 'hidden'
+  downloads: number
+  likes: number
+  photos: { photoId: string; url: string }[]
+}
+
+/** Only what changed. `photos` is the whole new list: a kept `photoId`, or a new photo. */
+export interface ProductPatch {
+  title?: string
+  description?: string
+  photos?: (string | Blob)[]
 }
 
 export interface NewProduct {
@@ -36,6 +59,12 @@ export interface NewProduct {
 
 /** Up to 7.5 MB over a slow line, then re-encoded by a small server. */
 const UPLOAD_TIMEOUT_MS = 300_000
+
+const photoName = (p: Blob, i: number) => `photo${i + 1}.${p.type === 'image/png' ? 'png' : 'jpg'}`
+const isProduct = (p: unknown) => {
+  const { productId, title, photos } = (p ?? {}) as Partial<Product>
+  return typeof productId === 'string' && typeof title === 'string' && Array.isArray(photos)
+}
 
 /** The Google account of an ID token; a token that cannot be read counts as its own account. */
 function accountOf(token: string): string {
@@ -57,12 +86,12 @@ interface Env {
 export function createMarketApi({ baseUrl, identity, timeoutMs = 90_000 }: Env): MarketApi {
   const base = baseUrl?.trim().replace(/\/+$/, '')
 
-  // Whose data the screen shows: set by reads. A write for anyone else is not sent.
+  // Whose data the screen shows: set by `terms`, which starts every load. Nothing else is sent for anyone else.
   let account: string | null = null
 
   async function send(method: string, path: string, token: string, body?: object, wait = timeoutMs): Promise<Response> {
     const form = body instanceof FormData // the browser writes its Content-Type
-    if (method === 'GET') account = accountOf(token)
+    if (path === '/v1/terms') account = accountOf(token)
     else if (accountOf(token) !== account) throw new MarketError('accountChanged')
     if (globalThis.navigator?.onLine === false) throw new MarketError('offline')
     try {
@@ -90,6 +119,7 @@ export function createMarketApi({ baseUrl, identity, timeoutMs = 90_000 }: Env):
         throw new MarketError('signedOut')
       }
     }
+    if (res.status === 204) return {}
     const json = (await res.json().catch(() => null)) as (Record<string, unknown> & { error?: { code?: unknown; field?: unknown } }) | null
     if (res.ok && json) return { ...json, httpStatus: res.status }
     const code = json?.error?.code
@@ -111,9 +141,9 @@ export function createMarketApi({ baseUrl, identity, timeoutMs = 90_000 }: Env):
       await call('POST', '/v1/terms/consent', { version })
     },
     async me() {
-      const { nickname, blocked } = await call('GET', '/v1/me')
+      const { nickname, blocked, usedBytes, quotaBytes } = await call('GET', '/v1/me')
       check(nickname === null || typeof nickname === 'string')
-      return { nickname: nickname as string | null, blocked: blocked === true }
+      return { nickname: nickname as string | null, blocked: blocked === true, usedBytes: Number(usedBytes) || 0, quotaBytes: Number(quotaBytes) || 209_715_200 }
     },
     async setNickname(value) {
       const { nickname } = await call('PUT', '/v1/me/nickname', { nickname: value })
@@ -124,10 +154,26 @@ export function createMarketApi({ baseUrl, identity, timeoutMs = 90_000 }: Env):
       const form = new FormData()
       form.append('meta', JSON.stringify(meta))
       form.append('file', file, fileName)
-      photos.forEach((p, i) => form.append('photos', p, `photo${i + 1}.${p.type === 'image/png' ? 'png' : 'jpg'}`))
+      photos.forEach((p, i) => form.append('photos', p, photoName(p, i)))
       const { productId, httpStatus } = await call('POST', '/v1/products', form, UPLOAD_TIMEOUT_MS)
       check(typeof productId === 'string')
       return { existing: httpStatus === 200 }
+    },
+    async myProducts(cursor) {
+      const { items, nextCursor } = await call('GET', `/v1/me/products${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`)
+      check(Array.isArray(items) && items.every(isProduct) && (nextCursor === null || typeof nextCursor === 'string'))
+      return { items: items as Product[], nextCursor: nextCursor as string | null }
+    },
+    async update(productId, { photos, ...meta }) {
+      const form = new FormData()
+      form.append('meta', JSON.stringify({ ...meta, ...(photos && { photos: photos.map((p) => (typeof p === 'string' ? p : null)) }) }))
+      photos?.filter((p) => typeof p !== 'string').forEach((p, i) => form.append('photos', p, photoName(p, i)))
+      const product = await call('PATCH', `/v1/products/${encodeURIComponent(productId)}`, form, UPLOAD_TIMEOUT_MS)
+      check(isProduct(product))
+      return product as unknown as Product
+    },
+    async remove(productId) {
+      await call('DELETE', `/v1/products/${encodeURIComponent(productId)}`)
     },
   }
 }

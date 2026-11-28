@@ -1,5 +1,6 @@
 // Story 64.10: the upload popup (spec/market.md `POST /v1/products`). Everything entered stays through a
 // failure, and one popup keeps one `productId`, so a retry cannot make a second product.
+// Story 64.12: with `edit`, the same popup changes title, description and photos (`PATCH`).
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react'
 import { fmt, useI18n, type Key } from '../i18n'
 import { newId } from '../model/ids'
@@ -7,7 +8,7 @@ import { sharedBrushPresets } from '../storage/brushPresets'
 import { userAssets } from '../storage/userAssets'
 import { sharedAssetStore } from '../sync/imageWiring'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
-import { MarketError, type MarketApi } from './api'
+import { MarketError, type MarketApi, type Product, type ProductPatch } from './api'
 import type { MarketIdentity } from './identity'
 import { shrinkPhoto } from './photos'
 import { SignInButton } from './SignInButton'
@@ -16,6 +17,17 @@ import { marketText } from './validation'
 
 /** The history entry of the open popup. */
 export const UPLOAD_HISTORY = { marketUpload: true }
+
+export interface Edit {
+  product: Product
+  /** The history entry to restore when back is refused. */
+  history: object
+  onSaved: (product: Product) => void
+  /** The product is no longer there. */
+  onGone: () => void
+  /** `badRequest`: the product may have changed since the list was read (a stale `photoId`). */
+  onRejected: () => void
+}
 
 const KINDS: Kind[] = ['brush', 'paper', 'cover']
 const MAX_PHOTOS = 5
@@ -36,9 +48,11 @@ export function uploadErrorKey(code: string): Key {
   return 'market.failed'
 }
 
-function Thumb({ source, alt }: { source: Blob | string; alt: string }) {
+/** `source` is a blob or an asset hash; a photo already on the server has a signed `url` instead. */
+function Thumb({ source, url: remote, alt }: { source?: Blob | string | undefined; url?: string | undefined; alt: string }) {
   const [url, setUrl] = useState('')
   useEffect(() => {
+    if (source === undefined) return
     let made = ''
     let gone = false
     void (async () => {
@@ -50,19 +64,21 @@ function Thumb({ source, alt }: { source: Blob | string; alt: string }) {
       if (made) URL.revokeObjectURL(made)
     }
   }, [source])
-  return url ? <img className="market-thumb" src={url} alt={alt} /> : <span className="market-thumb" role="img" aria-label={alt} />
+  const src = remote ?? url
+  return src ? <img className="market-thumb" src={src} alt={alt} /> : <span className="market-thumb" role="img" aria-label={alt} />
 }
 
 interface Props {
   api: MarketApi
   identity: MarketIdentity
+  edit?: Edit
   /** `unapplied`: an earlier send had been published, so the later changes are not in it. */
-  onDone: (unapplied: boolean) => void
+  onDone?: (unapplied: boolean) => void
   /** `stale`: the screen behind must load again. */
   onClose: (stale?: boolean) => void
 }
 
-export function UploadDialog({ api, identity, onDone, onClose }: Props) {
+export function UploadDialog({ api, identity, edit, onDone, onClose }: Props) {
   const { t } = useI18n()
   const [kind, setKind] = useState<Kind>('brush')
   const [presets] = useState(() => sharedBrushPresets().read())
@@ -70,9 +86,12 @@ export function UploadDialog({ api, identity, onDone, onClose }: Props) {
   const [choice, setChoice] = useState('')
   const [item, setItem] = useState<Item | null>(null)
   const [itemError, setItemError] = useState<ItemError | null>(null)
-  const [title, setTitle] = useState('')
-  const [description, setDescription] = useState('')
-  const [photos, setPhotos] = useState<{ id: string; blob: Blob }[]>([])
+  /** What an edit started from. */
+  const [before] = useState(() => edit?.product)
+  const [title, setTitle] = useState(before?.title ?? '')
+  const [description, setDescription] = useState(before?.description ?? '')
+  /** A photo without a `blob` is one the server has: `id` is its `photoId`. */
+  const [photos, setPhotos] = useState<{ id: string; blob?: Blob }[]>(() => before?.photos.map((p) => ({ id: p.photoId })) ?? [])
   const [photoError, setPhotoError] = useState('')
   const [shrinking, setShrinking] = useState(0)
   const [rights, setRights] = useState(false)
@@ -93,13 +112,16 @@ export function UploadDialog({ api, identity, onDone, onClose }: Props) {
   const alive = useRef(true)
   useEffect(() => {
     alive.current = true
-    box.current?.querySelector<HTMLInputElement>('input:checked')?.focus()
+    box.current?.querySelector<HTMLInputElement>('input:checked, .market-title-input')?.focus()
     return () => void (alive.current = false)
   }, [])
   const token = useSyncExternalStore(identity.subscribe, identity.getToken)
   const needsSignIn = error?.code === 'signedOut' && !token
 
-  const dirty = choice !== '' || title !== '' || description !== '' || photos.length > 0 || shrinking > 0 || rights
+  const photosChanged = !!before && (photos.length !== before.photos.length || photos.some((p, i) => p.id !== before.photos[i]!.photoId))
+  const dirty = before
+    ? title !== before.title || description !== before.description || photosChanged || shrinking > 0
+    : choice !== '' || title !== '' || description !== '' || photos.length > 0 || shrinking > 0 || rights
   const close = () => onClose(stale.current)
   const requestClose = () => {
     if (!dirty) return close()
@@ -113,7 +135,7 @@ export function UploadDialog({ api, identity, onDone, onClose }: Props) {
   useEffect(() => {
     // The browser's back has already left the popup's entry: put it back while we ask.
     const onPop = () => {
-      if (dirty) window.history.pushState(UPLOAD_HISTORY, '')
+      if (dirty) window.history.pushState(edit?.history ?? UPLOAD_HISTORY, '')
       if (!asking) requestClose()
     }
     // A reload or a closed tab asks too.
@@ -163,25 +185,38 @@ export function UploadDialog({ api, identity, onDone, onClose }: Props) {
     }
   }
 
-  const ready = item !== null && title.trim() !== '' && photos.length > 0 && shrinking === 0 && rights
+  const ready = title.trim() !== '' && photos.length > 0 && shrinking === 0 && (before ? dirty : item !== null && rights)
   async function publish() {
     if (!ready || busy) return
     const name = marketText({ fn: 'title', value: title })
     if (!name.ok) return setError({ code: name.error })
     const text = marketText({ fn: 'description', value: description })
     if (!text.ok) return setError({ code: text.error })
-    const sending = [kind, item.file, name.value, text.value, ...photos.map((p) => p.blob)]
+    const patch: ProductPatch = {
+      ...(name.value !== before?.title && { title: name.value }),
+      ...(text.value !== before?.description && { description: text.value }),
+      ...(photosChanged && { photos: photos.map((p) => p.blob ?? p.id) }),
+    }
+    if (before && Object.keys(patch).length === 0) return close() // only spaces around the title
+    const sending = [kind, item?.file, name.value, text.value, ...photos.map((p) => p.blob)]
     const first = (firstSent.current ??= sending)
     const changed = first.length !== sending.length || first.some((v, i) => v !== sending[i])
     submitButton.current?.focus() // the fields are disabled next: focus inside them would fall out of the popup
     setBusy(true)
     setError(null)
     try {
-      const { existing } = await api.upload({ productId: productId.current, kind, title: name.value, description: text.value, rightsConfirmed: rights, ...item, photos: photos.map((p) => p.blob) })
-      if (alive.current) onDone(existing && changed)
+      if (edit) {
+        const saved = await api.update(edit.product.productId, patch)
+        if (alive.current) edit.onSaved(saved)
+        return
+      }
+      const { existing } = await api.upload({ productId: productId.current, kind, title: name.value, description: text.value, rightsConfirmed: rights, ...item!, photos: photos.map((p) => p.blob!) })
+      if (alive.current) onDone?.(existing && changed)
     } catch (e) {
       if (!alive.current) return
       const code = e instanceof MarketError ? e.code : 'failed'
+      if (edit && (code === 'notFound' || code === 'notOwner')) return edit.onGone()
+      if (code === 'badRequest') edit?.onRejected()
       if (code === 'productIdTaken') {
         productId.current = newId() // that id can never succeed
         firstSent.current = null
@@ -226,56 +261,60 @@ export function UploadDialog({ api, identity, onDone, onClose }: Props) {
         <form ref={box} className="market-popup" role="dialog" aria-modal="true" aria-labelledby="market-upload-title" onSubmit={(e) => (e.preventDefault(), void publish())}>
           <div className="market-popup-head">
             <h2 id="market-upload-title" className="dialog-title">
-              {t('market.upload')}
+              {t(edit ? 'market.mine.edit' : 'market.upload')}
             </h2>
             <button type="button" className="btn" aria-label={t('market.upload.close')} onClick={requestClose}>
               <span aria-hidden="true">×</span>
             </button>
           </div>
           <fieldset className="market-fields" disabled={busy}>
-            <fieldset>
-              <legend>{t('market.upload.kind')}</legend>
-              <div className="market-choices">
-                {KINDS.map((k) => (
-                  <label key={k} className="market-choice">
-                    <input type="radio" name="market-kind" checked={kind === k} onChange={() => changeKind(k)} />
-                    {t(`market.upload.kind.${k}`)}
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-            <fieldset>
-              <legend>{t('market.upload.item')}</legend>
-              <div className="market-choices">
-                {appItems.map((a) => (
-                  <label key={a.id} className="market-choice">
-                    <input type="radio" name="market-item" checked={choice === a.id} onChange={() => void choose(a.id, a.make)} />
-                    {a.hash && <Thumb source={a.hash} alt="" />}
-                    {a.label}
-                  </label>
-                ))}
-                {appItems.length === 0 && <span>{t('market.upload.noItems')}</span>}
-                <input
-                  ref={fileInput}
-                  type="file"
-                  className="market-file"
-                  accept={kind === 'brush' ? '.kkjbrush' : 'image/png,image/jpeg'}
-                  hidden
-                  onChange={(e) => {
-                    const f = e.target.files?.[0]
-                    if (f) void choose('file', () => pickedItem(kind, f))
-                    e.target.value = ''
-                  }}
-                />
-                <button type="button" className="btn" onClick={() => fileInput.current?.click()}>
-                  {t('market.upload.pickFile')}
-                </button>
-              </div>
-              {choice === 'file' && item && <p>{fmt(t('market.upload.picked'), { name: item.fileName })}</p>}
-              <div aria-live="polite" className="dialog-error">
-                {itemError && words(itemError)}
-              </div>
-            </fieldset>
+            {!edit && (
+              <>
+                <fieldset>
+                  <legend>{t('market.upload.kind')}</legend>
+                  <div className="market-choices">
+                    {KINDS.map((k) => (
+                      <label key={k} className="market-choice">
+                        <input type="radio" name="market-kind" checked={kind === k} onChange={() => changeKind(k)} />
+                        {t(`market.upload.kind.${k}`)}
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+                <fieldset>
+                  <legend>{t('market.upload.item')}</legend>
+                  <div className="market-choices">
+                    {appItems.map((a) => (
+                      <label key={a.id} className="market-choice">
+                        <input type="radio" name="market-item" checked={choice === a.id} onChange={() => void choose(a.id, a.make)} />
+                        {a.hash && <Thumb source={a.hash} alt="" />}
+                        {a.label}
+                      </label>
+                    ))}
+                    {appItems.length === 0 && <span>{t('market.upload.noItems')}</span>}
+                    <input
+                      ref={fileInput}
+                      type="file"
+                      className="market-file"
+                      accept={kind === 'brush' ? '.kkjbrush' : 'image/png,image/jpeg'}
+                      hidden
+                      onChange={(e) => {
+                        const f = e.target.files?.[0]
+                        if (f) void choose('file', () => pickedItem(kind, f))
+                        e.target.value = ''
+                      }}
+                    />
+                    <button type="button" className="btn" onClick={() => fileInput.current?.click()}>
+                      {t('market.upload.pickFile')}
+                    </button>
+                  </div>
+                  {choice === 'file' && item && <p>{fmt(t('market.upload.picked'), { name: item.fileName })}</p>}
+                  <div aria-live="polite" className="dialog-error">
+                    {itemError && words(itemError)}
+                  </div>
+                </fieldset>
+              </>
+            )}
             <label className="field">
               <span>{t('market.upload.name')}</span>
               <input className="field-input market-title-input" value={title} required autoComplete="off" onChange={(e) => (setTitle(e.target.value), setError(null))} />
@@ -297,7 +336,7 @@ export function UploadDialog({ api, identity, onDone, onClose }: Props) {
               <div className="market-choices">
                 {photos.map((p, i) => (
                   <span key={p.id} className="market-choice">
-                    <Thumb source={p.blob} alt={fmt(t('market.upload.photoAlt'), { title, n: i + 1, m: photos.length })} />
+                    <Thumb source={p.blob} url={edit?.product.photos.find((x) => x.photoId === p.id)?.url} alt={fmt(t('market.upload.photoAlt'), { title, n: i + 1, m: photos.length })} />
                     <button type="button" className="btn" aria-label={fmt(t('market.upload.removePhoto'), { n: i + 1 })} onClick={() => (addPhotoButton.current?.focus(), setPhotos(photos.filter((x) => x !== p)), setPhotoError(''))}>
                       <span aria-hidden="true">×</span>
                     </button>
@@ -331,32 +370,34 @@ export function UploadDialog({ api, identity, onDone, onClose }: Props) {
                 {photoError && <div className="dialog-error">{t(uploadErrorKey(photoError))}</div>}
               </div>
             </fieldset>
-            <label className="market-choice">
-              <input type="checkbox" checked={rights} onChange={(e) => (setRights(e.target.checked), setError(null))} />
-              {t('market.upload.rights')}
-            </label>
+            {!edit && (
+              <label className="market-choice">
+                <input type="checkbox" checked={rights} onChange={(e) => (setRights(e.target.checked), setError(null))} />
+                {t('market.upload.rights')}
+              </label>
+            )}
           </fieldset>
           <div role="alert" className="dialog-error">
             {error &&
               (error.code !== 'signedOut' || needsSignIn) &&
-              (error.field === 'photos' ? fmt(t('market.upload.photoError'), { message: t(uploadErrorKey(error.code)) }) : t(uploadErrorKey(error.code)))}
+              (error.field === 'photos' ? fmt(t('market.upload.photoError'), { message: t(uploadErrorKey(error.code)) }) : t(edit && error.code === 'rateLimited' ? 'market.error.rateLimited' : uploadErrorKey(error.code)))}
           </div>
           {needsSignIn && <SignInButton identity={identity} />}
           <div role="status">
             {busy && (
               <>
-                {t('market.upload.publishing')} <progress aria-label={t('market.upload.publishing')} />
+                {t(edit ? 'market.mine.saving' : 'market.upload.publishing')} <progress aria-label={t(edit ? 'market.mine.saving' : 'market.upload.publishing')} />
               </>
             )}
           </div>
           <button ref={submitButton} type="submit" className="btn btn-primary" aria-disabled={!ready || busy} aria-busy={busy}>
-            {t('market.upload.publish')}
+            {t(edit ? 'folder.save' : 'market.upload.publish')}
           </button>
         </form>
       </div>
       {asking && (
         <ConfirmDialog
-          body={t(busy ? 'market.upload.discardBusy' : 'market.upload.discard')}
+          body={t(busy ? (edit ? 'market.mine.discardBusy' : 'market.upload.discardBusy') : 'market.upload.discard')}
           confirmLabel={t('market.upload.close')}
           cancelLabel={t('market.upload.keep')}
           onConfirm={close}

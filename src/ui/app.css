@@ -4341,3 +4341,100 @@ input[type='range'] {
 .market-popup > .btn-primary[aria-disabled='true'][aria-busy='false'] {
   cursor: default;
 }
+
+/* Story 64.12: my products */
+.market-mine {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-4);
+  padding-top: var(--spacing-4);
+}
+
+.market-mine p {
+  margin: 0;
+}
+
+/* Five columns on a landscape tablet, fewer as the width shrinks. */
+.market-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(max(224px, (100% - 4 * var(--spacing-5)) / 5), 1fr));
+  gap: var(--spacing-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.market-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-1);
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.market-card-image {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border: 1px solid var(--color-border-hairline);
+  border-radius: var(--rounded-md);
+  background: var(--color-surface-sunken);
+  object-fit: cover;
+}
+
+.market-card-title {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.market-card-meta {
+  color: var(--color-ink-secondary);
+}
+
+.market-detail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-5);
+}
+
+.market-gallery {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.market-gallery > img {
+  object-fit: contain;
+}
+
+.market-gallery .btn {
+  padding: 0;
+}
+
+.market-gallery .btn[aria-pressed='true'] {
+  outline: 2px solid var(--color-accent-text);
+}
+
+.market-info {
+  display: flex;
+  flex: 0 1 380px;
+  flex-direction: column;
+  gap: var(--spacing-3);
+}
+
+.market-info p {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.market-more {
+  align-self: center;
+}

@@ -1,10 +1,12 @@
-// Story 64.8: the market screen (`#/market`): sign-in, terms gate, top bar and profile menu; 64.10: [+] upload.
+// Story 64.8: the market screen (`#/market`): sign-in, terms gate, top bar and profile menu; 64.10: [+] upload;
+// 64.12: my products.
 // The server is called only while this screen is open.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useI18n } from '../i18n'
 import { SNACKBAR_MS } from '../ui/snackbar'
 import { MarketError, marketApi, type MarketApi } from './api'
 import { marketIdentity, type MarketIdentity } from './identity'
+import { MINE_HISTORY, MyProducts } from './MyProducts'
 import { NicknameDialog } from './NicknameDialog'
 import { SignInButton } from './SignInButton'
 import { UPLOAD_HISTORY, UploadDialog } from './UploadDialog'
@@ -31,6 +33,18 @@ export function MarketScreen({ onBack, api = marketApi, identity = marketIdentit
   // Where the nickname dialog was opened from; `upload` goes on to the upload popup.
   const [renaming, setRenaming] = useState<false | 'menu' | 'upload'>(false)
   const [uploading, setUploading] = useState(false)
+  // My products has a history entry of its own: the browser's back returns to the market.
+  const [mine, setMine] = useState(false)
+  useEffect(() => {
+    if (!mine) return
+    const onPop = () => {
+      if (window.history.state?.marketMine) return
+      setMine(false)
+      title.current?.focus()
+    }
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [mine])
   const [notice, setNotice] = useState('')
   useEffect(() => {
     if (!notice) return
@@ -107,6 +121,13 @@ export function MarketScreen({ onBack, api = marketApi, identity = marketIdentit
     plus.current?.focus()
     if (stale) void load()
   }
+  const openMine = () => {
+    setMenu(false)
+    title.current?.focus()
+    if (mine) return
+    window.history.pushState(MINE_HISTORY, '')
+    setMine(true)
+  }
   // The Korean pages are at the root, the English ones under /en/.
   const prefix = locale === 'ko' ? '' : '/en'
   const page = (path: 'terms' | 'privacy', label: string, className?: string) => (
@@ -118,13 +139,13 @@ export function MarketScreen({ onBack, api = marketApi, identity = marketIdentit
   return (
     <main className="market" aria-labelledby="market-title">
       <header className="market-bar">
-        <button type="button" className="btn" aria-label={t('market.back')} onClick={onBack}>
+        <button type="button" className="btn" aria-label={t(mine ? 'market.mine.back' : 'market.back')} onClick={() => (mine ? window.history.back() : onBack())}>
           <span aria-hidden="true">←</span>
         </button>
         <h1 id="market-title" ref={title} tabIndex={-1} className="library-heading">
-          {t('market.title')}
+          {t(mine ? 'market.mine' : 'market.title')}
         </h1>
-        {phase.at === 'ready' && (
+        {phase.at === 'ready' && !mine && (
           <button
             ref={plus}
             type="button"
@@ -155,6 +176,9 @@ export function MarketScreen({ onBack, api = marketApi, identity = marketIdentit
             </button>
             {menu && (
               <div className="market-menu">
+                <button type="button" className="btn" onClick={openMine}>
+                  {t('market.mine')}
+                </button>
                 <button type="button" className="btn" onClick={() => (setMenu(false), setRenaming('menu'))}>
                   {t('market.changeNickname')}
                 </button>
@@ -168,6 +192,10 @@ export function MarketScreen({ onBack, api = marketApi, identity = marketIdentit
         <p id="market-blocked" className="market-blocked">
           {t('market.error.blocked')}
         </p>
+      )}
+
+      {mine && phase.at === 'ready' && (
+        <MyProducts api={api} identity={identity} heading={title} notify={setNotice} onSignedOut={() => setPhase({ at: 'signIn' })} onStale={() => void load()} />
       )}
 
       {phase.at === 'signIn' && (
