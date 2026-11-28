@@ -1036,19 +1036,25 @@ h1 {
 
 .pen-toolbar.is-vertical .pen-nib {
   top: calc(50% - 14.4px - 3px);
-  left: -1.6px;
+  left: 3.4px;
   transform: rotate(-90deg);
   transition: left var(--components-pen-slot-selected-duration) var(--components-pen-slot-selected-easing);
 }
 
 .pen-toolbar.is-vertical .pen-slot-selected .pen-nib {
   top: calc(50% - 14.4px - 3px);
-  left: calc(-1.6px + var(--components-pen-slot-selected-offset));
+  left: calc(3.4px + var(--components-pen-slot-selected-offset));
 }
 
 .pen-toolbar.is-vertical .pen-width {
+  bottom: 3px;
   left: 22px;
   right: auto;
+  transition: left var(--components-pen-slot-selected-duration) var(--components-pen-slot-selected-easing);
+}
+
+.pen-toolbar.is-vertical .pen-slot-selected .pen-width {
+  left: calc(22px + var(--components-pen-slot-selected-offset));
 }
 
 .pen-toolbar.is-vertical .pen-caret {
@@ -1072,16 +1078,26 @@ h1 {
 }
 
 .pen-toolbar.is-vertical.from-right .pen-nib {
-  right: -1.6px;
+  right: 3.4px;
+  transition: right var(--components-pen-slot-selected-duration) var(--components-pen-slot-selected-easing);
 }
 
 .pen-toolbar.is-vertical.from-right .pen-slot-selected .pen-nib {
-  right: calc(-1.6px + var(--components-pen-slot-selected-offset));
+  right: calc(3.4px + var(--components-pen-slot-selected-offset));
+}
+
+.pen-toolbar.is-vertical.from-right .pen-width,
+.pen-toolbar.is-vertical.from-right .pen-slot-selected .pen-width {
+  left: auto;
+  transition: right var(--components-pen-slot-selected-duration) var(--components-pen-slot-selected-easing);
 }
 
 .pen-toolbar.is-vertical.from-right .pen-width {
-  left: auto;
   right: 22px;
+}
+
+.pen-toolbar.is-vertical.from-right .pen-slot-selected .pen-width {
+  right: calc(22px + var(--components-pen-slot-selected-offset));
 }
 
 .pen-toolbar.is-vertical.from-right .pen-underline {
@@ -1271,7 +1287,7 @@ h1 {
 
 .pen-nib {
   position: absolute;
-  top: calc(var(--spacing-2) * -1);
+  top: -3px;
   left: 50%;
   width: 19.2px;
   height: 28.8px;
@@ -1281,14 +1297,7 @@ h1 {
 }
 
 .pen-slot-selected .pen-nib {
-  top: calc(var(--spacing-2) * -1 + var(--components-pen-slot-selected-offset));
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .pen-nib,
-  .pen-toolbar.is-vertical .pen-nib {
-    transition: none;
-  }
+  top: calc(-3px + var(--components-pen-slot-selected-offset));
 }
 
 /* Width number at the nib's lower right (spec/tool-icons.md). */
@@ -1299,7 +1308,8 @@ h1 {
 
 .pen-width {
   position: absolute;
-  bottom: 3px;
+  bottom: calc(3px + var(--components-pen-slot-selected-offset));
+  transition: bottom var(--components-pen-slot-selected-duration) var(--components-pen-slot-selected-easing);
   right: 2px;
   font-size: 9px;
   font-weight: 600;
@@ -1307,6 +1317,22 @@ h1 {
   line-height: 1;
   color: var(--color-ink-primary);
   pointer-events: none;
+}
+
+.pen-slot-selected .pen-width {
+  bottom: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pen-nib,
+  .pen-width,
+  .pen-toolbar.is-vertical .pen-nib,
+  .pen-toolbar.is-vertical .pen-width,
+  .pen-toolbar.is-vertical.from-right .pen-nib,
+  .pen-toolbar.is-vertical.from-right .pen-width,
+  .pen-toolbar.is-vertical.from-right .pen-slot-selected .pen-width {
+    transition: none;
+  }
 }
 
 .pen-caret {
