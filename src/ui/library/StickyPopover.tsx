@@ -31,10 +31,10 @@ export function StickyPopover({ color, anchor, onColor, onDelete, onClose }: {
       <h2 id={titleId} className="pen-popover-title">
         {t('editor.stickyOptions')}
       </h2>
-      <div className="pen-tool-switch" role="radiogroup" aria-label={t('editor.stickyColorGroup')}>
+      <div className="pen-palette" role="radiogroup" aria-label={t('editor.stickyColorGroup')} style={{ gridTemplateColumns: `repeat(${STICKY_COLORS.length}, var(--pen-cell-width))` }}>
         {STICKY_COLORS.map(([name, c]) => (
-          <button key={c} ref={c === checked ? first : undefined} type="button" role="radio" aria-checked={now === c} aria-label={t(`editor.color.${name}`)} title={t(`editor.color.${name}`)} tabIndex={c === checked ? 0 : -1} onKeyDown={onKey} onClick={() => c !== now && onColor(c) && setNow(c)}>
-            <span aria-hidden="true" style={{ display: 'inline-block', width: 20, height: 20, borderRadius: '50%', background: c, border: '1px solid rgba(0,0,0,0.35)', verticalAlign: 'middle' }} />
+          <button key={c} ref={c === checked ? first : undefined} type="button" role="radio" className="pen-color-cell" aria-checked={now === c} aria-label={t(`editor.color.${name}`)} title={t(`editor.color.${name}`)} tabIndex={c === checked ? 0 : -1} onKeyDown={onKey} onClick={() => c !== now && onColor(c) && setNow(c)}>
+            <span aria-hidden="true" className="pen-swatch" style={{ background: c }} />
           </button>
         ))}
       </div>

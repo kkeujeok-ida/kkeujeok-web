@@ -737,7 +737,6 @@ function paintStickyControls(ctx: CanvasRenderingContext2D, s: Sticky) {
     ctx.arc(x, my, r, 0, Math.PI * 2)
     ctx.fill()
   }
-  dot(mx, 8, 'rgba(0,0,0,0.1)')
   for (const dx of [-4, 0, 4]) dot(mx + dx, 1.2, 'rgba(0,0,0,0.55)')
   ctx.strokeStyle = 'rgba(0,0,0,0.35)'
   ctx.lineWidth = 1.5

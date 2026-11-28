@@ -30,7 +30,8 @@ test('hit test: top note first, ⋯ before a corner, body, malformed', () => {
     const h = stickyHit(els, x, y, 16)
     return h && [h.sticky.id, h.part]
   }
-  expect(at(120, 12)).toEqual(['top', 'band'])
+  expect(at(120, 11)).toEqual(['top', 'band'])
+  expect(at(120, 12)).toEqual(['top', 'body'])
   expect(at(250, 8)).toEqual(['top', 'more'])
   expect(at(270, -10)).toEqual(['top', 'topRight'])
   expect(at(180, 80)).toEqual(['top', 'body'])

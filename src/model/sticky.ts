@@ -2,7 +2,9 @@
 import { STICKY_MIN, isValidSticky, type Sticky } from './note'
 
 export const STICKY_SIZE = 160
-export const STICKY_BAND = 24
+export const STICKY_BAND = 6
+/** The band is dragged this far down from the top, in screen px (never less than the drawn band). */
+export const STICKY_BAND_HIT_PX = 12
 export const STICKY_DEFAULT_COLOR = '#fff3a6'
 /** (color name, stored value), in the order shown. */
 export const STICKY_COLORS = [
@@ -22,7 +24,7 @@ export type StickyRect = { x: number; y: number; width: number; height: number }
 export const stickyRect = ({ x, y, width, height }: StickyRect): StickyRect => ({ x, y, width, height })
 
 /** Centre of the ⋯ button. */
-export const stickyMoreCenter = (r: StickyRect): [number, number] => [r.x + r.width - 18, r.y + 12]
+export const stickyMoreCenter = (r: StickyRect): [number, number] => [r.x + r.width - 18, r.y + STICKY_BAND / 2]
 
 const inside = (r: StickyRect, x: number, y: number) => x >= r.x && y >= r.y && x < r.x + r.width && y < r.y + r.height
 
@@ -42,7 +44,7 @@ export function stickyHit(elements: readonly unknown[], x: number, y: number, sl
       : near(s.x, bottom) ? 'bottomLeft'
       : near(right, bottom) ? 'bottomRight'
       : !inside(s, x, y) ? null
-      : y < s.y + STICKY_BAND ? 'band' : 'body'
+      : y < s.y + Math.max(STICKY_BAND, (slack * STICKY_BAND_HIT_PX) / STICKY_HIT_PX) ? 'band' : 'body'
     if (part) return { sticky: s, part }
   }
   return null

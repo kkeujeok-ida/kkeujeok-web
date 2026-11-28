@@ -37,10 +37,10 @@ export function LaserPopover({ mode, color, anchor, onChange, onClose }: LaserSe
           </button>
         ))}
       </div>
-      <div className="pen-tool-switch" role="radiogroup" aria-label={t('editor.laserColorGroup')}>
+      <div className="pen-palette" role="radiogroup" aria-label={t('editor.laserColorGroup')} style={{ gridTemplateColumns: `repeat(${COLORS.length}, var(--pen-cell-width))` }}>
         {COLORS.map((c) => (
-          <button key={c} type="button" role="radio" aria-checked={color === c} aria-label={t(`editor.color.${c}`)} title={t(`editor.color.${c}`)} tabIndex={color === c ? 0 : -1} onKeyDown={onKey} onClick={() => onChange({ color: c })}>
-            <span aria-hidden="true" style={{ display: 'inline-block', width: 20, height: 20, borderRadius: '50%', background: LASER_COLORS[c], verticalAlign: 'middle' }} />
+          <button key={c} type="button" role="radio" className="pen-color-cell" aria-checked={color === c} aria-label={t(`editor.color.${c}`)} title={t(`editor.color.${c}`)} tabIndex={color === c ? 0 : -1} onKeyDown={onKey} onClick={() => onChange({ color: c })}>
+            <span aria-hidden="true" className="pen-swatch" style={{ background: LASER_COLORS[c] }} />
           </button>
         ))}
       </div>
