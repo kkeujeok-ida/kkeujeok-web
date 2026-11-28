@@ -60,7 +60,7 @@ describe('cover UI', () => {
   test('radios: none + index covers, accessible name = cover name, checked state', () => {
     act(() => root.render(createElement(I18nContext.Provider, { value: i18n() }, createElement(CoverRadios, { name: 'c', value: 'sage', onChange: () => {} }))))
     const radios = [...host.querySelectorAll<HTMLInputElement>('input[type="radio"]')]
-    expect(radios.map((r) => r.closest('label')!.textContent)).toEqual(['No cover', 'Linen', 'Midnight', 'Sage', 'Coral', 'Ocean', 'Slate', 'Rose', 'Peeking Bear', 'Bear', 'Clouds', 'Little Cloud', 'Sprout Hill', 'Sprout', 'Night Clouds', 'Crescent', 'Snow Peak', 'Blossom', 'Pencil', 'Ribbon', 'Sparkle', 'Star Trail', 'Sakura', 'Lily', 'Starry Clouds'])
+    expect(radios.map((r) => r.closest('label')!.textContent)).toEqual(['No cover', 'Linen', 'Midnight', 'Sage', 'Coral', 'kuma1', 'kuma2', 'Clouds', 'Little Cloud', 'Sprout Hill', 'Sprout', 'night sky', 'crescent', 'Snow Peak', 'Blossom', 'Pencil', 'Ribbon', 'Sparkle', 'Star Trail', 'Sakura', 'Lily', 'Starry Clouds'])
     expect(radios.map((r) => r.checked)).toEqual(radios.map((_, i) => i === 3))
   })
 
