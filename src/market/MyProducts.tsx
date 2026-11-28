@@ -222,6 +222,27 @@ export function MyProducts({ api, identity, heading, notify, onSignedOut, onStal
   )
 }
 
+/** The large photo and, with two or more, the thumbnail row. */
+export function Gallery({ photos, alt, onBroken }: { photos: Product['photos']; alt: (n: number) => string; onBroken: () => void }) {
+  const { t } = useI18n()
+  const [shown, setShown] = useState(0)
+  const photo = photos[shown] ?? photos[0]
+  return (
+    <div className="market-gallery">
+      {photo && <img key={photo.url} className="market-card-image" src={photo.url} alt={alt(photos.indexOf(photo))} onError={onBroken} />}
+      {photos.length > 1 && (
+        <div className="market-choices">
+          {photos.map((p, i) => (
+            <button key={p.photoId} type="button" className="btn" aria-label={fmt(t('market.mine.showPhoto'), { n: i + 1 })} aria-pressed={p === photo} onClick={() => setShown(i)}>
+              <img key={p.url} className="market-thumb" src={p.url} alt="" onError={onBroken} />
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
 interface DetailProps {
   product: Product
   api: MarketApi
@@ -241,7 +262,6 @@ interface DetailProps {
 // Modal, focus trapped; ×, outside click, Esc and back close it.
 function Detail({ product, api, blocked, counts, alt, retryPhotos, onBroken, onEdit, onClose, onDeleted, onGone, onFail }: DetailProps) {
   const { t } = useI18n()
-  const [shown, setShown] = useState(0)
   const [asking, setAsking] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -261,7 +281,6 @@ function Detail({ product, api, blocked, counts, alt, retryPhotos, onBroken, onE
     return () => window.removeEventListener('popstate', onPop)
   })
 
-  const photo = product.photos[shown] ?? product.photos[0]
   async function destroy() {
     setBusy(true)
     setError('')
@@ -317,18 +336,7 @@ function Detail({ product, api, blocked, counts, alt, retryPhotos, onBroken, onE
           </div>
           {retryPhotos}
           <div className="market-detail">
-            <div className="market-gallery">
-              {photo && <img key={photo.url} className="market-card-image" src={photo.url} alt={alt(product.photos.indexOf(photo))} onError={onBroken} />}
-              {product.photos.length > 1 && (
-                <div className="market-choices">
-                  {product.photos.map((p, i) => (
-                    <button key={p.photoId} type="button" className="btn" aria-label={fmt(t('market.mine.showPhoto'), { n: i + 1 })} aria-pressed={p === photo} onClick={() => setShown(i)}>
-                      <img key={p.url} className="market-thumb" src={p.url} alt="" onError={onBroken} />
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
+            <Gallery photos={product.photos} alt={alt} onBroken={onBroken} />
             <div className="market-info">
               <p>{t(`market.upload.kind.${product.kind}`)}</p>
               <p>{counts.join(' · ')}</p>

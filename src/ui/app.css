@@ -4343,14 +4343,16 @@ input[type='range'] {
 }
 
 /* Story 64.12: my products */
-.market-mine {
+.market-mine,
+.market-browse {
   display: flex;
   flex-direction: column;
   gap: var(--spacing-4);
   padding-top: var(--spacing-4);
 }
 
-.market-mine p {
+.market-mine p,
+.market-browse p {
   margin: 0;
 }
 
@@ -4437,4 +4439,96 @@ input[type='range'] {
 
 .market-more {
   align-self: center;
+}
+
+/* Story 65.5: browsing */
+.market-search {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.market-search .field-input {
+  width: 100%;
+}
+
+.market-search-toggle {
+  justify-content: center;
+  margin-left: auto;
+}
+
+.market-search-toggle ~ .market-upload,
+.market-search-toggle ~ .market-profile {
+  margin-left: 0;
+}
+
+.market-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-3);
+  border-bottom: 1px solid var(--color-border-hairline);
+}
+
+.market-tabs .btn {
+  border-width: 0 0 3px;
+  border-color: transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--color-ink-secondary);
+}
+
+.market-tabs .btn[aria-pressed='true'] {
+  border-bottom-color: var(--color-accent);
+  color: var(--color-ink-primary);
+}
+
+.market-sort {
+  align-self: flex-end;
+}
+
+.market-row-head {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+}
+
+.market-row-head h2 {
+  margin: 0 auto 0 0;
+}
+
+.market-row-head .btn {
+  justify-content: center;
+}
+
+/* Five cards fill the width; narrower, the row scrolls. The padding keeps focus rings visible. */
+.market-row {
+  display: flex;
+  gap: var(--spacing-5);
+  margin: 0;
+  padding: var(--spacing-1);
+  overflow-x: auto;
+  list-style: none;
+}
+
+.market-row > li {
+  flex: 0 0 max(224px, (100% - 4 * var(--spacing-5)) / 5);
+  min-width: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .market-row {
+    scroll-behavior: smooth;
+  }
+}
+
+/* A long title is cut with an ellipsis instead of widening its card. */
+.market-card > span {
+  max-width: 100%;
+}
+
+.market-info .btn[aria-pressed='true'] {
+  outline: 2px solid var(--color-accent-text);
+}
+
+.market-info .btn[aria-disabled='true'] {
+  cursor: default;
 }

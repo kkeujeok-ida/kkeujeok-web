@@ -50,7 +50,7 @@ const page = (items: object[], nextCursor: string | null = null): Reply => [200,
 
 /** Replies per `METHOD path`, in order; the last one repeats. */
 function server(routes: Record<string, Reply[]>) {
-  const all: Record<string, Reply[]> = { 'GET /v1/terms': [terms], ...routes }
+  const all: Record<string, Reply[]> = { 'GET /v1/terms': [terms], 'GET /v1/market': [[200, { popular: [], latest: [], brushes: [], papers: [] }]], ...routes }
   const fetch = vi.fn(async (url: string, init: RequestInit) => {
     const key = `${init.method} ${url.slice('http://api.test'.length)}`
     const queue = all[key]
@@ -101,7 +101,7 @@ test('two pages: a failed next page can be retried, no duplicates; a failed imag
   await mount()
   expect(cards()[0]!.getAttribute('aria-label')).toBe('Ta, 브러시, 다운로드 3, 좋아요 2, 숨김')
   expect(cards()[0]!.querySelector('img')!.alt).toBe('Ta 사진 1/2')
-  await click(button('더 보기'))
+  await click($('.market-more'))
   expect(cards()).toHaveLength(2)
   await click($('.market-more'))
   expect(cards()).toHaveLength(3)

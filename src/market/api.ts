@@ -24,6 +24,39 @@ export interface MarketApi {
   myProducts(cursor?: string): Promise<{ items: Product[]; nextCursor: string | null }>
   update(productId: string, patch: ProductPatch): Promise<Product>
   remove(productId: string): Promise<void>
+  /** The four rows of the main screen. */
+  market(): Promise<MarketMain>
+  /** A page of visible products; a cursor belongs to its `kind`, `q` and `sort`. */
+  products(query: { kind?: Card['kind']; q?: string; sort: Sort; cursor?: string }): Promise<{ items: Card[]; nextCursor: string | null }>
+  detail(productId: string): Promise<Detail>
+  /** The state after the request. */
+  like(productId: string, on: boolean): Promise<{ liked: boolean; likes: number }>
+}
+
+export type Sort = 'new' | 'popular'
+
+/** A product in a list (spec/market.md Browse). `photoUrl` is signed: never stored or logged. */
+export interface Card {
+  productId: string
+  kind: 'brush' | 'paper' | 'cover'
+  title: string
+  uploader: string
+  photoUrl: string
+  likes: number
+  downloads: number
+}
+
+export interface Detail extends Card {
+  description: string
+  photos: { photoId: string; url: string }[]
+  liked: boolean
+}
+
+export interface MarketMain {
+  popular: Card[]
+  latest: Card[]
+  brushes: Card[]
+  papers: Card[]
 }
 
 /** The owner's view of a product (spec/market.md). Photo URLs are signed: never stored or logged. */
@@ -65,6 +98,12 @@ const isProduct = (p: unknown) => {
   const { productId, title, photos } = (p ?? {}) as Partial<Product>
   return typeof productId === 'string' && typeof title === 'string' && Array.isArray(photos)
 }
+
+const isCard = (c: unknown) => {
+  const { productId, title, uploader, photoUrl } = (c ?? {}) as Partial<Card>
+  return [productId, title, uploader, photoUrl].every((v) => typeof v === 'string')
+}
+const areCards = (l: unknown) => Array.isArray(l) && l.every(isCard)
 
 /** The Google account of an ID token; a token that cannot be read counts as its own account. */
 function accountOf(token: string): string {
@@ -174,6 +213,26 @@ export function createMarketApi({ baseUrl, identity, timeoutMs = 90_000 }: Env):
     },
     async remove(productId) {
       await call('DELETE', `/v1/products/${encodeURIComponent(productId)}`)
+    },
+    async market() {
+      const { popular, latest, brushes, papers } = await call('GET', '/v1/market')
+      check([popular, latest, brushes, papers].every(areCards))
+      return { popular, latest, brushes, papers } as MarketMain
+    },
+    async products(query) {
+      const { items, nextCursor } = await call('GET', `/v1/products?${new URLSearchParams(query)}`)
+      check(areCards(items) && (nextCursor === null || typeof nextCursor === 'string'))
+      return { items: items as Card[], nextCursor: nextCursor as string | null }
+    },
+    async detail(productId) {
+      const d = await call('GET', `/v1/products/${encodeURIComponent(productId)}`)
+      check(isCard(d) && typeof d.description === 'string' && Array.isArray(d.photos) && typeof d.liked === 'boolean')
+      return d as unknown as Detail
+    },
+    async like(productId, on) {
+      const { liked, likes } = await call(on ? 'PUT' : 'DELETE', `/v1/products/${encodeURIComponent(productId)}/like`)
+      check(typeof liked === 'boolean' && typeof likes === 'number')
+      return { liked: liked as boolean, likes: likes as number }
     },
   }
 }

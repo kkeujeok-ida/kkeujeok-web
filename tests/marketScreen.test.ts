@@ -57,7 +57,10 @@ function server(...replies: Reply[]) {
     const [status, body] = replies.shift()!
     return new Response(JSON.stringify(body), { status })
   })
-  vi.stubGlobal('fetch', fetch)
+  // The browse lists of the ready screen (65.5) take no reply and are not counted.
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) =>
+    url.endsWith('/v1/market') ? new Response('{"popular":[],"latest":[],"brushes":[],"papers":[]}') : fetch(url, init),
+  )
   return fetch
 }
 async function mount(identity: MarketIdentity, onBack = () => {}) {

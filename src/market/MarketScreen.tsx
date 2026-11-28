@@ -1,9 +1,11 @@
 // Story 64.8: the market screen (`#/market`): sign-in, terms gate, top bar and profile menu; 64.10: [+] upload;
-// 64.12: my products.
+// 64.12: my products; 65.5: browsing and search.
 // The server is called only while this screen is open.
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { useI18n } from '../i18n'
 import { SNACKBAR_MS } from '../ui/snackbar'
+import { MarketBrowse } from './Browse'
 import { MarketError, marketApi, type MarketApi } from './api'
 import { marketIdentity, type MarketIdentity } from './identity'
 import { MINE_HISTORY, MyProducts } from './MyProducts'
@@ -46,6 +48,21 @@ export function MarketScreen({ onBack, api = marketApi, identity = marketIdentit
     return () => window.removeEventListener('popstate', onPop)
   }, [mine])
   const [notice, setNotice] = useState('')
+  // The submitted search text; null: the search input is closed.
+  const [query, setQuery] = useState<string | null>(null)
+  // An upload reads the browse lists again.
+  const [published, setPublished] = useState(0)
+  const search = useRef<HTMLButtonElement>(null)
+  const searchInput = useRef<HTMLInputElement>(null)
+  // Focus only on opening: coming back from my products must not take it.
+  const openSearch = () => {
+    flushSync(() => setQuery(''))
+    searchInput.current?.focus()
+  }
+  const closeSearch = () => {
+    setQuery(null)
+    search.current?.focus()
+  }
   useEffect(() => {
     if (!notice) return
     const timer = setTimeout(() => setNotice(''), SNACKBAR_MS)
@@ -142,9 +159,28 @@ export function MarketScreen({ onBack, api = marketApi, identity = marketIdentit
         <button type="button" className="btn" aria-label={t(mine ? 'market.mine.back' : 'market.back')} onClick={() => (mine ? window.history.back() : onBack())}>
           <span aria-hidden="true">←</span>
         </button>
-        <h1 id="market-title" ref={title} tabIndex={-1} className="library-heading">
+        <h1 id="market-title" ref={title} tabIndex={-1} className={query !== null && !mine ? 'sr-only' : 'library-heading'}>
           {t(mine ? 'market.mine' : 'market.title')}
         </h1>
+        {phase.at === 'ready' && !mine && query !== null && (
+          <form role="search" className="market-search" onSubmit={(e) => (e.preventDefault(), setQuery(new FormData(e.currentTarget).get('q') as string))}>
+            <input
+              className="field-input"
+              type="search"
+              name="q"
+              ref={searchInput}
+              defaultValue={query}
+              aria-label={t('market.searchHint')}
+              placeholder={t('market.searchHint')}
+              onKeyDown={(e) => e.key === 'Escape' && !e.nativeEvent.isComposing && (e.preventDefault(), closeSearch())}
+            />
+          </form>
+        )}
+        {phase.at === 'ready' && !mine && (
+          <button ref={search} type="button" className="btn market-search-toggle" aria-label={t(query === null ? 'market.search' : 'market.searchClose')} onClick={() => (query === null ? openSearch() : closeSearch())}>
+            <span aria-hidden="true">{query === null ? '⌕' : '×'}</span>
+          </button>
+        )}
         {phase.at === 'ready' && !mine && (
           <button
             ref={plus}
@@ -192,6 +228,22 @@ export function MarketScreen({ onBack, api = marketApi, identity = marketIdentit
         <p id="market-blocked" className="market-blocked">
           {t('market.error.blocked')}
         </p>
+      )}
+
+      {/* Hidden, not removed, behind my products: back finds the same tab and pages. */}
+      {phase.at === 'ready' && (
+        <div hidden={mine}>
+          <MarketBrowse
+            key={published}
+            api={api}
+            blocked={phase.blocked}
+            query={query}
+            heading={title}
+            notify={setNotice}
+            // A 401 goes straight to sign-in, so it cannot loop.
+            onLeave={(code) => (code === 'signedOut' ? setPhase({ at: 'signIn' }) : void load())}
+          />
+        </div>
       )}
 
       {mine && phase.at === 'ready' && (
@@ -257,7 +309,7 @@ export function MarketScreen({ onBack, api = marketApi, identity = marketIdentit
         />
       )}
       {uploading && phase.at === 'ready' && (
-        <UploadDialog api={api} identity={identity} onDone={(unapplied) => (closeUpload(), setNotice(t(unapplied ? 'market.upload.unapplied' : 'market.upload.done')))} onClose={closeUpload} />
+        <UploadDialog api={api} identity={identity} onDone={(unapplied) => (closeUpload(), setPublished((n) => n + 1), setNotice(t(unapplied ? 'market.upload.unapplied' : 'market.upload.done')))} onClose={closeUpload} />
       )}
       <div role="status" className="snackbar">
         {notice}
