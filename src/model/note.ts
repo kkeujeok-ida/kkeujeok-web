@@ -14,7 +14,7 @@ export type Paper = (typeof PAPERS)[number]
 export const effectivePaper = (paper: unknown): Paper => (PAPERS.find((p) => p === paper) ?? 'white')
 
 /** A `type: "custom"` background with a 64-hex asset (spec custom.md); a malformed one is read as plain. Drawn in 32.5. */
-export const isCustomBackground = (bg: unknown): boolean =>
+export const isCustomBackground = (bg: unknown): bg is { type: 'custom'; asset: string } =>
   isObj(bg) && bg.type === 'custom' && typeof bg.asset === 'string' && /^[0-9a-f]{64}$/.test(bg.asset)
 
 type Extra = { [unknown: string]: unknown }

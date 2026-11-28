@@ -184,7 +184,9 @@ export function createImageHost(d: { store: AssetStore; sync: AssetSync; io?: Im
       if (u) return u
       if (!wanting.has(hash)) {
         wanting.add(hash)
-        void loadUrl(hash).then((ok) => ok || d.sync.ensure(new Map([[hash, '']])))
+        void loadUrl(hash).then(async (ok) => {
+          if (!ok) await d.sync.ensure(new Map([[hash, '']]))
+        })
       }
       return null
     },

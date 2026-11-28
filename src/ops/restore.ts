@@ -10,7 +10,7 @@ export type RestoreCtx = { now: string; orderRev: string; editedBy: string; last
   | { rev: string; revs?: undefined }
 )
 export type RestoreOk = { note: Note; inverse: null; undoDrop: string[]; conflicts: Json[] }
-export type RestoreErrorCode = 'noteIdMismatch' | 'duplicatePageId' | 'pageIdMismatch' | 'invalidInput'
+export type RestoreErrorCode = 'noteIdMismatch' | 'duplicatePageId' | 'pageIdMismatch' | 'invalidInput' | 'readOnly' | 'notForCanvas'
 export type RestoreResult = RestoreOk | { error: RestoreErrorCode }
 
 const BAD = { error: 'invalidInput' } as const
