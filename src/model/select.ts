@@ -1,6 +1,7 @@
 // spec rules select.lasso, select.tap, select.rect (spec/select.md) and the bounding box of
 // spec/transform.md. Pure functions over raw elements (port of the Android lib/model/select.dart).
 
+import { isValidSticky } from './note'
 import { isKnownShape, shapePoints } from './shape'
 import { textHeight } from './textLayout'
 
@@ -32,13 +33,14 @@ export function fillHit(e: El, [px, py]: P): boolean {
 /** A text box has a string `text`; a bare `type: text` box keeps its stored height (spec/transform.md "Text boxes"). */
 export const isTextBox = (e: El) => e.type === 'text' && typeof e.text === 'string'
 
-// A text box is a box element whose height is computed from its content.
-export const withHeights = (els: readonly El[]): El[] => els.map((e) => (isTextBox(e) ? { ...e, height: textHeight(e) } : e))
+// A text box is a box element whose height is computed from its content; a sticky is a box that is never turned.
+export const withHeights = (els: readonly El[]): El[] =>
+  els.map((e) => (isTextBox(e) ? { ...e, height: textHeight(e) } : e?.type === 'sticky' ? { ...e, rotation: 0 } : e))
 
 // An element that cannot be judged (no id, a box without numeric geometry, a malformed point) is ignored, never thrown on.
 function usable(e: El): boolean {
-  // A sticky is not selectable yet (lasso transform is a later story).
-  if (typeof e?.id !== 'string' || e.type === 'sticky') return false
+  if (typeof e?.id !== 'string') return false
+  if (e.type === 'sticky') return isValidSticky(e)
   if (isFill(e)) return Array.isArray(e.path) && e.path.every((l) => Array.isArray(l) && l.every((p) => Array.isArray(p) && p.length >= 2 && isNum(p[0]) && isNum(p[1])))
   if (isStroke(e)) {
     const pts = e.points
@@ -155,7 +157,9 @@ function segDist(p: P, a: P, b: P): number {
 
 /** `select.tap`: the topmost hit element id, or null. */
 export function selectTap(elements: readonly El[], point: P, tolerance = 6): string | null {
-  for (const e of withHeights(elements).filter(usable).reverse()) {
+  // Stickies are above everything else, whatever their place in the array.
+  const all = withHeights(elements).filter(usable)
+  for (const e of [...all.filter((e) => e.type !== 'sticky'), ...all.filter((e) => e.type === 'sticky')].reverse()) {
     if (isFill(e)) {
       if (fillHit(e, point)) return e.id as string
     } else if (isStroke(e)) {

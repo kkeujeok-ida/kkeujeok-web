@@ -62,6 +62,10 @@ export const stickyCreateAt = (x: number, y: number, pageW: number, pageH: numbe
   height: STICKY_SIZE,
 })
 
+/** How many ids `ops.paste` needs for `elements`: one each, then one for every child of each well-formed sticky. */
+export const pasteIdCount = (elements: readonly unknown[]) =>
+  elements.reduce<number>((n, e) => (isValidSticky(e) ? n + e.elements.length : n), elements.length)
+
 /** The topmost well-formed sticky at page point (x, y), or undefined. */
 export const stickyUnder = (elements: readonly unknown[], x: number, y: number): Sticky | undefined =>
   elements.filter(isValidSticky).reverse().find((s) => inside(s, x, y))

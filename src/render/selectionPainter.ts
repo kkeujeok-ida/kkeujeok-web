@@ -29,6 +29,8 @@ export function paintSelection(
   angle = 0,
   /** Document points of the side handles of a single text box (they change its width). */
   widthHandles: readonly (readonly [number, number])[] = [],
+  /** False for a lone sticky: no resize or rotate handles. */
+  handles = true,
 ): void {
   const sx = (x: number) => vp.offsetX + x * vp.scale
   const sy = (y: number) => vp.offsetY + y * vp.scale
@@ -51,11 +53,13 @@ export function paintSelection(
     ctx.setLineDash(DASH)
     ctx.strokeRect(l, t, r - l, b - t)
     ctx.setLineDash([])
-    ctx.beginPath()
-    ctx.moveTo(cx, t)
-    ctx.lineTo(cx, t - ROTATE_GAP)
-    ctx.stroke()
-    for (const [x, y] of [[l, t], [r, t], [l, b], [r, b], [cx, t - ROTATE_GAP]] as const) {
+    if (handles) {
+      ctx.beginPath()
+      ctx.moveTo(cx, t)
+      ctx.lineTo(cx, t - ROTATE_GAP)
+      ctx.stroke()
+    }
+    for (const [x, y] of handles ? ([[l, t], [r, t], [l, b], [r, b], [cx, t - ROTATE_GAP]] as const) : []) {
       ctx.beginPath()
       ctx.arc(x, y, HANDLE_RADIUS, 0, Math.PI * 2)
       ctx.fillStyle = colors.fill

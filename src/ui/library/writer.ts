@@ -21,7 +21,7 @@ import { type EraserMode } from '../../storage/eraserSettings'
 import { LASER_COLORS, type LaserSettings } from '../../storage/laserSettings'
 import { LaserTrail, paintLaser } from './laser'
 import { isValidSticky, type Sticky } from '../../model/note'
-import { STICKY_DEFAULT_COLOR, STICKY_HIT_PX, eraseRunsOp, outsideRuns, stickyCovers, stickyCreateAt, stickyDrag, stickyHit, stickyMoreCenter, stickyRect, stickyTextBox, stickyUnder, type StickyPart, type StickyRect } from '../../model/sticky'
+import { STICKY_DEFAULT_COLOR, STICKY_HIT_PX, eraseRunsOp, outsideRuns, pasteIdCount, stickyCovers, stickyCreateAt, stickyDrag, stickyHit, stickyMoreCenter, stickyRect, stickyTextBox, stickyUnder, type StickyPart, type StickyRect } from '../../model/sticky'
 import { ERASER_RANGE, TEXT_RANGE, getGestures, getToolSizes } from '../../storage/gestures'
 import { gesturesAxis, gesturesValue, gesturesDoubleTap, type GestureId } from '../../model/gestures'
 import { brushResolve } from '../../model/brush'
@@ -158,7 +158,9 @@ const NUDGE_MS = 500
 /** A selection drag: `start`/`cur` and `b` (the selection bounds) are in the coordinates of the selection's page. `corner`: 0 tl, 1 tr, 2 bl, 3 br; for `reshape` the handle: line 0/1, triangle 0..2, rect/circle 0 nw, 1 ne, 2 se, 3 sw, 4 rotate. */
 type Xform = { id: number; kind: 'move' | 'scale' | 'rotate' | 'width' | 'reshape'; corner: number; slot: Slot; ids: string[]; b: Bounds; /** The turn of the selection frame in degrees; `b` is the frame's box, centered where the selection is. */ angle: number; start: [number, number]; cur: [number, number]; shift: boolean; down: { x: number; y: number; doc: [number, number]; shift: boolean; alt: boolean } }
 /** The selection box in canvas CSS px, and the canvas size, for the floating menu. */
-export type SelectionBox = { left: number; top: number; right: number; bottom: number; w: number; h: number; /** The selection holds a stroke ([색]/[두께] apply) and the width of the first one. */ strokes?: boolean; width?: number }
+export type SelectionBox = { left: number; top: number; right: number; bottom: number; w: number; h: number; /** The selection holds a stroke ([색]/[두께] apply) and the width of the first one. */ strokes?: boolean; width?: number; /** A lone sticky is never resized or turned. */ fixed?: boolean; /** Only stickies: they are on no layer. */ stickiesOnly?: boolean }
+
+const loneSticky = (els: readonly El[]) => els.length === 1 && els[0]!.type === 'sticky'
 
 /** What a screen point (CSS px) grabs of the selection box `l,t,r,b`: its inside (move), the rotate handle or a corner (0 tl, 1 tr, 2 bl, 3 br). */
 export function hitSelection(l: number, t: number, r: number, b: number, x: number, y: number): 'move' | 'rotate' | number | null {
@@ -941,7 +943,7 @@ export class Writer {
       const box = !vertex && pb && sel ? { left: pb.left + sel.slot.x, top: pb.top + sel.slot.y, right: pb.right + sel.slot.x, bottom: pb.bottom + sel.slot.y } : null
       const ts = this.textSel()
       const rop = vertex && this.xform?.kind === 'reshape' ? this.reshapeOp(this.xform) : null
-      paintSelection(ctx, vp, box, path, selectionColors(c), pv.angle, vertex ? this.vertexHandles(rs.el, rs.slot, rop) : ts && !this.xform ? [ts.l, ts.r] : [])
+      paintSelection(ctx, vp, box, path, selectionColors(c), pv.angle, vertex ? this.vertexHandles(rs.el, rs.slot, rop) : ts && !this.xform ? [ts.l, ts.r] : [], !(sel && loneSticky(sel.els)))
     }
     if (this.laser.strokes.length > 0) {
       const list = this.slots().list
@@ -1163,7 +1165,7 @@ export class Writer {
   /** Ctrl+A: every element of the current page. */
   selectAll(): void {
     const s = this.current
-    if (s) this.setSelection(s.page.id, (shownElements(s.page) as El[]).filter((e) => e?.type !== 'sticky').map((e) => e?.id as string).filter((id) => typeof id === 'string'))
+    if (s) this.setSelection(s.page.id, (shownElements(s.page) as El[]).filter((e) => e?.type !== 'sticky' || isValidSticky(e)).map((e) => e?.id as string).filter((id) => typeof id === 'string'))
   }
 
   private clearNudge(): void {
@@ -1181,6 +1183,7 @@ export class Writer {
 
   /** The angle of the selection frame: a single box element uses its own rotation, strokes and groups the turn so far. */
   private selAngle(els: readonly El[]): number {
+    if (loneSticky(els)) return 0
     const one = els.length === 1 ? els[0]! : null
     if (one && one.type !== 'stroke' && typeof one.rotation === 'number') return one.rotation
     if (one && isKnownShape(one.shape) && one.shape.kind !== 'triangle') return one.shape.rotation as number
@@ -1208,6 +1211,8 @@ export class Writer {
       h: this.cssH,
       strokes: sel.els.some((e) => e.type === 'stroke'),
       width: sel.els.find((e) => e.type === 'stroke')?.width as number | undefined,
+      fixed: loneSticky(sel.els),
+      stickiesOnly: sel.els.every((e) => e.type === 'sticky'),
     }
     const key = JSON.stringify(box)
     if (key === this.lastBox) return
@@ -1229,6 +1234,8 @@ export class Writer {
     // The corners, the rotate handle and the inside are tested in the frame of the selection: a turned box is hit where it is drawn.
     const [fx, fy] = this.intoFrame(lx, ly, (sx(b.left) + sx(b.right)) / 2, (sy(b.top) + sy(b.bottom)) / 2, angle)
     let hit: ReturnType<typeof hitSelection> | 'width' = hitSelection(sx(b.left), sy(b.top), sx(b.right), sy(b.bottom), fx, fy)
+    // A lone sticky only moves, from anywhere on it.
+    if (loneSticky(sel.els)) hit = fx >= sx(b.left) - 6 && fx <= sx(b.right) + 6 && fy >= sy(b.top) - 6 && fy <= sy(b.bottom) + 6 ? 'move' : null
     // The side handles of a single text box change its width; a corner at least as near wins (short boxes).
     const ts = this.textSel()
     let side = -1
@@ -1583,8 +1590,9 @@ export class Writer {
     const target = this.pasteTarget()
     if (!target) return false
     const { slot, at } = target
-    const ids = elements.map(() => newId())
-    const err = this.applyEdit({ op: 'paste', pageId: slot.page.id, ...this.layerField(slot.page), elements, target: { pageId: slot.page.id, center: at } }, { ids })
+    const all = Array.from({ length: pasteIdCount(elements) }, () => newId())
+    const ids = all.slice(0, elements.length)
+    const err = this.applyEdit({ op: 'paste', pageId: slot.page.id, ...this.layerField(slot.page), elements, target: { pageId: slot.page.id, center: at } }, { ids: all })
     if (err) return false
     this.setSelection(slot.page.id, ids)
     return true
@@ -1918,7 +1926,7 @@ export class Writer {
   private onHandle(e: PointerEvent): boolean {
     const sel = this.selected()
     const fr = sel && this.frameOf(sel.els)
-    if (!sel || !fr) return false
+    if (!sel || !fr || loneSticky(sel.els)) return false
     const { b } = fr
     const v = this.viewport
     const [lx, ly] = this.local(e.clientX, e.clientY)
@@ -2109,7 +2117,7 @@ export class Writer {
     const els = shownElements(slot.page) as El[]
     const loc = ([x, y]: [number, number]): [number, number] => [x - slot.x, y - slot.y]
     if (!l.moved) {
-      const id = this.covered(at[0], at[1]) ? null : selectTap(els, loc(at))
+      const id = selectTap(els, loc(at))
       if (l.shift) {
         if (!id) return this.redraw()
         const ids = new Set(this.selection?.pageId === slot.page.id ? this.selection.ids : [])

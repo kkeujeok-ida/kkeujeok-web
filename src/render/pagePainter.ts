@@ -1013,8 +1013,15 @@ export function paintPage(
     dark = false
     hlOver = false
     ink = undefined
-    for (const s of Array.isArray(elements) ? elements : []) {
-      if (!isValidSticky(s)) continue
+    for (const stored of Array.isArray(elements) ? elements : []) {
+      if (!isValidSticky(stored)) continue
+      let s: Sticky = stored
+      if (selPreview?.ids.has(s.id)) {
+        // A dragged selection moves a sticky's centre only, as the ops do.
+        const [a, b, c, d, e, f] = selPreview.m
+        const cx = s.x + s.width / 2, cy = s.y + s.height / 2
+        s = { ...s, x: s.x + a * cx + c * cy + e - cx, y: s.y + b * cx + d * cy + f - cy }
+      }
       paintStickyBase(ctx, s)
       ctx.save()
       ctx.beginPath()

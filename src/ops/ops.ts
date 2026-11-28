@@ -270,7 +270,16 @@ function transformOp(note: Note, op: Op, ctx: Ctx): OpResult {
     f = (x, y) => [rx + (x - rx) * c - (y - ry) * s, ry + (x - rx) * s + (y - ry) * c]
   }
   for (const e of chosen) {
-    if (e.type === 'sticky') continue // moved by editSticky only
+    if (e.type === 'sticky') {
+      // Only its centre follows: a sticky is never resized or turned.
+      if (isValidSticky(e)) {
+        const [cx, cy] = f(e.x + e.width / 2, e.y + e.height / 2)
+        const s = e as unknown as { x: number; y: number; width: number; height: number }
+        s.x = round2(cx - s.width / 2)
+        s.y = round2(cy - s.height / 2)
+      }
+      continue
+    }
     if (e.type === 'fill') {
       // A fill is an even-odd polygon: every point of its path is mapped.
       for (const l of (e.path as number[][][] | undefined) ?? []) {
@@ -710,6 +719,9 @@ function paste(note: Note, op: Op, ctx: Ctx): OpResult {
   const src = (Array.isArray(op.elements) ? op.elements : []) as El[]
   if (src.length === 0) return { error: 'emptySelection' }
   const copies = src.map((e, i) => ({ ...noHeight(structuredClone(e)), id: ctx.ids![i] }) as El)
+  // A sticky's children get new ids too, after those of the elements.
+  let nextId = src.length
+  for (const c of copies) if (isValidSticky(c)) for (const k of c.elements) (k as { id: string }).id = ctx.ids![nextId++]!
   let dx = 0, dy = 0
   const c = (op.target as { center?: [number, number] } | undefined)?.center
   const union = selectionBounds(copies)

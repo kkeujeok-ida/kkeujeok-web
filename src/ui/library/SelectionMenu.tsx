@@ -114,11 +114,15 @@ export function SelectionMenu({ box, origin, ratioLock, onRatioLock, onScale, on
       {btn(t('editor.copy'), ICON.copy, onCopy)}
       {btn(t('editor.cut'), ICON.cut, onCut)}
       {btn(t('editor.delete'), ICON.delete, onDelete)}
-      {btn(t('editor.ratioLock'), ratioLock ? ICON.lock : ICON.unlock, onRatioLock, { 'aria-pressed': ratioLock })}
-      {btn(t('editor.scaleUp'), ICON.zoomIn, () => onScale(1.25))}
-      {btn(t('editor.scaleDown'), ICON.zoomOut, () => onScale(0.8))}
-      {btn(t('editor.rotate90'), ICON.rotate, onRotate)}
-      {layers && onMoveToLayer && btn(t('layers.moveTo'), ICON.layers, () => (pop === 'layer' ? closePop() : setPop('layer')), { 'aria-expanded': pop === 'layer', 'aria-haspopup': 'true' })}
+      {!box.fixed && (
+        <>
+          {btn(t('editor.ratioLock'), ratioLock ? ICON.lock : ICON.unlock, onRatioLock, { 'aria-pressed': ratioLock })}
+          {btn(t('editor.scaleUp'), ICON.zoomIn, () => onScale(1.25))}
+          {btn(t('editor.scaleDown'), ICON.zoomOut, () => onScale(0.8))}
+          {btn(t('editor.rotate90'), ICON.rotate, onRotate)}
+        </>
+      )}
+      {!box.stickiesOnly && layers && onMoveToLayer && btn(t('layers.moveTo'), ICON.layers, () => (pop === 'layer' ? closePop() : setPop('layer')), { 'aria-expanded': pop === 'layer', 'aria-haspopup': 'true' })}
       {pop === 'color' && (
         <div className="selection-pop" role="group" aria-label={t('editor.strokeColor')}>
           {inkColors.map((color) => (
