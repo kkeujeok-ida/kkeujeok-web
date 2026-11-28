@@ -1,11 +1,13 @@
-// Story 64.8: the market screen (`#/market`): sign-in, terms gate, top bar and profile menu.
+// Story 64.8: the market screen (`#/market`): sign-in, terms gate, top bar and profile menu; 64.10: [+] upload.
 // The server is called only while this screen is open.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useI18n } from '../i18n'
+import { SNACKBAR_MS } from '../ui/snackbar'
 import { MarketError, marketApi, type MarketApi } from './api'
 import { marketIdentity, type MarketIdentity } from './identity'
 import { NicknameDialog } from './NicknameDialog'
 import { SignInButton } from './SignInButton'
+import { UPLOAD_HISTORY, UploadDialog } from './UploadDialog'
 
 export const MARKET_HREF = '#/market'
 
@@ -17,7 +19,7 @@ type Phase =
   | { at: 'loading' }
   | { at: 'error'; code: string }
   | { at: 'terms'; version: string; busy?: boolean; failed?: string }
-  | { at: 'ready'; nickname: string | null }
+  | { at: 'ready'; nickname: string | null; blocked: boolean }
 
 const codeOf = (e: unknown) => (e instanceof MarketError ? e.code : 'failed')
 
@@ -26,7 +28,16 @@ export function MarketScreen({ onBack, api = marketApi, identity = marketIdentit
   const [phase, setPhase] = useState<Phase>(() => ({ at: identity.getToken() ? 'loading' : 'signIn' }))
   const [waking, setWaking] = useState(false)
   const [menu, setMenu] = useState(false)
-  const [renaming, setRenaming] = useState(false)
+  // Where the nickname dialog was opened from; `upload` goes on to the upload popup.
+  const [renaming, setRenaming] = useState<false | 'menu' | 'upload'>(false)
+  const [uploading, setUploading] = useState(false)
+  const [notice, setNotice] = useState('')
+  useEffect(() => {
+    if (!notice) return
+    const timer = setTimeout(() => setNotice(''), SNACKBAR_MS)
+    return () => clearTimeout(timer)
+  }, [notice])
+  const plus = useRef<HTMLButtonElement>(null)
   const profile = useRef<HTMLButtonElement>(null)
   const title = useRef<HTMLHeadingElement>(null)
   // The screen replaced the library: move focus to its heading so the change is announced.
@@ -47,7 +58,7 @@ export function MarketScreen({ onBack, api = marketApi, identity = marketIdentit
     let next: Phase
     try {
       const terms = await api.terms()
-      next = terms.accepted ? { at: 'ready', nickname: (await api.me()).nickname } : { at: 'terms', version: terms.version }
+      next = terms.accepted ? { at: 'ready', ...(await api.me()) } : { at: 'terms', version: terms.version }
     } catch (e) {
       next = codeOf(e) === 'signedOut' ? { at: 'signIn' } : { at: 'error', code: codeOf(e) }
     }
@@ -83,7 +94,18 @@ export function MarketScreen({ onBack, api = marketApi, identity = marketIdentit
 
   const closeRename = () => {
     setRenaming(false)
-    profile.current?.focus()
+    ;(renaming === 'upload' ? plus : profile).current?.focus()
+  }
+  // The popup has a history entry of its own, so that the browser's back closes it and not the market.
+  const openUpload = () => {
+    window.history.pushState(UPLOAD_HISTORY, '')
+    setUploading(true)
+  }
+  const closeUpload = (stale?: boolean) => {
+    if (window.history.state?.marketUpload) window.history.back()
+    setUploading(false)
+    plus.current?.focus()
+    if (stale) void load()
   }
   // The Korean pages are at the root, the English ones under /en/.
   const prefix = locale === 'ko' ? '' : '/en'
@@ -103,6 +125,19 @@ export function MarketScreen({ onBack, api = marketApi, identity = marketIdentit
           {t('market.title')}
         </h1>
         {phase.at === 'ready' && (
+          <button
+            ref={plus}
+            type="button"
+            className="btn market-upload"
+            aria-label={t('market.upload')}
+            aria-disabled={phase.blocked}
+            aria-describedby={phase.blocked ? 'market-blocked' : undefined}
+            onClick={() => !phase.blocked && (phase.nickname ? openUpload() : setRenaming('upload'))}
+          >
+            <span aria-hidden="true">+</span>
+          </button>
+        )}
+        {phase.at === 'ready' && (
           <div
             className="market-profile"
             onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setMenu(false)}
@@ -120,7 +155,7 @@ export function MarketScreen({ onBack, api = marketApi, identity = marketIdentit
             </button>
             {menu && (
               <div className="market-menu">
-                <button type="button" className="btn" onClick={() => (setMenu(false), setRenaming(true))}>
+                <button type="button" className="btn" onClick={() => (setMenu(false), setRenaming('menu'))}>
                   {t('market.changeNickname')}
                 </button>
                 {page('terms', t('market.terms'), 'btn')}
@@ -129,6 +164,11 @@ export function MarketScreen({ onBack, api = marketApi, identity = marketIdentit
           </div>
         )}
       </header>
+      {phase.at === 'ready' && phase.blocked && (
+        <p id="market-blocked" className="market-blocked">
+          {t('market.error.blocked')}
+        </p>
+      )}
 
       {phase.at === 'signIn' && (
         <div className="market-state">
@@ -178,11 +218,22 @@ export function MarketScreen({ onBack, api = marketApi, identity = marketIdentit
           api={api}
           identity={identity}
           initial={phase.nickname ?? ''}
-          onSaved={(nickname) => (setPhase({ at: 'ready', nickname }), closeRename())}
+          onSaved={(nickname) => {
+            setPhase({ ...phase, nickname })
+            if (renaming !== 'upload') return closeRename()
+            setRenaming(false)
+            openUpload()
+          }}
           onStale={() => (setRenaming(false), void load())}
           onClose={closeRename}
         />
       )}
+      {uploading && phase.at === 'ready' && (
+        <UploadDialog api={api} identity={identity} onDone={(unapplied) => (closeUpload(), setNotice(t(unapplied ? 'market.upload.unapplied' : 'market.upload.done')))} onClose={closeUpload} />
+      )}
+      <div role="status" className="snackbar">
+        {notice}
+      </div>
     </main>
   )
 }

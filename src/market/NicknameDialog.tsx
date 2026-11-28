@@ -29,6 +29,7 @@ export function NicknameDialog({ api, identity, initial, onSaved, onStale, onClo
   const [value, setValue] = useState(initial)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const heading = t(initial ? 'market.changeNickname' : 'market.setNickname')
   const box = useRef<HTMLFormElement>(null)
   const input = useRef<HTMLInputElement>(null)
   useEffect(() => input.current?.select(), [])
@@ -73,8 +74,8 @@ export function NicknameDialog({ api, identity, initial, onSaved, onStale, onClo
 
   return (
     <div className="dialog-scrim" onKeyDown={onKeyDown}>
-      <form ref={box} className="dialog" role="dialog" aria-modal="true" aria-label={t('market.changeNickname')} onSubmit={(e) => (e.preventDefault(), void submit())}>
-        <h2 className="dialog-title">{t('market.changeNickname')}</h2>
+      <form ref={box} className="dialog" role="dialog" aria-modal="true" aria-label={heading} onSubmit={(e) => (e.preventDefault(), void submit())}>
+        <h2 className="dialog-title">{heading}</h2>
         <label className="field">
           <span>{t('market.nickname')}</span>
           <input ref={input} className="field-input" value={value} autoComplete="off" onChange={(e) => (setValue(e.target.value), setError(null))} />

@@ -31,17 +31,42 @@ export async function exportBrushFile(o: { name: string; tool: string; brush: un
   return { bytes: await pipe(new TextEncoder().encode(JSON.stringify(built.json)), new CompressionStream('gzip')), fileName: brushFileName(o.name) }
 }
 
-/** Reads and checks a brush file; stores its assets on success, nothing on an error. */
-export async function importBrushFile(file: Blob, store: AssetStore): Promise<BrushFile | BrushFileError> {
-  const bytes = new Uint8Array(await file.arrayBuffer())
+/** gunzip that stops past `max` bytes (null), so a gzip bomb is not held in memory; throws on bytes that are not gzip. */
+async function gunzip(bytes: Uint8Array, max: number): Promise<Uint8Array | null> {
+  const stream = new DecompressionStream('gzip')
+  const writer = stream.writable.getWriter()
+  // Errors surface through the readable side below.
+  writer.write(bytes as Uint8Array<ArrayBuffer>).catch(() => {})
+  writer.close().catch(() => {})
+  const reader = stream.readable.getReader()
+  const chunks: Uint8Array[] = []
+  let size = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    if ((size += value.length) > max) {
+      reader.cancel().catch(() => {})
+      return null
+    }
+    chunks.push(value)
+  }
+  const out = new Uint8Array(size)
+  chunks.reduce((at, c) => (out.set(c, at), at + c.length), 0)
+  return out
+}
+
+/** The input of the `check` rules from the bytes of a brush file; stores nothing. `unpackedSize` is `maxRaw + 1` past the cap. */
+export async function readBrushFile(bytes: Uint8Array, maxRaw: number) {
+  let unpackedSize = 0
   let container: 'ok' | 'notGzip' | 'notJson' = 'ok'
   let json: unknown = null
   if (bytes.length <= BRUSH_FILE_BYTES) {
     try {
       if (bytes[0] !== 0x1f || bytes[1] !== 0x8b) throw 0
-      const raw = await pipe(bytes, new DecompressionStream('gzip'))
+      const raw = await gunzip(bytes, maxRaw)
+      unpackedSize = raw ? raw.length : maxRaw + 1
       try {
-        if (raw.length > 4 * BRUSH_FILE_BYTES) throw 0 // shortcut: measured after inflating; a gzip bomb costs memory once before it is refused
+        if (!raw) throw 0
         json = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(raw))
       } catch {
         container = 'notJson'
@@ -69,7 +94,14 @@ export async function importBrushFile(file: Blob, store: AssetStore): Promise<Br
       }
     }
   }
-  const r = brushPackageCheck({ container, gzipSize: bytes.length, json, facts })
+  return { container, gzipSize: bytes.length, unpackedSize, json, facts, data }
+}
+
+/** Reads and checks a brush file; stores its assets on success, nothing on an error. */
+export async function importBrushFile(file: Blob, store: AssetStore): Promise<BrushFile | BrushFileError> {
+  const read = await readBrushFile(new Uint8Array(await file.arrayBuffer()), 4 * BRUSH_FILE_BYTES)
+  const { facts, data } = read
+  const r = brushPackageCheck(read)
   if (!r.ok) return r
   // The check cannot see a blank mask (the client converts on import): same conversion as a picked image.
   for (const h of r.assets) {
