@@ -177,6 +177,12 @@ const runners: Record<string, (c: Case) => void | Promise<void>> = {
     expect(r.result).toBe('ok')
     expect({ note: r.note }).toEqual(written(expected))
   },
+  'note.sticky': async ({ input, expected }) => {
+    const r = await decodeKkj(await encodeKkj((input as { note: Note }).note))
+    expect(r.result).toBe('ok')
+    expect({ note: r.note }).toEqual(written(expected))
+  },
+  'ops.sticky': (c) => ('steps' in (c.input as object) ? historyRunner(c) : opRunner(c)),
   'note.formatVersion': noteFormatVersion,
   'note.layers': noteFormatVersion,
   'layers.normalize': ({ input, expected }) => void expect({ page: normalizePage((input as { page: Page }).page) }).toEqual(expected),

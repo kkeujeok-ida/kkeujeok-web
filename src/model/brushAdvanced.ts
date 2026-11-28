@@ -124,7 +124,9 @@ export function brushAssetRefs(brush: unknown): string[] {
 /** `fn: "referenced"`: the brush assets of every stroke of the note, sorted, without duplicates. */
 export function brushReferenced(note: { pages?: readonly { elements?: readonly unknown[] }[] }): string[] {
   const set = new Set<string>()
-  for (const p of note.pages ?? []) for (const e of p.elements ?? []) if (isObj(e) && e.type === 'stroke') brushAssetRefs(e.brush).forEach((h) => set.add(h))
+  // Strokes inside a sticky note refer to assets too.
+  const inside = (e: unknown): readonly unknown[] => (isObj(e) && e.type === 'sticky' && Array.isArray(e.elements) ? e.elements : [e])
+  for (const p of note.pages ?? []) for (const e of (p.elements ?? []).flatMap(inside)) if (isObj(e) && e.type === 'stroke') brushAssetRefs(e.brush).forEach((h) => set.add(h))
   return [...set].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
 }
 

@@ -1,5 +1,5 @@
 // Edit operations (spec ops.md). Never mutate the input note.
-import { type Fill, type Note, type Page, type Stroke, SUPPORTED_FORMAT_VERSION, isValidFill, isValidStroke, roundFill, roundStroke } from '../model/note'
+import { type Fill, type Note, type Page, type Stroke, type Sticky, STICKY_MIN, SUPPORTED_FORMAT_VERSION, isStickyChild, isValidFill, isValidSticky, isValidStroke, roundFill, roundSticky, roundStroke } from '../model/note'
 import { addPage, deletePage, duplicatePage, insertPages, movePages, setPageBackground, setPageOrder, setPageOrientation, setPaper } from './pageOps'
 import { canvasMode, canvasSize, validCanvasBackground } from '../model/canvasRules'
 import { LAYER_OPS, applyLayerOp, hiddenTest } from '../model/layers'
@@ -102,7 +102,7 @@ export function applyOp(note: Note, op: Op, ctx: Ctx): OpResult {
   if (typeof op.layerId === 'string' && 'note' in r && ['createTextBox', 'insertImage', 'paste'].includes(op.op)) {
     const page = findPage(r.note, op.pageId)
     const mine = new Set(ctx.ids ?? [])
-    for (const e of page?.elements ?? []) if (mine.has(elId(e) as string)) (e as { layerId?: string }).layerId = op.layerId
+    for (const e of page?.elements ?? []) if (mine.has(elId(e) as string) && (e as { type?: unknown }).type !== 'sticky') (e as { layerId?: string }).layerId = op.layerId
   }
   return r
 }
@@ -170,6 +170,12 @@ function applyOpInner(note: Note, op: Op, ctx: Ctx): OpResult {
       return setPaper(note, op, ctx)
     case 'setPageOrientation':
       return setPageOrientation(note, op, ctx)
+    case 'createSticky':
+      return createSticky(note, op, ctx)
+    case 'editSticky':
+      return editSticky(note, op, ctx)
+    case 'inSticky':
+      return inSticky(note, op, ctx)
     default:
       return { error: 'unknownOp' }
   }
@@ -219,11 +225,13 @@ function removeStroke(note: Note, op: Op, ctx: Ctx): OpResult {
   const page = findPage(next, op.pageId)
   if (!page) return { error: 'pageNotFound' }
   const index = page.elements.findIndex(
-    (e) => elId(e) === op.strokeId && ((e as { type?: unknown }).type === 'stroke' || (e as { type?: unknown }).type === 'fill'),
+    (e) => elId(e) === op.strokeId && ['stroke', 'fill', 'sticky'].includes((e as { type?: string }).type!),
   )
   if (index < 0) return { error: 'strokeNotFound' }
   const [removed] = page.elements.splice(index, 1)
   touch(page, ctx)
+  // insertElements, not createSticky: a kept sticky may hold what create rejects.
+  if ((removed as { type?: unknown }).type === 'sticky') return { note: next, inverse: { op: 'insertElements', pageId: op.pageId, items: [{ index, element: removed }] } }
   const fill = (removed as { type?: unknown }).type === 'fill'
   return { note: next, inverse: fill ? { op: 'addFill', pageId: op.pageId, fill: removed, index } : { op: 'addStroke', pageId: op.pageId, stroke: removed, index } }
 }
@@ -262,6 +270,7 @@ function transformOp(note: Note, op: Op, ctx: Ctx): OpResult {
     f = (x, y) => [rx + (x - rx) * c - (y - ry) * s, ry + (x - rx) * s + (y - ry) * c]
   }
   for (const e of chosen) {
+    if (e.type === 'sticky') continue // moved by editSticky only
     if (e.type === 'fill') {
       // A fill is an even-odd polygon: every point of its path is mapped.
       for (const l of (e.path as number[][][] | undefined) ?? []) {
@@ -809,4 +818,97 @@ function insertImage(note: Note, op: Op, ctx: Ctx): OpResult {
   } as unknown as Page['elements'][number])
   touch(page, ctx)
   return { note: next, inverse: { op: 'delete', pageId: op.pageId, ids: [id] } }
+}
+
+// ---- sticky note operations (spec/sticky.md) ----
+
+function createSticky(note: Note, op: Op, ctx: Ctx): OpResult {
+  const next = structuredClone(note)
+  const page = findPage(next, op.pageId)
+  if (!page) return { error: 'pageNotFound' }
+  const s = structuredClone(op.sticky) as Sticky
+  if (typeof s !== 'object' || s === null) return { error: 'badValue' }
+  roundSticky(s)
+  if (!isValidSticky(s) || !s.elements.every(isStickyChild)) return { error: 'badValue' }
+  if (page.elements.some((e) => elId(e) === s.id) || new Set(s.elements.map(elId)).size !== s.elements.length) return { error: 'duplicateId' }
+  let index = page.elements.length
+  if ('index' in op) {
+    const i = op.index
+    if (typeof i !== 'number' || !Number.isInteger(i) || i < 0 || i > index) return { error: 'indexOutOfRange' }
+    index = i
+  }
+  page.elements.splice(index, 0, s)
+  touch(page, ctx)
+  return { note: next, inverse: { op: 'removeStroke', pageId: op.pageId, strokeId: s.id } }
+}
+
+const findSticky = (page: Page, id: unknown) => page.elements.find((e): e is Sticky => elId(e) === id && isValidSticky(e))
+
+function editSticky(note: Note, op: Op, ctx: Ctx): OpResult {
+  const next = structuredClone(note)
+  const page = findPage(next, op.pageId)
+  if (!page) return { error: 'pageNotFound' }
+  const s = findSticky(page, op.stickyId)
+  if (!s) return { error: 'stickyNotFound' }
+  const change: Record<string, unknown> = {}
+  for (const k of ['x', 'y', 'width', 'height']) {
+    if (!(k in op)) continue
+    const v = op[k]
+    if (typeof v !== 'number' || !Number.isFinite(v)) return { error: 'badValue' }
+    const r = round2(v)
+    if ((k === 'width' || k === 'height') && r < STICKY_MIN) return { error: 'badValue' }
+    change[k] = r
+  }
+  if ('color' in op) {
+    if (typeof op.color !== 'string' || !/^#[0-9a-f]{6}$/.test(op.color)) return { error: 'badValue' }
+    change.color = op.color
+  }
+  const keys = Object.keys(change).filter((k) => s[k] !== change[k])
+  if (keys.length === 0) return { note, inverse: null }
+  const inverse: Op = { op: 'editSticky', pageId: op.pageId, stickyId: op.stickyId }
+  for (const k of keys) {
+    inverse[k] = s[k]
+    s[k] = change[k]
+  }
+  touch(page, ctx)
+  return { note: next, inverse }
+}
+
+const STICKY_INNER_OPS = [
+  'addStroke', 'removeStroke', 'eraseStrokes', 'erasePartial', 'createTextBox', 'editText', 'setTextBoxWidth', 'delete',
+  'insertElements', 'replaceElements', // inverses of the above
+]
+
+// Not allowed in a sticky, or would put a fill, image or sticky into one. Unknown element types pass so that undo can restore a kept child.
+function badInner(op: Op): boolean {
+  const banned = (e: unknown) => ['fill', 'image', 'sticky'].includes((e as { type?: string } | null | undefined)?.type!)
+  return (
+    !STICKY_INNER_OPS.includes(op.op) ||
+    banned(op.stroke) ||
+    (Array.isArray(op.items) && op.items.some((i) => banned((i as { element?: unknown } | null)?.element))) ||
+    (Array.isArray(op.elements) && op.elements.some(banned))
+  )
+}
+
+function inSticky(note: Note, op: Op, ctx: Ctx): OpResult {
+  const next = structuredClone(note)
+  const page = findPage(next, op.pageId)
+  if (!page) return { error: 'pageNotFound' }
+  const s = findSticky(page, op.stickyId)
+  if (!s) return { error: 'stickyNotFound' }
+  const raw = op.inner as Op | null | undefined
+  if (typeof raw !== 'object' || raw === null || badInner(raw)) return { error: 'badValue' }
+  const inner: Op = { ...raw, pageId: page.id }
+  delete inner.layerId
+  // The inner op runs on a page that holds only the sticky's elements.
+  const virtual: Page = { ...page, elements: s.elements }
+  delete virtual.layers
+  const r = applyOpInner({ ...next, pages: [virtual] }, inner, ctx)
+  if ('error' in r) return r
+  if (!r.inverse) return { note, inverse: null }
+  // An undo that could not run (an eraser on a kept fill) refuses the op.
+  if (badInner(r.inverse)) return { error: 'badValue' }
+  s.elements = r.note.pages[0]!.elements as Sticky['elements']
+  touch(page, ctx)
+  return { note: next, inverse: { op: 'inSticky', pageId: op.pageId, stickyId: op.stickyId, inner: r.inverse } }
 }

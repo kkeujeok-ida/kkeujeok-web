@@ -37,7 +37,8 @@ export const withHeights = (els: readonly El[]): El[] => els.map((e) => (isTextB
 
 // An element that cannot be judged (no id, a box without numeric geometry, a malformed point) is ignored, never thrown on.
 function usable(e: El): boolean {
-  if (typeof e?.id !== 'string') return false
+  // A sticky is not selectable yet (lasso transform is a later story).
+  if (typeof e?.id !== 'string' || e.type === 'sticky') return false
   if (isFill(e)) return Array.isArray(e.path) && e.path.every((l) => Array.isArray(l) && l.every((p) => Array.isArray(p) && p.length >= 2 && isNum(p[0]) && isNum(p[1])))
   if (isStroke(e)) {
     const pts = e.points

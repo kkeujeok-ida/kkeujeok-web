@@ -142,6 +142,39 @@ export function roundFill(f: Fill): void {
   f.path = f.path.map((l) => l.map((p) => p.map(round2)))
 }
 
+/** Smallest side of a sticky note, page pt (spec/sticky.md). */
+export const STICKY_MIN = 80
+
+export type Sticky = Extra & { id: string; type: 'sticky'; x: number; y: number; width: number; height: number; color: string; elements: (Extra & { id: string; type: string })[] }
+
+/** A sticky note with a usable shape (spec/sticky.md); others are kept as read but never drawn or edited. Child types are not checked. */
+export const isValidSticky = (e: unknown): e is Sticky =>
+  isObj(e) && e.type === 'sticky' && isStr(e.id) && isNum(e.x) && isNum(e.y) &&
+  isNum(e.width) && e.width >= STICKY_MIN && isNum(e.height) && e.height >= STICKY_MIN &&
+  isStr(e.color) && /^#[0-9a-f]{6}$/.test(e.color) &&
+  Array.isArray(e.elements) && e.elements.every((k) => isObj(k) && isStr(k.id) && isStr(k.type))
+
+/** A child a sticky may be created with: a valid stroke or a text box. */
+export const isStickyChild = (e: unknown): boolean =>
+  isValidStroke(e) || (isObj(e) && e.type === 'text' && isStr(e.id) && isStr(e.text) && isNum(e.x) && isNum(e.y) && isNum(e.width))
+
+const roundKeys = (o: Extra, keys: string[]) => {
+  for (const k of keys) if (isNum(o[k])) o[k] = round2(o[k] as number)
+}
+
+/** Rounds the defined numbers of a sticky and its stroke/text children in place; anything else stays. */
+export function roundSticky(s: Extra): void {
+  roundKeys(s, ['x', 'y', 'width', 'height'])
+  if (!Array.isArray(s.elements)) return
+  for (const e of s.elements as unknown[]) {
+    if (isValidStroke(e)) roundStroke(e)
+    else if (isObj(e) && e.type === 'text') {
+      roundKeys(e, ['x', 'y', 'width', 'rotation', 'size'])
+      if (Array.isArray(e.runs)) for (const r of e.runs as unknown[]) if (isObj(r)) roundKeys(r, ['size'])
+    }
+  }
+}
+
 /** What gets written: a deep copy with every defined number through round2. */
 export function toWritableJson(note: Note): Note {
   const j = structuredClone(note)
@@ -160,6 +193,7 @@ export function toWritableJson(note: Note): Note {
     for (const e of p.elements) {
       if (isValidStroke(e)) roundStroke(e)
       else if (isValidFill(e)) roundFill(e)
+      else if (isValidSticky(e)) roundSticky(e) // a malformed one is written as read
     }
   }
   return j

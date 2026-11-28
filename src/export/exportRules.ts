@@ -140,6 +140,7 @@ export function exportPlan({ note, range, localAssets }: PlanInput): PlanResult 
     let min = bare ? 0 : 1 + (bg.lines.length + bg.dots.length > 0 ? 1 : 0), max = bare ? 0 : 1 + bg.lines.length + bg.dots.length
     let images = 0
     for (const e of p.elements as El[]) {
+      if (e.type === 'sticky') continue // not exported yet
       if (!visible(e, p.width, p.height)) { omitted.push(e.id as string); continue }
       if (raster) continue
       if (e.type === 'stroke') {

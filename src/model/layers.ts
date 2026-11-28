@@ -40,9 +40,13 @@ export function normalizePage<P extends Obj>(page: P): P {
   const layers = pageLayers(page)
   p.layers = layers
   const ids = new Set(layers.map((l) => l.id))
-  p.elements = ((p.elements ?? []) as Obj[]).map((e) => (typeof e.layerId === 'string' && ids.has(e.layerId) ? e : { ...e, layerId: layers[0]!.id }))
+  p.elements = ((p.elements ?? []) as Obj[]).map((e) => (isSticky(e) || typeof e.layerId === 'string' && ids.has(e.layerId) ? e : { ...e, layerId: layers[0]!.id }))
   return p as P
 }
+
+// A sticky note is on no layer: above them all, untouched by layer ops.
+const isSticky = (e: unknown) => (e as { type?: unknown } | null)?.type === 'sticky'
+const on = (e: Obj, layerId: unknown) => !isSticky(e) && e.layerId === layerId
 
 /** The layer id an element is drawn on, without writing it. */
 export const layerIdOf = (layers: readonly Layer[], e: unknown): string => {
@@ -66,7 +70,7 @@ export function composite(page: Lp & { elements: unknown[] }): { groups: { layer
       layerId: l.id,
       opacity: l.opacity,
       blend: (BLENDS as readonly string[]).includes(l.blend) ? l.blend : 'normal',
-      elements: (page.elements as Obj[]).filter((e) => layerIdOf(ls, e) === l.id).map((e) => e.id as string),
+      elements: (page.elements as Obj[]).filter((e) => !isSticky(e) && layerIdOf(ls, e) === l.id).map((e) => e.id as string),
     })
   }
   return { groups }
@@ -83,7 +87,7 @@ export function hiddenTest(page: Lp): ((e: unknown) => boolean) | null {
   if (!Array.isArray(page.layers)) return null
   const ls = pageLayers(page)
   const hidden = new Set(ls.filter((l) => !l.visible).map((l) => l.id))
-  return hidden.size === 0 ? null : (e) => hidden.has(layerIdOf(ls, e))
+  return hidden.size === 0 ? null : (e) => !isSticky(e) && hidden.has(layerIdOf(ls, e))
 }
 
 /** The page's elements that are not on a hidden layer: what pointer tools can hit. */
@@ -128,7 +132,7 @@ export function applyLayerOp(page: PageLike, op: Obj, ctx: LayerCtx): LayerResul
       if (i < 0) return fail('notFound')
       if (layers.length === 1) return fail('lastLayer')
       layers.splice(i, 1)
-      p.elements = els.filter((e) => e.layerId !== op.id)
+      p.elements = els.filter((e) => !on(e, op.id))
       return done()
     }
     case 'renameLayer': {
@@ -168,7 +172,7 @@ export function applyLayerOp(page: PageLike, op: Obj, ctx: LayerCtx): LayerResul
       if (!okId(op.newId) || !okName(op.name)) return fail('badValue')
       if (find(op.newId) >= 0) return fail('duplicateId')
       const src = layers[i]!
-      const mine = els.filter((e) => e.layerId === src.id)
+      const mine = els.filter((e) => on(e, src.id))
       if (!Array.isArray(ctx.ids) || ctx.ids.length < mine.length) return fail('badValue')
       const copies = mine.map((e, k) => ({ ...clone(e), id: ctx.ids![k]!, layerId: op.newId }))
       layers.splice(i + 1, 0, { ...clone(src), id: op.newId, name: op.name ?? src.name })
@@ -182,9 +186,9 @@ export function applyLayerOp(page: PageLike, op: Obj, ctx: LayerCtx): LayerResul
       const visual = up.visible !== low.visible || up.opacity !== low.opacity || up.blend !== low.blend
       const slots: number[] = []
       els.forEach((e, k) => {
-        if (e.layerId === up.id || e.layerId === low.id) slots.push(k)
+        if (on(e, up.id) || on(e, low.id)) slots.push(k)
       })
-      const moved = [...els.filter((e) => e.layerId === low.id), ...els.filter((e) => e.layerId === up.id).map((e) => ({ ...e, layerId: low.id }))]
+      const moved = [...els.filter((e) => on(e, low.id)), ...els.filter((e) => on(e, up.id)).map((e) => ({ ...e, layerId: low.id }))]
       slots.forEach((k, n) => {
         els[k] = moved[n]!
       })
@@ -195,9 +199,9 @@ export function applyLayerOp(page: PageLike, op: Obj, ctx: LayerCtx): LayerResul
       if (find(op.layerId) < 0) return fail('notFound')
       if (!Array.isArray(op.ids)) return fail('badValue')
       const want = new Set(op.ids)
-      const hit = els.filter((e) => want.has(e.id))
+      const hit = els.filter((e) => !isSticky(e) && want.has(e.id))
       if (hit.length === 0) return fail('notFound')
-      p.elements = [...els.filter((e) => !want.has(e.id)), ...hit.map((e) => ({ ...e, layerId: op.layerId }))]
+      p.elements = [...els.filter((e) => isSticky(e) || !want.has(e.id)), ...hit.map((e) => ({ ...e, layerId: op.layerId }))]
       return done()
     }
     case 'restoreLayers': {

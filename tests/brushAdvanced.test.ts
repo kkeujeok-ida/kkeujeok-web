@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { stabilizePoints } from '../src/model/brushAdvanced'
+import { brushReferenced, stabilizePoints } from '../src/model/brushAdvanced'
 import { hasTape } from '../src/export/exportRules'
 import { stampPlan } from '../src/render/advancedStamps'
 import { pencilStampsV2 } from '../src/render/pencilTexture'
@@ -37,4 +37,9 @@ describe('brush advanced (Stories 36.3, 36.5, 36.7)', () => {
     expect(hasTape(stroke({ texture: `asset:${HASH}` }))).toBe(true)
     expect(hasTape(stroke({ spacing: 0.5 }))).toBe(false)
   })
+})
+
+test('brush assets of strokes inside a sticky note are referenced', () => {
+  const stroke = { type: 'stroke', brush: { tip: { asset: HASH } } }
+  expect(brushReferenced({ pages: [{ elements: [{ type: 'sticky', elements: [stroke] }] }] })).toEqual([HASH])
 })
