@@ -18,6 +18,8 @@ import { COLOR_DEFAULT, SIZE_DEFAULT, WIDTH_MIN, cpLen, isBlankText, layoutText,
 import { imageInitialSize } from '../../model/imageRules'
 import type { ImageHost } from '../../render/imageHost'
 import { type EraserMode } from '../../storage/eraserSettings'
+import { LASER_COLORS, type LaserSettings } from '../../storage/laserSettings'
+import { LaserTrail, paintLaser } from './laser'
 import { ERASER_RANGE, TEXT_RANGE, getGestures, getToolSizes } from '../../storage/gestures'
 import { gesturesAxis, gesturesValue, gesturesDoubleTap, type GestureId } from '../../model/gestures'
 import { brushResolve } from '../../model/brush'
@@ -92,9 +94,9 @@ export { PAGE_GAP }
 export type FitMode = 'width' | 'page' | 'free'
 // Who owns the pointers: nobody, a touch stroke, a touch outside the page, a
 // two-finger gesture, fingers to ignore until all lift, a pen/mouse, a pan drag.
-type Mode = 'none' | 'stroke' | 'idle' | 'gesture' | 'ignored' | 'pen' | 'pan' | 'lasso' | 'xform' | 'erase'
+type Mode = 'none' | 'stroke' | 'idle' | 'gesture' | 'ignored' | 'pen' | 'pan' | 'lasso' | 'xform' | 'erase' | 'laser'
 type PickState = { pointer: number; sx: number; sy: number; scale: number; w: number; h: number; px: Uint8Array | null; loaded: Promise<void>; x: number; y: number }
-export type Tool = 'pen' | 'eraser' | 'lasso' | 'text' | 'shape' | 'fill' | 'pick'
+export type Tool = 'pen' | 'eraser' | 'lasso' | 'text' | 'shape' | 'fill' | 'pick' | 'laser'
 /** What a size/opacity gesture changes (spec/gestures.md gestures.value targets); `value` is the number the editor writes. */
 export type GestureValue = { target: 'penWidth' | 'opacity' | 'eraser' | 'text'; value: number }
 type GestureTarget = { target: GestureValue['target']; start: number; lo: number; hi: number; step: number }
@@ -234,6 +236,11 @@ export class Writer {
   private dpr = 1
   private finalizing: Promise<void> | null = null
   private tool: Tool = 'pen'
+  /** How the laser looks and behaves; set by the editor from the device setting. */
+  laserSettings: LaserSettings = { mode: 'tracker', color: 'red' }
+  /** The laser overlay (spec/laser.md): never `drawing`, an op or a save. */
+  readonly laser = new LaserTrail(() => this.redraw())
+  private laserId = -1
   /** The kind the shape tool draws (spec shape.md `shape.fromDrag`). */
   shapeKind: ShapeKind = 'rect'
   /** The shape tool's own pen (spec/shape.md): used by a dragged shape; a held, recognized shape keeps the slot pen. */
@@ -435,6 +442,7 @@ export class Writer {
     const relayout = () => this.layout()
     // A window that lost focus may never deliver the release.
     const onBlur = () => {
+      this.laser.cancel()
       if (this.drawing) this.finishStroke()
       this.finishErase()
       this.touches.clear()
@@ -461,6 +469,7 @@ export class Writer {
     return () => {
       fonts?.removeEventListener?.('loadingdone', repaint)
       offs.forEach((off) => off())
+      this.laser.clear()
       canvas.removeEventListener('wheel', onWheel)
       this.stopAnim()
       ro?.disconnect()
@@ -915,6 +924,13 @@ export class Writer {
       const rop = vertex && this.xform?.kind === 'reshape' ? this.reshapeOp(this.xform) : null
       paintSelection(ctx, vp, box, path, selectionColors(c), pv.angle, vertex ? this.vertexHandles(rs.el, rs.slot, rop) : ts && !this.xform ? [ts.l, ts.r] : [])
     }
+    if (this.laser.strokes.length > 0) {
+      const list = this.slots().list
+      paintLaser(ctx, this.laser, LASER_COLORS[this.laserSettings.color], (pageId, p) => {
+        const o = pageId === null ? { x: 0, y: 0 } : list.find((s) => s.page.id === pageId)
+        return o ? [vp.offsetX + (o.x + p[0]) * vp.scale, vp.offsetY + (o.y + p[1]) * vp.scale] : null
+      })
+    }
   }
 
   /** A tape that is gone (deleted, undone away) forgets that it was open; one that returns comes back closed. */
@@ -1002,6 +1018,7 @@ export class Writer {
     this.commitEdit() // another tool confirms the box
     const was = this.tool
     this.tool = t
+    this.laser.clear()
     this.canvas?.classList.toggle('is-eraser', t === 'eraser')
     if (t !== 'lasso') this.clearSelection()
     if (was === 'eraser' || t === 'eraser') this.redraw() // the ring
@@ -1746,7 +1763,7 @@ export class Writer {
     const dot = this.lastDot // only the dot of the press right before this one counts
     this.lastDot = null
     this.lastTap = { t: e.timeStamp, x: e.clientX, y: e.clientY }
-    if (this.tool === 'eraser') return false
+    if (this.tool === 'eraser' || this.tool === 'laser') return false
     if (e.pointerType === 'pen' && (this.tool === 'pen' || this.tool === 'shape')) return false // stylus taps are ink
     if (this.tool === 'lasso' && this.onHandle(e)) return false
     if (!prev || e.button !== 0 || e.timeStamp - prev.t > DOUBLE_MS || Math.hypot(e.clientX - prev.x, e.clientY - prev.y) > DOUBLE_SLOP) return false
@@ -2165,8 +2182,22 @@ export class Writer {
     return true
   }
 
+  /** A laser press: on any page, read-only or conflicted too, and outside the pages. */
+  private laserDown(e: PointerEvent): void {
+    const at = this.laserAt(e)
+    if (!at) return
+    const s = this.hit(at[0], at[1])
+    this.laser.down(e.pointerId, s ? s.page.id : null, s ?? { x: 0, y: 0 }, at, this.laserSettings.mode)
+  }
+
+  private laserAt(e: PointerEvent): [number, number] | null {
+    const p = this.point(e, e.timeStamp)
+    return p ? [p[0]!, p[1]!] : null
+  }
+
   /** Drops the stroke in progress: no op, no save. */
   private discardStroke(): void {
+    this.laser.cancel()
     if (!this.drawing) return
     if (this.drawing.hold) clearTimeout(this.drawing.hold.timer)
     this.drawing = null
@@ -2200,7 +2231,7 @@ export class Writer {
     if (this.mode === 'none' && !side && this.doubleDown(e)) return
     this.tapeTap = null
     // A press on a tape may become its toggle: not in select, eraser, text or hand mode, nor from a side button or a second finger.
-    if (this.mode === 'none' && !side && !this.hand && e.button === 0 && this.tool !== 'lasso' && this.tool !== 'eraser' && this.tool !== 'text' && this.tool !== 'fill' && this.tool !== 'pick') {
+    if (this.mode === 'none' && !side && !this.hand && e.button === 0 && this.tool !== 'lasso' && this.tool !== 'eraser' && this.tool !== 'text' && this.tool !== 'fill' && this.tool !== 'pick' && this.tool !== 'laser') {
       const s = this.under(e)
       const p = s && this.point(e, e.timeStamp, undefined, s)
       const id = s && p ? tapeAt(shownElements(s.page) as El[], [p[0]!, p[1]!]) : null
@@ -2208,16 +2239,25 @@ export class Writer {
     }
     if (e.pointerType === 'touch') return this.touchDown(e)
     const middle = e.pointerType === 'mouse' && e.button === 1
-    if (side && this.readOnly) return
+    if (side && this.readOnly && this.tool !== 'laser') return
     if (e.button !== 0 && !middle && !side) return
     if (this.ownedBy(e.pointerId)) this.onCancel(e) // its release was lost
-    if (this.mode === 'pen' || this.mode === 'pan' || this.mode === 'lasso' || this.mode === 'xform' || this.mode === 'erase') return
+    if (this.mode === 'pen' || this.mode === 'pan' || this.mode === 'lasso' || this.mode === 'xform' || this.mode === 'erase' || this.mode === 'laser') return
     // A pen or mouse takes over: the touch stroke or gesture is dropped. Fingers
     // still down stay in `touches`, so they never turn into ink.
     this.discardStroke()
     this.gesture = null
     this.capture(e)
     if (side && this.hand) return // the hand tool: a barrel press is neither a pan nor ink
+    // Before the erase branch: the laser never changes the note, with a pen button too.
+    if (this.tool === 'laser' && !middle && !this.hand) {
+      // A barrel press without contact is a hover.
+      if (side && (e.buttons & (1 | 32)) === 0) return
+      e.preventDefault()
+      this.mode = 'laser'
+      this.laserId = e.pointerId
+      return this.laserDown(e)
+    }
     if ((this.tool === 'eraser' || side) && !middle && !this.hand && !this.readOnly) return this.eraseDown(e, side && this.tool !== 'eraser')
     // The lasso selects on every page, read-only or conflicted too; before the pan branches so it never leaks into a pan.
     if (this.tool === 'lasso' && !middle && !this.hand) return this.lassoDown(e)
@@ -2336,11 +2376,13 @@ export class Writer {
       if (this.tool === 'text' && !this.readOnly && !this.onLockedPage(e)) this.textDown(e)
       if (this.tool === 'fill' && !this.readOnly) this.fillDown(e)
       if (this.tool === 'pick' && !this.readOnly) this.pickDown(e)
-      if (!this.penOnly) this.begin(e)
-      if (this.drawing) this.mode = 'stroke'
+      if (this.tool === 'laser') this.laserDown(e) // pen-only too
+      else if (!this.penOnly) this.begin(e)
+      if (this.drawing || this.laser.pointer === e.pointerId) this.mode = 'stroke'
     } else if ((this.mode === 'stroke' || this.mode === 'idle') && this.touches.size === 2) {
       // Over a stroke a later finger is ignored; where nothing was drawn it always starts a gesture.
-      if (this.mode === 'idle' || e.timeStamp - this.firstDown <= SECOND_FINGER_MS) this.startGesture(this.firstId, e.pointerId)
+      // Pen only: the pointing finger is not ink, so a second finger pans or pinches whenever it lands.
+      if (this.mode === 'idle' || e.timeStamp - this.firstDown <= SECOND_FINGER_MS || (this.penOnly && this.laser.pointer !== null)) this.startGesture(this.firstId, e.pointerId)
     } else if (this.mode === 'gesture') this.moreFingers(e)
     if (this.touches.size > 1) this.tap = null
     else if (this.penOnly && this.mode === 'idle') this.tap = { x: e.clientX, y: e.clientY, down: e.timeStamp, moved: false, onTarget: this.tapOnTarget(e) }
@@ -2495,7 +2537,7 @@ export class Writer {
   }
 
   private ownedBy(id: number): boolean {
-    return (this.mode === 'pen' && this.penId === id) || (this.mode === 'pan' && this.pan?.id === id) || (this.mode === 'lasso' && this.lasso?.id === id) || (this.mode === 'xform' && this.xform?.id === id) || (this.mode === 'erase' && this.erase?.id === id)
+    return (this.mode === 'pen' && this.penId === id) || (this.mode === 'pan' && this.pan?.id === id) || (this.mode === 'lasso' && this.lasso?.id === id) || (this.mode === 'xform' && this.xform?.id === id) || (this.mode === 'erase' && this.erase?.id === id) || (this.mode === 'laser' && this.laserId === id)
   }
 
   private onMove(e: PointerEvent): void {
@@ -2530,6 +2572,14 @@ export class Writer {
         this.pinch()
         return
       }
+    }
+    if (this.laser.pointer === e.pointerId) {
+      const co = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : []
+      for (const ev of co.length > 0 ? co : [e]) {
+        const at = this.laserAt(ev)
+        if (at) this.laser.move(at)
+      }
+      return
     }
     if (this.mode === 'pan' && this.pan && e.pointerId === this.pan.id) {
       const { x, y } = this.pan
@@ -2601,6 +2651,11 @@ export class Writer {
         return
       }
     }
+    if (this.laser.pointer === e.pointerId) {
+      const at = this.laserAt(e) // the release point counts too
+      if (at) this.laser.move(at)
+      this.laser.up()
+    }
     if (this.mode === 'xform' && this.xform?.id === e.pointerId) {
       const x = this.xform
       const [dx, dy] = toPage(this.viewport, ...this.local(e.clientX, e.clientY))
@@ -2653,6 +2708,7 @@ export class Writer {
       this.redraw()
       this.onPickEnd(null) // a cancelled press still uses the eyedropper up: the earlier tool comes back
     }
+    if (this.laser.pointer === e.pointerId) this.laser.cancel()
     if (this.fillTap?.pointer === e.pointerId) this.fillTap = null
     if (this.tapeTap?.pointer === e.pointerId) this.tapeTap = null
     if (this.mode === 'xform' && this.xform?.id === e.pointerId) {
@@ -2682,7 +2738,7 @@ export class Writer {
       this.pan = null
       this.canvas?.classList.remove('is-panning')
       this.mode = 'none'
-    } else if (this.mode === 'pen' && this.penId === id) {
+    } else if ((this.mode === 'pen' && this.penId === id) || (this.mode === 'laser' && this.laserId === id)) {
       this.mode = 'none'
     } else if (this.mode === 'gesture' && this.multi?.start.has(id)) {
       this.endMulti()
@@ -3002,6 +3058,7 @@ export class Writer {
 
   private async finishAndClose(): Promise<void> {
     try {
+      this.laser.clear()
       this.commitEdit()
       this.finishStroke()
       this.finishErase()

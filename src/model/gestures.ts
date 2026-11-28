@@ -85,7 +85,7 @@ export type DoubleTapIn = {
 export function gesturesDoubleTap(i: DoubleTapIn): { fire: boolean } {
   const gap = i.second.down - i.first.up
   const fire =
-    i.kind === 'touch' && i.fingers === 1 && !i.fingerWrites && i.tool !== 'text' && i.tool !== 'lasso' && !i.onTarget &&
+    i.kind === 'touch' && i.fingers === 1 && !i.fingerWrites && i.tool !== 'text' && i.tool !== 'lasso' && i.tool !== 'laser' && !i.onTarget &&
     gap >= 0 && gap <= 300 && Math.hypot(i.second.x - i.first.x, i.second.y - i.first.y) <= 24
   return { fire }
 }

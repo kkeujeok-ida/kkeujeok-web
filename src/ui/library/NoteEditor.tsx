@@ -39,6 +39,8 @@ import { SyncIndicator } from '../sync/SyncIndicator'
 import { ConflictDialog, type ConflictItem, type ResolveOutcome, pageNo, resultKey } from './ConflictDialog'
 import { PenPopover } from './PenPopover'
 import { EraserPopover } from './EraserPopover'
+import { LaserPopover } from './LaserPopover'
+import { sharedLaserSettings } from '../../storage/laserSettings'
 import { ShapePopover } from './ShapePopover'
 import { FillPopover } from './FillPopover'
 import { sharedEraserSettings, type EraserSettingsStore } from '../../storage/eraserSettings'
@@ -198,6 +200,8 @@ export function NoteEditor({
   const popoverOpen = useRef(false)
   const [eraserPop, setEraserPop] = useState(false)
   const [shapePop, setShapePop] = useState(false)
+  const [laserPop, setLaserPop] = useState(false)
+  const [laser, setLaser] = useState(() => sharedLaserSettings().read())
   const [fillPop, setFillPop] = useState(false)
   const [fillColor, setFillColor] = useState(() => sharedFillColor().read())
   // The tool the eyedropper came from (spec/fill.md `tools.fillEyedropper`).
@@ -206,7 +210,7 @@ export function NoteEditor({
   const [mergeAsk, setMergeAsk] = useState<string | null>(null)
   const layerBtn = useRef<HTMLButtonElement>(null)
   const [fillOpts, setFillOpts] = useState<{ tolerance: number; gap: number; source: 'active' | 'all' }>({ tolerance: 16, gap: 0, source: 'all' })
-  popoverOpen.current = popover !== null || eraserPop || shapePop || fillPop
+  popoverOpen.current = popover !== null || eraserPop || shapePop || fillPop || laserPop
   const [selected, setSelected] = useState(0)
   const [tool, setTool] = useState<Tool>('pen')
   const [shapeKind, setShapeKind] = useState<ShapeKind>('rect')
@@ -669,6 +673,9 @@ export function NoteEditor({
   useEffect(() => {
     if (loaded) loaded.writer.eraserMode = eraser.mode
   }, [loaded, eraser.mode])
+  useEffect(() => {
+    if (loaded) loaded.writer.laserSettings = laser
+  }, [loaded, laser])
   useEffect(() => {
     if (loaded) loaded.writer.ratioLock = ratio
   }, [loaded, ratio])
@@ -1702,6 +1709,11 @@ export function NoteEditor({
                 }}
                 onShapeEdit={() => !readOnly && !loaded.writer.busy() && setShapePop(true)}
                 onFillEdit={() => !readOnly && !loaded.writer.busy() && setFillPop(true)}
+                onLaserEdit={() => {
+                  if (loaded.writer.busy()) return
+                  setLaser(sharedLaserSettings().read()) // another tab may have changed it
+                  setLaserPop(true)
+                }}
                 eraserMode={eraser.mode}
                 onEraserEdit={() => {
                   if (readOnly || loaded.writer.busy()) return
@@ -2162,6 +2174,18 @@ export function NoteEditor({
               onClose={() => {
                 setEraserPop(false)
                 ;(toolbar.current?.querySelector<HTMLElement>('[data-tool="eraser"]') ?? document.querySelector<HTMLElement>('.drawing-puck'))?.focus()
+              }}
+            />
+          )}
+          {laserPop && (
+            <LaserPopover
+              mode={laser.mode}
+              color={laser.color}
+              anchor={toolbar.current}
+              onChange={(patch) => setLaser(sharedLaserSettings().write(patch))}
+              onClose={() => {
+                setLaserPop(false)
+                toolbar.current?.querySelector<HTMLElement>('[data-tool="laser"]')?.focus()
               }}
             />
           )}

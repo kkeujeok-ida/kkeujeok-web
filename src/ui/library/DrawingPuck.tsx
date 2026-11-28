@@ -14,7 +14,7 @@ const HOLD_MS = 600 // press and hold in place, then drag (spec/toolbar-draw.md 
 const HOLD_SLOP = 8
 const PEEK_MS = 250 // the menu opens after this (or after 8 px of travel); a tap shorter than this leaves it open
 const KEY_STEP = 32
-const TOOL_KEY = { eraser: 'editor.eraser', lasso: 'editor.lasso', text: 'editor.text', shape: 'editor.shape', fill: 'editor.fill', pick: 'editor.eyedropper' } as const
+const TOOL_KEY = { eraser: 'editor.eraser', lasso: 'editor.lasso', text: 'editor.text', shape: 'editor.shape', fill: 'editor.fill', pick: 'editor.eyedropper', laser: 'editor.laser' } as const
 
 /** Dark or light ink for a `#rrggbb` face (a faint face shows the page behind it: theme ink). */
 const inkOn = (hex: string, alpha: number) => {
