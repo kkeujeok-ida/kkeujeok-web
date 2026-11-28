@@ -722,6 +722,12 @@ function paintStickyBase(ctx: CanvasRenderingContext2D, s: Sticky) {
   ctx.fillRect(s.x, s.y, s.width, STICKY_BAND)
 }
 
+function paintStickyEdge(ctx: CanvasRenderingContext2D, s: Sticky) {
+  ctx.strokeStyle = 'rgba(0,0,0,0.2)'
+  ctx.lineWidth = 1
+  ctx.strokeRect(s.x, s.y, s.width, s.height)
+}
+
 /** The ⋯ button, the four resize marks and the edge. Same sizes and colors as Android. */
 function paintStickyControls(ctx: CanvasRenderingContext2D, s: Sticky) {
   const [mx, my] = stickyMoreCenter(s)
@@ -744,9 +750,7 @@ function paintStickyControls(ctx: CanvasRenderingContext2D, s: Sticky) {
     ctx.lineTo(cx, cy + 8 * sy)
   }
   ctx.stroke()
-  ctx.strokeStyle = 'rgba(0,0,0,0.2)'
-  ctx.lineWidth = 1
-  ctx.strokeRect(s.x, s.y, s.width, s.height)
+  paintStickyEdge(ctx, s)
 }
 
 /**
@@ -775,6 +779,8 @@ export function paintPage(
   canvasWhite = false,
   /** The sticky that `live` / `draft` are in (their coordinates are then relative to it); none: the page. */
   inSticky?: { live?: string; draft?: string },
+  /** false leaves out a sticky's ⋯ button and resize marks (exported files). */
+  stickyMarks = true,
 ): void {
   const { width: w, height: h } = page
   const { scale, offsetX, offsetY } = viewport
@@ -1034,7 +1040,7 @@ export function paintPage(
       drawNewDraft()
       if (inSticky?.live === s.id) drawLive(ctx)
       ctx.restore()
-      paintStickyControls(ctx, s)
+      ;(stickyMarks ? paintStickyControls : paintStickyEdge)(ctx, s)
     }
     cache.keepOnly(ids)
     if (!(live && isValidStroke(live))) cache.live.clear()

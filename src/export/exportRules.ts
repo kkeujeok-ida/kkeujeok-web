@@ -2,7 +2,7 @@
 import { isPlainLayers } from '../model/layers'
 import { brushAssetRefs, brushBlendName } from '../model/brushAdvanced'
 import { isAssetHash } from '../model/imageRules'
-import { isCustomBackground } from '../model/note'
+import { isCustomBackground, isValidSticky, type Sticky } from '../model/note'
 import { isPdfBackground, patternOf } from '../model/pdfRules'
 import { round2 } from '../model/number'
 import { trimTitle } from '../model/noteTitle'
@@ -54,6 +54,7 @@ export type PlanElement =
   | { id: string; kind: 'highlighter'; color: string; polygons: number; opacity: 0.4; blend: 'multiply' }
   | { id: string; kind: 'text'; x: number; y: number; width: number; height: number; rotation: number; lines: string[]; colors: string[] }
   | { id: string; kind: 'image'; x: number; y: number; width: number; height: number; rotation: number; asset: string; ext: string }
+  | { id: string; kind: 'sticky'; x: number; y: number; width: number; height: number; color: string; elements: PlanElement[] }
 export type PlanPage = {
   number: number; id: string; width: number; height: number; orientation: 'portrait' | 'landscape'; paper?: string
   background: string; pdf?: { asset: string; page: number }; custom?: { asset: string }; lines: number; dots: number; shapes: { min: number; max: number }; images: number
@@ -74,7 +75,8 @@ const RASTER_TOOLS = new Set(['tape', 'airbrush', 'marker', 'paintbrush', 'water
 const customBrush = (e: Record<string, any>) => brushAssetRefs(e.brush).length > 0 || (e.tool !== 'highlighter' && brushBlendName(e.brush) !== 'normal')
 // A page whose layers change the picture (hidden, translucent, blended) is one raster too: the composite is drawn once (spec/layers.md).
 const layered = (p: { layers?: unknown }) => !isPlainLayers(p)
-export const hasTape = (p: { elements: ReadonlyArray<Record<string, any>>; layers?: unknown }): boolean => layered(p) || p.elements.some((e) => e?.type === 'fill' || (e?.type === 'stroke' && (RASTER_TOOLS.has(e.tool) || customBrush(e))))
+export const hasTape = (p: { elements: ReadonlyArray<Record<string, any>>; layers?: unknown }): boolean => layered(p) || p.elements.flatMap((e) => (isValidSticky(e) ? (e.elements as unknown as Record<string, any>[]) : [e])).some( // a sticky's strokes count like the page's
+  (e) => e?.type === 'fill' || (e?.type === 'stroke' && (RASTER_TOOLS.has(e.tool) || customBrush(e))))
 
 const byCodeUnit = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
 const isWs = (c: string) => trimTitle(c) === ''
@@ -139,25 +141,39 @@ export function exportPlan({ note, range, localAssets }: PlanInput): PlanResult 
     const bare = !!pdf || !!custom // no paper, no pattern: the ground is the original page or the image
     let min = bare ? 0 : 1 + (bg.lines.length + bg.dots.length > 0 ? 1 : 0), max = bare ? 0 : 1 + bg.lines.length + bg.dots.length
     let images = 0
-    for (const e of p.elements as El[]) {
-      if (e.type === 'sticky') continue // not exported yet
-      if (!visible(e, p.width, p.height)) { omitted.push(e.id as string); continue }
-      if (raster) continue
+    // One element of the page or of a sticky: counted and listed in `out`.
+    const add = (e: El, out: PlanElement[]) => {
       if (e.type === 'stroke') {
         const hl = e.tool === 'highlighter'
         const polys = hl ? highlighterOutline(e.width as number, e.points as number[][]).length : 1
         min += 1; max += polys
-        elements.push(hl
+        out.push(hl
           ? { id: e.id as string, kind: 'highlighter', color: e.color as string, polygons: polys, opacity: 0.4, blend: 'multiply' }
           : e.tool === 'pencil'
             ? { id: e.id as string, kind: 'pencil', color: e.color as string, polygons: 1, texture: 'alpha' }
             : { id: e.id as string, kind: e.tool === 'fountain' ? 'fountain' : 'pen', color: e.color as string, polygons: 1 })
       } else if (e.type === 'text') {
-        elements.push(textEntry(e, fonts))
+        out.push(textEntry(e, fonts))
       } else if (e.type === 'image') {
         images++; assets.add(e.asset as string)
-        elements.push({ id: e.id as string, kind: 'image', x: e.x as number, y: e.y as number, width: e.width as number, height: e.height as number, rotation: (e.rotation as number) || 0, asset: e.asset as string, ext: e.ext as string })
+        out.push({ id: e.id as string, kind: 'image', x: e.x as number, y: e.y as number, width: e.width as number, height: e.height as number, rotation: (e.rotation as number) || 0, asset: e.asset as string, ext: e.ext as string })
       }
+    }
+    const stickies: Sticky[] = []
+    for (const e of p.elements as El[]) {
+      if (e.type === 'sticky' && !isValidSticky(e)) continue // not drawn, as on screen
+      if (!visible(e, p.width, p.height)) { omitted.push(e.id as string); continue }
+      if (raster) continue
+      if (isValidSticky(e)) stickies.push(e)
+      else add(e, elements)
+    }
+    // Stickies are above every other element (spec/sticky.md); none on a raster page, where the picture has them.
+    for (const s of stickies) {
+      min += 3; max += 3 // ground, band, edge
+      const children: PlanElement[] = []
+      // strokes and text boxes only; one wholly outside the note is left out
+      for (const k of s.elements as unknown as El[]) if ((k.type === 'stroke' || k.type === 'text') && visible(k, s.width, s.height)) add(k, children)
+      elements.push({ id: s.id, kind: 'sticky', x: s.x, y: s.y, width: s.width, height: s.height, color: s.color, elements: children })
     }
     if (raster) {
       min = max = 0

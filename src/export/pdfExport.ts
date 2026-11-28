@@ -15,7 +15,8 @@ import { pageBackground } from '../render/pageBackground'
 import { pencilDensity } from '../render/pencilTexture'
 import { meanPressure, strokeOutlineFor } from '../render/strokeOutline'
 import { shapeRings } from '../model/shape'
-import { exportPlan, type PlanInput, type PlanResult, type RangeError } from './exportRules'
+import { STICKY_BAND } from '../model/sticky'
+import { exportPlan, type PlanElement, type PlanInput, type PlanResult, type RangeError } from './exportRules'
 
 type El = Record<string, any>
 export type PdfFonts = { regular: Uint8Array; semibold: Uint8Array }
@@ -33,6 +34,8 @@ export type PdfJob = {
   rasterPage?: (page: El, w: number, h: number, assets: AssetSource) => Promise<Uint8Array | null>
   onProgress?: (done: number, total: number) => void
   signal?: AbortSignal
+  /** false: the PDF has no sticky note and nothing in one. Default true. */
+  stickies?: boolean
 }
 export type PdfResult =
   | { ok: true; blob: Blob; fileName: string; pages: number }
@@ -98,6 +101,11 @@ const EMBED_CHUNK = 25 // original pages copied per call; the tab gets its turn 
 const tick = () => new Promise<void>((r) => setTimeout(r, 0))
 
 export async function buildPdf(job: PdfJob): Promise<PdfResult> {
+  // Switch off: the note is built as if it had no sticky, also in the raster pages.
+  if (job.stickies === false) {
+    const pages = job.note.pages.map((p) => ({ ...p, elements: (p.elements as El[]).filter((e) => e?.type !== 'sticky') }))
+    job = { ...job, note: { ...job.note, pages } }
+  }
   const gone = () => {
     if (job.signal?.aborted) throw new ExportCancelled()
   }
@@ -189,7 +197,6 @@ export async function buildPdf(job: PdfJob): Promise<PdfResult> {
     const fontName = new Map<PDFFont, PDFName>()
     const nameOf = (f: PDFFont) => fontName.get(f) ?? (fontName.set(f, page.node.newFontDictionary(f.name, f.ref)), fontName.get(f)!)
     const gs = page.node.newExtGState('Mul', multiply)
-    const keep = new Map(pp.elements.flatMap((e) => (e.kind === 'raster' ? [] : [[e.id, e] as const])))
     // Everything below is in the note's y-down space; the clip is the page.
     const ops: PDFOperator[] = []
     const ref = isPdfBackground(np.background) ? np.background : null
@@ -221,40 +228,53 @@ export async function buildPdf(job: PdfJob): Promise<PdfResult> {
       for (const [x, y] of bg.dots) circle(ops, x!, y!, bg.dotRadius)
       ops.push(fill())
     }
-    for (const e of np.elements as El[]) {
-      const pe = keep.get(e.id)
-      if (!pe) continue
-      if (pe.kind === 'pen' || pe.kind === 'fountain' || pe.kind === 'pencil') {
-        const rings = shapeRings(e as never)
-        const poly = rings ? rings.flat() : strokeOutlineFor(e.tool, e.width, e.usePressure, e.points, 'normal') // a file does not depend on a device setting
-        if (poly.length) {
-          // pencil: one path at the mean density alpha, never cells (spec "Pencil")
-          const a = pe.kind === 'pencil' ? pencilDensity(meanPressure(e.usePressure, e.points, 'normal')).density : 1
-          ops.push(pushGraphicsState())
-          if (a !== 1) ops.push(setGraphicsState(page.node.newExtGState('Pc', doc.context.register(doc.context.obj({ Type: 'ExtGState', ca: a })))))
-          ops.push(fillRgb(e.color))
+    // Draws the entries of `list` with the elements of `from` (the page's or a sticky's).
+    const draw = (list: PlanElement[], from: El[]) => {
+      const keep = new Map(list.flatMap((e) => (e.kind === 'raster' ? [] : [[e.id, e] as const])))
+      for (const e of from) {
+        const pe = keep.get(e.id)
+        if (!pe) continue
+        if (pe.kind === 'pen' || pe.kind === 'fountain' || pe.kind === 'pencil') {
+          const rings = shapeRings(e as never)
+          const poly = rings ? rings.flat() : strokeOutlineFor(e.tool, e.width, e.usePressure, e.points, 'normal') // a file does not depend on a device setting
+          if (poly.length) {
+            // pencil: one path at the mean density alpha, never cells (spec "Pencil")
+            const a = pe.kind === 'pencil' ? pencilDensity(meanPressure(e.usePressure, e.points, 'normal')).density : 1
+            ops.push(pushGraphicsState())
+            if (a !== 1) ops.push(setGraphicsState(page.node.newExtGState('Pc', doc.context.register(doc.context.obj({ Type: 'ExtGState', ca: a })))))
+            ops.push(fillRgb(e.color))
+            if (rings) rings.forEach((r) => polygon(ops, r))
+            else polygon(ops, poly)
+            ops.push(fill(), popGraphicsState())
+          }
+        } else if (pe.kind === 'highlighter') {
+          // all rectangles of one stroke are one layer: one fill, one alpha
+          ops.push(pushGraphicsState(), setGraphicsState(gs), fillRgb(e.color))
+          const rings = shapeRings(e as never)
           if (rings) rings.forEach((r) => polygon(ops, r))
-          else polygon(ops, poly)
+          else for (const rect of windAlike(highlighterOutline(e.width, e.points))) polygon(ops, rect)
           ops.push(fill(), popGraphicsState())
+        } else if (pe.kind === 'text') {
+          drawText(ops, e, fonts, nameOf)
+        } else if (pe.kind === 'image') {
+          const img = images.get(pe.asset)!
+          const name = page.node.newXObject('Img', img.ref)
+          ops.push(pushGraphicsState())
+          if (pe.rotation) ops.push(turn(pe.x + pe.width / 2, pe.y + pe.height / 2, pe.rotation))
+          // the unit square, upright in y-down space
+          ops.push(concatTransformationMatrix(pe.width, 0, 0, -pe.height, pe.x, pe.y + pe.height), drawObject(name), popGraphicsState())
+        } else if (pe.kind === 'sticky') {
+          const rect = () => rectangle(pe.x, pe.y, pe.width, pe.height)
+          const alpha = (a: number) => setGraphicsState(page.node.newExtGState('St', doc.context.register(doc.context.obj({ Type: 'ExtGState', ca: a, CA: a }))))
+          ops.push(pushGraphicsState(), fillRgb(pe.color), rect(), fill())
+          ops.push(pushGraphicsState(), alpha(0.08), fillRgb('#000000'), rectangle(pe.x, pe.y, pe.width, STICKY_BAND), fill(), popGraphicsState())
+          ops.push(pushGraphicsState(), rect(), clip(), endPath(), concatTransformationMatrix(1, 0, 0, 1, pe.x, pe.y))
+          draw(pe.elements, e.elements as El[])
+          ops.push(popGraphicsState(), alpha(0.2), setStrokingRgbColor(0, 0, 0), setLineWidth(1), rect(), stroke(), popGraphicsState())
         }
-      } else if (pe.kind === 'highlighter') {
-        // all rectangles of one stroke are one layer: one fill, one alpha
-        ops.push(pushGraphicsState(), setGraphicsState(gs), fillRgb(e.color))
-        const rings = shapeRings(e as never)
-        if (rings) rings.forEach((r) => polygon(ops, r))
-        else for (const rect of windAlike(highlighterOutline(e.width, e.points))) polygon(ops, rect)
-        ops.push(fill(), popGraphicsState())
-      } else if (pe.kind === 'text') {
-        drawText(ops, e, fonts, nameOf)
-      } else if (pe.kind === 'image') {
-        const img = images.get(pe.asset)!
-        const name = page.node.newXObject('Img', img.ref)
-        ops.push(pushGraphicsState())
-        if (pe.rotation) ops.push(turn(pe.x + pe.width / 2, pe.y + pe.height / 2, pe.rotation))
-        // the unit square, upright in y-down space
-        ops.push(concatTransformationMatrix(pe.width, 0, 0, -pe.height, pe.x, pe.y + pe.height), drawObject(name), popGraphicsState())
       }
     }
+    draw(pp.elements, np.elements as El[])
     ops.push(popGraphicsState())
     page.pushOperators(...ops)
     job.onProgress?.(++done, plan.pages.length)

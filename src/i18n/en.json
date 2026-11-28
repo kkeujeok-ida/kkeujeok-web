@@ -577,6 +577,7 @@
   "export.err.invalidFormat": "Use numbers, like '3' or '3-7'.",
   "export.err.reversedRange": "The first number cannot be larger than the second.",
   "export.err.outOfRange": "Enter pages from 1 to {total}.",
+  "export.stickies": "Include sticky notes",
   "export.start": "Export",
   "export.progress": "Making PDF · page {done}/{total}",
   "export.failed": "Could not make the PDF.",

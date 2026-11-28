@@ -41,6 +41,7 @@ export function ExportDialog({ mode: purpose = 'export', note, current, images, 
   const { t } = useI18n()
   const [mode, setMode] = useState<Mode>('all')
   const [text, setText] = useState('')
+  const [stickies, setStickies] = useState(true) // not saved: on every time the dialog opens
   const [phase, setPhase] = useState<Phase>({ kind: 'choose' })
   const abort = useRef<AbortController | null>(null)
   const box = useRef<HTMLDivElement>(null)
@@ -80,7 +81,7 @@ export function ExportDialog({ mode: purpose = 'export', note, current, images, 
         },
       }
       const r = await buildPdf({
-        note, range, assets, fonts: loadFonts, webpToPng, rasterPage: (p, w, h, a) => renderPageRaster(p as never, w, h, a), signal: ac.signal,
+        note, range, assets, fonts: loadFonts, webpToPng, rasterPage: (p, w, h, a) => renderPageRaster(p as never, w, h, a, { stickyMarks: false }), stickies, signal: ac.signal,
         onProgress: (done, total) => setPhase({ kind: 'making', done, total }),
       })
       if (!r.ok) return setPhase({ kind: 'failed', missing: r.error === 'assetMissing', pdf: !!r.pdfAssets?.length })
@@ -177,6 +178,10 @@ export function ExportDialog({ mode: purpose = 'export', note, current, images, 
             <p id={ids.err} className="dialog-error" aria-live="polite">
               {shownError}
             </p>
+            <label className="option">
+              <input type="checkbox" role="switch" checked={stickies} onChange={(e) => setStickies(e.target.checked)} />
+              {t('export.stickies')}
+            </label>
           </>
         )}
         {/* the live region is always mounted, so the first update is announced */}

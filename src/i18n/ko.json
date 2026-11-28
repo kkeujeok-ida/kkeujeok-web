@@ -577,6 +577,7 @@
   "export.err.invalidFormat": "'3' 또는 '3-7'처럼 숫자로 입력해 주세요.",
   "export.err.reversedRange": "앞 번호가 뒤 번호보다 클 수 없어요.",
   "export.err.outOfRange": "1부터 {total} 사이로 입력해 주세요.",
+  "export.stickies": "스티커 메모 포함",
   "export.start": "내보내기",
   "export.progress": "PDF 만드는 중 · {done}/{total}페이지",
   "export.failed": "PDF를 만들지 못했어요.",

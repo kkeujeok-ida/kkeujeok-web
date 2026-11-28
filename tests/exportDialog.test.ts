@@ -23,6 +23,7 @@ test('custom range: error in place and the start button off until the input is v
   const onClose = vi.fn()
   m = mountUi(createElement(ExportDialog, { note, current: 2, onClose }))
   expect(start().getAttribute('aria-disabled')).toBe('false')
+  expect(m.q<HTMLInputElement>('input[role="switch"]')!.checked).toBe(true) // sticky notes, on at every open
   act(() => m!.qa<HTMLInputElement>('input[type="radio"]')[2]!.click())
   const input = m.q<HTMLInputElement>('input.field-input')!
   expect(start().getAttribute('aria-disabled')).toBe('true') // empty
