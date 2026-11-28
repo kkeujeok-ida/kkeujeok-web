@@ -1040,7 +1040,7 @@ export class Writer {
   /** Ctrl+A: every element of the current page. */
   selectAll(): void {
     const s = this.current
-    if (s) this.setSelection(s.page.id, (shownElements(s.page) as El[]).map((e) => e?.id as string).filter((id) => typeof id === 'string'))
+    if (s) this.setSelection(s.page.id, (shownElements(s.page) as El[]).filter((e) => e?.type !== 'sticky').map((e) => e?.id as string).filter((id) => typeof id === 'string'))
   }
 
   private clearNudge(): void {
