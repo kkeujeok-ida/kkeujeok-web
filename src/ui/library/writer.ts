@@ -2251,11 +2251,11 @@ export class Writer {
     if (side && this.hand) return // the hand tool: a barrel press is neither a pan nor ink
     // Before the erase branch: the laser never changes the note, with a pen button too.
     if (this.tool === 'laser' && !middle && !this.hand) {
-      // A barrel press without contact is a hover.
-      if (side && (e.buttons & (1 | 32)) === 0) return
       e.preventDefault()
       this.mode = 'laser'
       this.laserId = e.pointerId
+      // A barrel press without contact is a hover: the tip contact arrives as a move.
+      if (side && (e.buttons & (1 | 32)) === 0) return
       return this.laserDown(e)
     }
     if ((this.tool === 'eraser' || side) && !middle && !this.hand && !this.readOnly) return this.eraseDown(e, side && this.tool !== 'eraser')
@@ -2572,6 +2572,12 @@ export class Writer {
         this.pinch()
         return
       }
+    }
+    // A pen with its button held: the tip touching or leaving is only a move.
+    if (this.mode === 'laser' && this.laserId === e.pointerId && e.pointerType === 'pen') {
+      const contact = (e.buttons & (1 | 32)) !== 0
+      if (contact && this.laser.pointer !== e.pointerId) this.laserDown(e)
+      else if (!contact && this.laser.pointer === e.pointerId) this.laser.up()
     }
     if (this.laser.pointer === e.pointerId) {
       const co = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : []
