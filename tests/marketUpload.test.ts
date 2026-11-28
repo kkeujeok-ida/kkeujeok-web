@@ -165,6 +165,27 @@ test('a retry answered 200: changed input says the changes were not applied, unc
   }
 })
 
+test('a refused send is not the earlier version; one after a lost answer does not erase it', async () => {
+  const lost: Reply = [502, null]
+  const no = refused(429, 'rateLimited')
+  const cases: [Reply[], string][] = [
+    [[no, lost], '게시했어요'],
+    [[lost, no], '바꾼 내용은 반영되지 않았어요'],
+  ]
+  for (const [replies, words] of cases) {
+    server(terms, me('chalk'), ...replies, [200, { productId: 'x' }])
+    await mount()
+    await click(plus())
+    await fill()
+    await send()
+    await type($('.market-title-input'), 'Other')
+    await send()
+    await send()
+    expect($('.snackbar').textContent).toContain(words)
+    await act(async () => root.render(null))
+  }
+})
+
 test('focus stays in the popup: submit from a field, a removed photo, a full photo row', async () => {
   server(terms, me('chalk'), [502, null])
   await mount()

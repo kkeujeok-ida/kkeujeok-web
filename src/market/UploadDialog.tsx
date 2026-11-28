@@ -36,6 +36,8 @@ const MAX_DESCRIPTION = 1000
 // The brush file codes have their words already.
 const BRUSH_CODES = ['notGzip', 'notJson', 'wrongFormat', 'unsupportedVersion', 'badTool', 'badName', 'badBrush', 'badAssets', 'tooManyAssets', 'assetMissing', 'hashMismatch', 'assetRejected']
 const OWN_CODES = ['tooLarge', 'badIcon', 'unsupported', 'tooSmall', 'tooManyPixels', 'notOnDevice', 'badPhoto', 'badPhotoCount', 'badTitle', 'badDescription', 'rightsRequired', 'blocked', 'serviceFull', 'userQuotaExceeded', 'termsRequired', 'nicknameRequired', 'accountChanged', 'productIdTaken']
+/** After these the product may have been created: the answer did not say. */
+const UNKNOWN_OUTCOME = ['offline', 'unreachable', 'failed']
 /** The screen behind the popup is out of date after these. */
 const STALE = ['termsRequired', 'nicknameRequired', 'accountChanged', 'blocked']
 
@@ -99,8 +101,9 @@ export function UploadDialog({ api, identity, edit, onDone, onClose }: Props) {
   const [error, setError] = useState<{ code: string; field?: string | undefined } | null>(null)
   const [asking, setAsking] = useState(false)
   const productId = useRef(newId())
-  /** What the first send under this id carried. */
+  /** What the first send under this id that may have created the product carried. */
   const firstSent = useRef<unknown[] | null>(null)
+  const unknownOutcome = useRef(false)
   const submitButton = useRef<HTMLButtonElement>(null)
   const addPhotoButton = useRef<HTMLButtonElement>(null)
   const stale = useRef(false)
@@ -219,8 +222,11 @@ export function UploadDialog({ api, identity, edit, onDone, onClose }: Props) {
       if (code === 'badRequest') edit?.onRejected()
       if (code === 'productIdTaken') {
         productId.current = newId() // that id can never succeed
-        firstSent.current = null
+        unknownOutcome.current = false
       }
+      // A refusal proves this send created nothing; an earlier unanswered one still may have.
+      unknownOutcome.current ||= UNKNOWN_OUTCOME.includes(code)
+      if (!unknownOutcome.current) firstSent.current = null
       if (STALE.includes(code)) stale.current = true
       setError({ code, field: e instanceof MarketError ? e.field : undefined })
       setBusy(false)
