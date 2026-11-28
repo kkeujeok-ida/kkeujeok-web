@@ -174,13 +174,13 @@ function read(svg: string): ToolIcon {
         const t = node.textContent ?? ''
         if (isText) {
           if (t.length > 200) titleLong = true
-        } else if (t.trim() !== '') throw new Fail('forbiddenElement')
+        } else if (/[^ \t\r\n]/.test(t)) throw new Fail('forbiddenElement')
       }
     }
   }
   walk(root, 1, 'outline')
 
-  const vb = (root.getAttribute('viewBox') ?? '').trim()
+  const vb = (root.getAttribute('viewBox') ?? '').replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '')
   if (!VIEW_BOXES.includes(vb)) throw new Fail('badViewBox')
   const name = root.getAttribute('data-kk-name')
   if (name !== null && (name.length > 40 || isControl(name))) throw new Fail('badMeta')

@@ -64,6 +64,8 @@ import { restoreNote, restorePage } from '../src/ops/restore'
 import { keepForeverRule, versionListRule } from '../src/sync/versionList'
 import { libraryCreateFolder, libraryFolderName, libraryMoveFolder, libraryMoveNote, libraryNormalize, librarySearch, librarySort, libraryRenameFolder, libraryRenameNote, librarySetCover, libraryCoverResolve, libraryTree, trashFolderRule, trashNoteRule, trashRestoreRule, trashPurgeRule, trashEmptyRule, trashListRule, trashAccessRule, trashRemoteRule } from '../src/library/libraryRules'
 
+import { marketBrush, marketImage, marketText } from '../src/market/validation'
+
 // `tolerance` is the fixture file's top-level value, copied onto each case.
 type Case = { name: string; input: unknown; expected: unknown; tolerance?: number }
 
@@ -456,6 +458,9 @@ const runners: Record<string, (c: Case) => void | Promise<void>> = {
     expect(i.fn === 'build' ? brushPackageBuild(input as never) : brushPackageCheck(input as never)).toEqual(expected)
   },
   'note.brushAdvanced': noteFormatVersion,
+  'market.brush': ({ input, expected }) => void expect(marketBrush(input as Parameters<typeof marketBrush>[0])).toEqual(expected),
+  'market.image': ({ input, expected }) => void expect(marketImage(input as Parameters<typeof marketImage>[0])).toEqual(expected),
+  'market.text': ({ input, expected }) => void expect(marketText(input as Parameters<typeof marketText>[0])).toEqual(expected),
   'brush.kinds.stamps': (c) => runners['stroke.texture.stamps']!(c),
   'note.brushKinds': noteFormatVersion,
   'note.fill': noteFormatVersion,
