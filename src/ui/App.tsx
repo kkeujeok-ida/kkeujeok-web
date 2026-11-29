@@ -154,7 +154,6 @@ function Shell({ auth, root: rootProp, uploads: uploadsProp, receiver: receiverP
     setSettingsOpen(false)
     setDrawer(false)
   }
-  const tree = folderService && <FolderTree view={view} service={folderService} current={trashOpen ? '' : (folderId ?? 'all')} onSelect={selectFolder} />
   const [settingsOpen, setSettingsOpen] = useState(false)
   const settingsButton = useRef<HTMLButtonElement>(null)
   const wasOpen = useRef(false)
@@ -166,6 +165,25 @@ function Shell({ auth, root: rootProp, uploads: uploadsProp, receiver: receiverP
   }, [settingsOpen])
   // Collapsed: labels stay in the accessibility tree, only the icon shows.
   const hidden = expanded ? undefined : 'sr-only'
+  // Inside the tree when the sidebar is wide, else with the buttons at the bottom.
+  const marketInTree = expanded && !!folderService
+  const openMarket = () => {
+    // From the click: the token popup is allowed only now.
+    if (!marketIdentity.getToken()) void marketIdentity.signIn().catch(() => {})
+    marketPushed.current = true
+    window.location.hash = MARKET_HREF
+    setSettingsOpen(false)
+  }
+  const market = (
+    <button ref={marketButton} type="button" className={marketInTree ? 'btn side-item tree-market' : 'btn side-item'} onClick={openMarket}>
+      {marketInTree && <span className="tree-toggle" aria-hidden="true" />}
+      <svg className="icon" viewBox="0 0 16 16" aria-hidden="true">
+        <path d="M3 6h10v7.5H3zM2 6l1.5-3.5h9L14 6M6.5 13.5v-4h3v4" stroke="currentColor" strokeWidth="1.5" fill="none" />
+      </svg>
+      <span className={hidden}>{t('sidebar.market')}</span>
+    </button>
+  )
+  const tree = folderService && <FolderTree view={view} service={folderService} current={trashOpen ? '' : (folderId ?? 'all')} onSelect={selectFolder} {...(marketInTree && { between: market })} />
 
   return (
     <SyncUiProvider auth={auth} uploads={uploads} receiver={receiver} resolve={requestResolve} {...(otherTime && { otherTime })} {...(versions && { versions })} {...syncUi}>
@@ -210,12 +228,7 @@ function Shell({ auth, root: rootProp, uploads: uploadsProp, receiver: receiverP
             )
           )}
         </div>
-        <button ref={marketButton} type="button" className="btn side-item" onClick={() => ((marketPushed.current = true), (window.location.hash = MARKET_HREF), setSettingsOpen(false))}>
-          <svg className="icon" viewBox="0 0 16 16" aria-hidden="true">
-            <path d="M3 6h10v7.5H3zM2 6l1.5-3.5h9L14 6M6.5 13.5v-4h3v4" stroke="currentColor" strokeWidth="1.5" fill="none" />
-          </svg>
-          <span className={hidden}>{t('sidebar.market')}</span>
-        </button>
+        {!marketInTree && market}
         {trashService && (
           <button type="button" className="btn side-item" aria-current={trashOpen && !settingsOpen ? 'page' : undefined} onClick={() => ((window.location.hash = TRASH_HREF), setSettingsOpen(false))}>
             <svg className="icon" viewBox="0 0 16 16" aria-hidden="true">

@@ -608,7 +608,7 @@ export function Library({ openStore = defaultOpenStore, defaults = sharedDefault
       <Banner />
       <div className="library-toolbar">
         <h2 className="library-heading">{t('library.label')}</h2>
-        <button type="button" className="btn library-refresh" aria-label={t('library.refresh')} title={t('library.refresh')} onClick={() => void Promise.resolve(rx.check?.()).then(() => lib.reload())}>
+        <button type="button" className="btn btn-icon library-refresh" aria-label={t('library.refresh')} title={t('library.refresh')} onClick={() => void Promise.resolve(rx.check?.()).then(() => lib.reload())}>
           ↻
         </button>
         <select

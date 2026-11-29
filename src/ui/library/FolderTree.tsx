@@ -1,7 +1,7 @@
 // The folder tree of the sidebar (Story 7.6, 18.5): "모든 노트", the top level and the folders below it. A folder has a context menu
 // (right-click, Shift+F10 / the menu key, long press: rename, move, delete), drag and drop to move, and an undo snackbar.
 // Arrow keys move through the tree; there are no F2 / Delete keys here.
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { fmt, useI18n } from '../../i18n'
 import type { FolderResult, FolderService, FolderView } from '../../library/folderService'
 import { ConfirmDialog } from '../ConfirmDialog'
@@ -31,12 +31,15 @@ export function FolderTree({
   service,
   current,
   onSelect,
+  between,
 }: {
   view: FolderView
   service: FolderService
   /** The row being looked at: `all` ("모든 노트"), `root` (the top level) or a folder id. */
   current: string
   onSelect: (id: string) => void
+  /** A sidebar entry that is no folder, shown above the top level. */
+  between?: ReactNode
 }) {
   const { t } = useI18n()
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
@@ -339,6 +342,7 @@ export function FolderTree({
     <div ref={root} className="folder-tree">
       <ul role="tree" aria-label={t('folder.tree')} onKeyDown={onKeyDown}>
         {renderRow(ALL_NOTES, 1)}
+        {between && <li role="none">{between}</li>}
         {renderRow(ALL, 1)}
       </ul>
       {menu && renderMenu(menu)}

@@ -109,16 +109,6 @@ const isCard = (c: unknown) => {
 }
 const areCards = (l: unknown) => Array.isArray(l) && l.every(isCard)
 
-/** The Google account of an ID token; a token that cannot be read counts as its own account. */
-function accountOf(token: string): string {
-  try {
-    const { sub } = JSON.parse(atob(token.split('.')[1]!.replace(/-/g, '+').replace(/_/g, '/'))) as { sub?: unknown }
-    return typeof sub === 'string' ? sub : token
-  } catch {
-    return token
-  }
-}
-
 interface Env {
   baseUrl: string | undefined
   identity: MarketIdentity
@@ -134,8 +124,8 @@ export function createMarketApi({ baseUrl, identity, timeoutMs = 90_000 }: Env):
 
   async function send(method: string, path: string, token: string, body?: object, wait = timeoutMs): Promise<Response> {
     const form = body instanceof FormData // the browser writes its Content-Type
-    if (path === '/v1/terms') account = accountOf(token)
-    else if (accountOf(token) !== account) throw new MarketError('accountChanged')
+    if (path === '/v1/terms') account = identity.account()
+    else if (identity.account() !== account) throw new MarketError('accountChanged')
     if (globalThis.navigator?.onLine === false) throw new MarketError('offline')
     try {
       return await fetch(base + path, {

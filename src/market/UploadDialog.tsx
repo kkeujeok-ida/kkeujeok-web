@@ -8,6 +8,7 @@ import { sharedBrushPresets } from '../storage/brushPresets'
 import { userAssets } from '../storage/userAssets'
 import { sharedAssetStore } from '../sync/imageWiring'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
+import { deleteDraft, readDraft, writeDraft } from './draft'
 import { MarketError, type MarketApi, type Product, type ProductPatch } from './api'
 import type { MarketIdentity } from './identity'
 import { shrinkPhoto } from './photos'
@@ -119,12 +120,73 @@ export function UploadDialog({ api, identity, edit, onDone, onClose }: Props) {
     return () => void (alive.current = false)
   }, [])
   const token = useSyncExternalStore(identity.subscribe, identity.getToken)
+  const account = useRef(identity.account() ?? '')
+  /** What the stored draft holds, to tell whether anything changed since. */
+  const [saved, setSaved] = useState<unknown[] | null>(null)
+  const [draftNote, setDraftNote] = useState<'' | 'draftSaved' | 'draftRestored' | 'draftFailed'>('')
+  const touched = useRef(false)
   const needsSignIn = error?.code === 'signedOut' && !token
 
   const photosChanged = !!before && (photos.length !== before.photos.length || photos.some((p, i) => p.id !== before.photos[i]!.photoId))
+  const entered = choice !== '' || title !== '' || description !== '' || photos.length > 0
+  const snapshot = [kind, choice, item, title, description, photos]
+  const kept = !!saved && !rights && shrinking === 0 && saved.every((v, i) => v === snapshot[i])
   const dirty = before
     ? title !== before.title || description !== before.description || photosChanged || shrinking > 0
-    : choice !== '' || title !== '' || description !== '' || photos.length > 0 || shrinking > 0 || rights
+    : !kept && (entered || shrinking > 0 || rights)
+
+  useEffect(() => {
+    if (before) return
+    let live = true
+    void readDraft(account.current).then(
+      (d) => {
+        // Not over something already entered.
+        if (!d || !live || touched.current) return
+        productId.current = d.productId
+        setKind(d.kind)
+        setChoice(d.choice)
+        setItem(d.item)
+        setTitle(d.title)
+        setDescription(d.description)
+        setPhotos(d.photos)
+        setSaved([d.kind, d.choice, d.item, d.title, d.description, d.photos])
+        setDraftNote('draftRestored')
+      },
+      () => {},
+    )
+    return () => void (live = false)
+  }, [before])
+
+  async function saveDraft() {
+    touched.current = true
+    const now = snapshot
+    try {
+      await writeDraft(account.current, { productId: productId.current, kind, choice, item, title, description, photos: photos.flatMap((p) => (p.blob ? [{ id: p.id, blob: p.blob }] : [])) })
+      if (!alive.current) return
+      setSaved(now)
+      setDraftNote('draftSaved')
+    } catch {
+      if (alive.current) setDraftNote('draftFailed')
+    }
+  }
+  function clearDraft() {
+    void deleteDraft(account.current).catch(() => {})
+    pick.current++
+    productId.current = newId()
+    firstSent.current = null
+    setChoice('')
+    setItem(null)
+    setItemError(null)
+    setTitle('')
+    setDescription('')
+    setPhotos([])
+    setPhotoError('')
+    setRights(false)
+    setError(null)
+    setSaved(null)
+    setDraftNote('')
+    box.current?.querySelector<HTMLInputElement>('input:checked, .market-title-input')?.focus()
+  }
   const close = () => onClose(stale.current)
   const requestClose = () => {
     if (!dirty) return close()
@@ -173,6 +235,7 @@ export function UploadDialog({ api, identity, edit, onDone, onClose }: Props) {
     else setItem(r)
   }
   async function addPhotos(files: File[]) {
+    touched.current = true
     setPhotoError('')
     setError(null)
     const room = MAX_PHOTOS - photos.length - shrinking
@@ -214,6 +277,7 @@ export function UploadDialog({ api, identity, edit, onDone, onClose }: Props) {
         return
       }
       const { existing } = await api.upload({ productId: productId.current, kind, title: name.value, description: text.value, rightsConfirmed: rights, ...item!, photos: photos.map((p) => p.blob!) })
+      void deleteDraft(account.current).catch(() => {})
       if (alive.current) onDone?.(existing && changed)
     } catch (e) {
       if (!alive.current) return
@@ -264,12 +328,12 @@ export function UploadDialog({ api, identity, edit, onDone, onClose }: Props) {
           requestClose()
         }}
       >
-        <form ref={box} className="market-popup" role="dialog" aria-modal="true" aria-labelledby="market-upload-title" onSubmit={(e) => (e.preventDefault(), void publish())}>
+        <form ref={box} className="market-popup" role="dialog" aria-modal="true" aria-labelledby="market-upload-title" onSubmit={(e) => (e.preventDefault(), void publish())} onChange={() => void (touched.current = true)}>
           <div className="market-popup-head">
             <h2 id="market-upload-title" className="dialog-title">
               {t(edit ? 'market.mine.edit' : 'market.upload')}
             </h2>
-            <button type="button" className="btn" aria-label={t('market.upload.close')} onClick={requestClose}>
+            <button type="button" className="btn btn-icon" aria-label={t('market.upload.close')} onClick={requestClose}>
               <span aria-hidden="true">×</span>
             </button>
           </div>
@@ -343,7 +407,7 @@ export function UploadDialog({ api, identity, edit, onDone, onClose }: Props) {
                 {photos.map((p, i) => (
                   <span key={p.id} className="market-choice">
                     <Thumb source={p.blob} url={edit?.product.photos.find((x) => x.photoId === p.id)?.url} alt={fmt(t('market.upload.photoAlt'), { title, n: i + 1, m: photos.length })} />
-                    <button type="button" className="btn" aria-label={fmt(t('market.upload.removePhoto'), { n: i + 1 })} onClick={() => (addPhotoButton.current?.focus(), setPhotos(photos.filter((x) => x !== p)), setPhotoError(''))}>
+                    <button type="button" className="btn btn-icon" aria-label={fmt(t('market.upload.removePhoto'), { n: i + 1 })} onClick={() => (addPhotoButton.current?.focus(), setPhotos(photos.filter((x) => x !== p)), setPhotoError(''))}>
                       <span aria-hidden="true">×</span>
                     </button>
                   </span>
@@ -396,6 +460,19 @@ export function UploadDialog({ api, identity, edit, onDone, onClose }: Props) {
               </>
             )}
           </div>
+          {!edit && (
+            <div className="market-draft">
+              <span role="status">{draftNote && t(`market.upload.${draftNote}`)}</span>
+              {saved && (
+                <button type="button" className="btn" disabled={busy} onClick={clearDraft}>
+                  {t('market.upload.draftClear')}
+                </button>
+              )}
+              <button type="button" className="btn btn-outlined market-save-draft" aria-disabled={!entered || shrinking > 0 || busy} onClick={() => entered && shrinking === 0 && !busy && void saveDraft()}>
+                {t('market.upload.saveDraft')}
+              </button>
+            </div>
+          )}
           <button ref={submitButton} type="submit" className="btn btn-primary" aria-disabled={!ready || busy} aria-busy={busy}>
             {t(edit ? 'folder.save' : 'market.upload.publish')}
           </button>

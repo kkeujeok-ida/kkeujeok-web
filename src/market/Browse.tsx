@@ -2,6 +2,7 @@
 // the detail popup with like. Signed photo URLs live in component state only.
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { fmt, useI18n } from '../i18n'
+import { Counts } from './Counts'
 import { MarketError, type Card, type Detail, type MarketApi, type MarketMain, type Sort } from './api'
 import { Gallery } from './MyProducts'
 import { receiveOnce, receiving, type ReceiveDeps } from './receive'
@@ -235,7 +236,7 @@ function Row({ title, empty, onMore, children }: { title: string; empty: boolean
   const { t } = useI18n()
   const row = useRef<HTMLUListElement>(null)
   const arrow = (sign: -1 | 1, key: 'market.row.prev' | 'market.row.next') => (
-    <button type="button" className="btn" aria-label={`${title}, ${t(key)}`} onClick={() => row.current?.scrollBy?.({ left: sign * row.current.clientWidth })}>
+    <button type="button" className="btn btn-icon" aria-label={`${title}, ${t(key)}`} onClick={() => row.current?.scrollBy?.({ left: sign * row.current.clientWidth })}>
       <span aria-hidden="true">{sign < 0 ? '‹' : '›'}</span>
     </button>
   )
@@ -409,7 +410,7 @@ function DetailPopup({ card, api, blocked: wasBlocked, receive, notify, onClose,
           <h2 id="market-detail-title" className="dialog-title">
             {shown.title}
           </h2>
-          <button ref={x} type="button" className="btn" aria-label={t('market.upload.close')} onClick={onClose}>
+          <button ref={x} type="button" className="btn btn-icon" aria-label={t('market.upload.close')} onClick={onClose}>
             <span aria-hidden="true">×</span>
           </button>
         </div>
@@ -437,7 +438,11 @@ function DetailPopup({ card, api, blocked: wasBlocked, receive, notify, onClose,
           <div className="market-info">
             <p>{t(`market.upload.kind.${shown.kind}`)}</p>
             <p>{shown.uploader}</p>
-            {detail && <p className="market-counts">{[fmt(t('market.mine.likes'), { n: like.likes }), fmt(t('market.mine.downloads'), { n: detail.downloads })].join(' · ')}</p>}
+            {detail && (
+              <p className="market-counts">
+                <Counts downloads={detail.downloads} likes={like.likes} />
+              </p>
+            )}
             {detail?.description && <p>{detail.description}</p>}
             <p className="market-card-meta">{t('market.license')}</p>
             {blocked && <p id="market-like-blocked">{t('market.likeBlocked')}</p>}

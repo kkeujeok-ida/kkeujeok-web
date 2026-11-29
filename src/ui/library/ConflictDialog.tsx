@@ -289,12 +289,12 @@ export function ConflictDialog({
         <div className="conflict-progress">
           <span>{fmt(t('conflict.progress'), { page: pageNo(item), i: Math.min(pos, n - 1) + 1, total: n })}</span>
           <span className="conflict-nav">
-            <button type="button" className="btn" aria-label={t('conflict.prev')} title={t('conflict.prev')} aria-disabled={busy || pos === 0} onClick={() => go(pos - 1)}>
+            <button type="button" className="btn btn-icon" aria-label={t('conflict.prev')} title={t('conflict.prev')} aria-disabled={busy || pos === 0} onClick={() => go(pos - 1)}>
               <svg className="icon" viewBox="0 0 16 16" aria-hidden="true">
                 <path d="M10 3L5 8l5 5" stroke="currentColor" strokeWidth="1.75" fill="none" />
               </svg>
             </button>
-            <button type="button" className="btn" aria-label={t('conflict.next')} title={t('conflict.next')} aria-disabled={busy || pos >= n - 1} onClick={() => go(pos + 1)}>
+            <button type="button" className="btn btn-icon" aria-label={t('conflict.next')} title={t('conflict.next')} aria-disabled={busy || pos >= n - 1} onClick={() => go(pos + 1)}>
               <svg className="icon" viewBox="0 0 16 16" aria-hidden="true">
                 <path d="M6 3l5 5-5 5" stroke="currentColor" strokeWidth="1.75" fill="none" />
               </svg>

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type Reac
 import { fmt, useI18n } from '../i18n'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { MarketError, type MarketApi, type Product } from './api'
+import { Counts } from './Counts'
 import type { MarketIdentity } from './identity'
 import { uploadErrorKey, UploadDialog } from './UploadDialog'
 
@@ -164,7 +165,10 @@ export function MyProducts({ api, identity, heading, notify, onSignedOut, onStal
               >
                 {p.photos[0] ? <img key={p.photos[0].url} className="market-card-image" src={p.photos[0].url} alt={alt(p, 0)} onError={() => setBroken(true)} /> : <span className="market-card-image" />}
                 <span className="market-card-title">{p.title}</span>
-                <span className="market-card-meta">{counts(p).join(' · ')}</span>
+                <span className="market-card-meta">
+                  <Counts downloads={p.downloads} likes={p.likes} />
+                  {p.status === 'hidden' && ` ${t('market.mine.hidden')}`}
+                </span>
               </button>
             </li>
           ))}
@@ -330,7 +334,7 @@ function Detail({ product, api, blocked, counts, alt, retryPhotos, onBroken, onE
             <h2 id="market-detail-title" className="dialog-title">
               {product.title}
             </h2>
-            <button ref={x} type="button" className="btn" aria-label={t('market.upload.close')} onClick={onClose}>
+            <button ref={x} type="button" className="btn btn-icon" aria-label={t('market.upload.close')} onClick={onClose}>
               <span aria-hidden="true">×</span>
             </button>
           </div>

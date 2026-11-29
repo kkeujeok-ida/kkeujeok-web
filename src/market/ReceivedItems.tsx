@@ -132,7 +132,7 @@ function Popup({ record, images, onClose, onRemove }: { record: LibraryRecord; i
             <h2 id="market-received-title" className="dialog-title">
               {record.name}
             </h2>
-            <button ref={x} type="button" className="btn" aria-label={t('market.upload.close')} onClick={onClose}>
+            <button ref={x} type="button" className="btn btn-icon" aria-label={t('market.upload.close')} onClick={onClose}>
               <span aria-hidden="true">×</span>
             </button>
           </div>

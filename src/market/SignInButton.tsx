@@ -1,32 +1,24 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { useI18n } from '../i18n'
 import type { MarketIdentity } from './identity'
 
-/** Google's own button; when its script cannot load, a notice and [다시 시도]. */
+/** Shown only when the click on [마켓] could not get a token (opened by address, blocked popup, expired). */
 export function SignInButton({ identity }: { identity: MarketIdentity }) {
-  const { t, locale } = useI18n()
-  const box = useRef<HTMLDivElement>(null)
+  const { t } = useI18n()
   const [failed, setFailed] = useState(false)
-  const [attempt, setAttempt] = useState(0)
-  useEffect(() => {
-    let live = true
-    setFailed(false)
-    identity.renderButton(box.current!, locale).catch(() => live && setFailed(true))
-    return () => {
-      live = false
-    }
-  }, [identity, locale, attempt])
   return (
     <>
-      <div ref={box} />
-      {failed && (
-        <>
-          <p role="alert">{t('market.signInFailed')}</p>
-          <button type="button" className="btn" onClick={() => setAttempt((n) => n + 1)}>
-            {t('market.retry')}
-          </button>
-        </>
-      )}
+      <button
+        type="button"
+        className="btn btn-primary market-signin"
+        onClick={() => {
+          setFailed(false)
+          identity.signIn().catch(() => setFailed(true))
+        }}
+      >
+        {t('signin.google')}
+      </button>
+      {failed && <p role="alert">{t('market.signInFailed')}</p>}
     </>
   )
 }

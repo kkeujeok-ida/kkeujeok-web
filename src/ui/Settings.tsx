@@ -342,11 +342,11 @@ export function Settings({
       <div className="settings-group" role="group" aria-labelledby="puck-dwell-label">
         <span id="puck-dwell-label">{t('puck.dwell')}</span>
         <div className="settings-stepper">
-          <button type="button" className="btn" aria-label={t('puck.less')} disabled={dwell <= PUCK_DWELL.min} onClick={() => (setPuckDwell(dwell - PUCK_DWELL.step), setDwell(getPuckDwell()))}>
+          <button type="button" className="btn btn-icon" aria-label={t('puck.less')} disabled={dwell <= PUCK_DWELL.min} onClick={() => (setPuckDwell(dwell - PUCK_DWELL.step), setDwell(getPuckDwell()))}>
             −
           </button>
           <output aria-live="polite">{fmt(t('puck.dwellValue'), { v: dwell.toFixed(1) })}</output>
-          <button type="button" className="btn" aria-label={t('puck.more')} disabled={dwell >= PUCK_DWELL.max} onClick={() => (setPuckDwell(dwell + PUCK_DWELL.step), setDwell(getPuckDwell()))}>
+          <button type="button" className="btn btn-icon" aria-label={t('puck.more')} disabled={dwell >= PUCK_DWELL.max} onClick={() => (setPuckDwell(dwell + PUCK_DWELL.step), setDwell(getPuckDwell()))}>
             +
           </button>
         </div>
@@ -363,11 +363,11 @@ export function Settings({
       <div className="settings-group" role="group" aria-labelledby="visible-tools-label">
         <span id="visible-tools-label">{t('settings.visibleTools')}</span>
         <div className="settings-stepper">
-          <button type="button" className="btn" aria-label={t('settings.visibleToolsLess')} disabled={visible <= VISIBLE_TOOLS_MIN} onClick={() => setVisible(sharedVisibleTools().write(visible - 1))}>
+          <button type="button" className="btn btn-icon" aria-label={t('settings.visibleToolsLess')} disabled={visible <= VISIBLE_TOOLS_MIN} onClick={() => setVisible(sharedVisibleTools().write(visible - 1))}>
             −
           </button>
           <output aria-live="polite">{visible}</output>
-          <button type="button" className="btn" aria-label={t('settings.visibleToolsMore')} disabled={visible >= VISIBLE_TOOLS_MAX} onClick={() => setVisible(sharedVisibleTools().write(visible + 1))}>
+          <button type="button" className="btn btn-icon" aria-label={t('settings.visibleToolsMore')} disabled={visible >= VISIBLE_TOOLS_MAX} onClick={() => setVisible(sharedVisibleTools().write(visible + 1))}>
             +
           </button>
         </div>
