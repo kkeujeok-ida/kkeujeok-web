@@ -92,6 +92,8 @@ export function ReceivedItems({ receive, heading, notify }: Props) {
         ...(receive.pdfjs && { load: receive.pdfjs }),
       })
       if ('error' in made) return notify(t('market.diary.noFile'))
+      // Closed or left while the note was made: it is saved, the person stays where they are.
+      if (!window.history.state?.marketPopup) return
       // The popup's history entry becomes the note's.
       window.location.replace(noteHref(made.noteId))
     } catch {
