@@ -238,7 +238,7 @@ export function Settings({
   const total = found.visible.length
   const items: Record<string, ReactNode> = {
     language: (
-      <fieldset className="settings-group">
+      <fieldset className="settings-group settings-choices">
         <legend>{t('settings.language')}</legend>
         {CHOICES.map((c) => (
           <label key={c.value} className="option">
@@ -287,8 +287,8 @@ export function Settings({
       </label>
     ),
     smooth: (
-      <fieldset className="settings-group">
-        <legend>{t('settings.smooth')}</legend>
+      <div className="settings-group settings-line" role="group" aria-labelledby="smooth-label">
+        <span id="smooth-label">{t('settings.smooth')}</span>
         <label className="option">
           <input
             type="range"
@@ -297,12 +297,13 @@ export function Settings({
             max={SMOOTH_MAX}
             step={1}
             value={smooth}
+            aria-labelledby="smooth-label"
             aria-valuetext={smooth === 0 ? t('settings.smooth.off') : String(smooth)}
             onChange={(e) => setSmooth(Number(e.target.value))}
           />
           <output>{smooth}</output>
         </label>
-      </fieldset>
+      </div>
     ),
     pressureCurve: <PressureCurveSetting />,
     ...Object.fromEntries(
@@ -335,14 +336,14 @@ export function Settings({
     ),
     gesturesReset: (
       <div className="settings-group">
-        <button type="button" className="btn" onClick={() => { setGestures(gesturesResolve(null)); setMoved('') }}>
+        <button type="button" className="btn settings-row settings-accent" onClick={() => { setGestures(gesturesResolve(null)); setMoved('') }}>
           {t('gesture.reset')}
         </button>
         <p role="status" className="settings-note">{moved}</p>
       </div>
     ),
     puckDwell: (
-      <div className="settings-group" role="group" aria-labelledby="puck-dwell-label">
+      <div className="settings-group settings-line" role="group" aria-labelledby="puck-dwell-label">
         <span id="puck-dwell-label">{t('puck.dwell')}</span>
         <div className="settings-stepper">
           <button type="button" className="btn btn-icon" aria-label={t('puck.less')} disabled={dwell <= PUCK_DWELL.min} onClick={() => (setPuckDwell(dwell - PUCK_DWELL.step), setDwell(getPuckDwell()))}>
@@ -357,13 +358,13 @@ export function Settings({
     ),
     puckReset: (
       <div className="settings-group">
-        <button type="button" className="btn" onClick={() => setPuck(null)}>
+        <button type="button" className="btn settings-row" onClick={() => setPuck(null)}>
           {t('puck.reset')}
         </button>
       </div>
     ),
     visibleTools: (
-      <div className="settings-group" role="group" aria-labelledby="visible-tools-label">
+      <div className="settings-group settings-line" role="group" aria-labelledby="visible-tools-label">
         <span id="visible-tools-label">{t('settings.visibleTools')}</span>
         <div className="settings-stepper">
           <button type="button" className="btn btn-icon" aria-label={t('settings.visibleToolsLess')} disabled={visible <= VISIBLE_TOOLS_MIN} onClick={() => setVisible(sharedVisibleTools().write(visible - 1))}>
@@ -396,18 +397,18 @@ export function Settings({
       </details>
     ),
     help: (
-      <button ref={helpBtn} type="button" className="btn" onClick={() => setHelp(true)}>
+      <button ref={helpBtn} type="button" className="btn settings-row" onClick={() => setHelp(true)}>
         {t('settings.help')}
       </button>
     ),
     privacy: (
-      <a className="btn" href={privacyUrl(locale)} target="_blank" rel="noopener noreferrer">
+      <a className="btn settings-row" href={privacyUrl(locale)} target="_blank" rel="noopener noreferrer">
         {t('settings.privacy')}
       </a>
     ),
     exportLog: (
       <div className="settings-group">
-        <button type="button" className="btn" onClick={() => void exportSyncLog()}>
+        <button type="button" className="btn settings-row" onClick={() => void exportSyncLog()}>
           {t('settings.syncLogExport')}
         </button>
         {exportFailed && <p role="alert">{t('settings.syncLogExportFailed')}</p>}
@@ -431,10 +432,10 @@ export function Settings({
     // Logout and disconnect stay in one group, as before.
     logOut: (
       <div className="settings-group">
-        <button ref={buttons.logout} type="button" className="btn" hidden={!vis.has('logOut')} onClick={() => void open('logout')}>
+        <button ref={buttons.logout} type="button" className="btn settings-row" hidden={!vis.has('logOut')} onClick={() => void open('logout')}>
           {t('settings.logout')}
         </button>
-        <button ref={buttons.disconnect} type="button" className="btn" hidden={!vis.has('disconnect')} onClick={() => void open('disconnect')}>
+        <button ref={buttons.disconnect} type="button" className="btn settings-row settings-danger" hidden={!vis.has('disconnect')} onClick={() => void open('disconnect')}>
           {t('settings.disconnect')}
         </button>
       </div>
