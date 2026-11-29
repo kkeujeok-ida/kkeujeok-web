@@ -143,7 +143,7 @@ function Popup({ record, images, onClose, onRemove }: { record: LibraryRecord; i
             <div className="market-info">
               <p>{t(`market.upload.kind.${record.kind}`)}</p>
               <div className="market-choices">
-                <button ref={remove} type="button" className="btn" onClick={() => setAsking(true)}>
+                <button ref={remove} type="button" className="btn btn-outlined" onClick={() => setAsking(true)}>
                   {t('market.remove')}
                 </button>
               </div>

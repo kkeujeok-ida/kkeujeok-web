@@ -15,7 +15,7 @@ export function SignIn({ auth, notice }: { auth: Auth; notice: 'denied' | 'netwo
         <img className="signin-logo" src="/favicon.png" alt="" aria-hidden="true" width="64" height="64" />
         <h1>{t('app.name')}</h1>
         <p className="signin-hint">{t('signin.storage')}</p>
-        <button type="button" className="btn signin-google" onClick={go} disabled={busy} aria-busy={busy}>
+        <button type="button" className="btn btn-primary signin-google" onClick={go} disabled={busy} aria-busy={busy}>
           {spin ?? <GoogleG />}
           {t('signin.google')}
         </button>
@@ -24,7 +24,7 @@ export function SignIn({ auth, notice }: { auth: Auth; notice: 'denied' | 'netwo
             <>
               <p className="signin-error">{t('signin.denied.title')}</p>
               <p>{t('signin.denied.body')}</p>
-              <button type="button" className="btn" onClick={go} disabled={busy} aria-busy={busy}>
+              <button type="button" className="btn btn-outlined" onClick={go} disabled={busy} aria-busy={busy}>
                 {t('signin.denied.retry')}
               </button>
             </>
@@ -32,7 +32,7 @@ export function SignIn({ auth, notice }: { auth: Auth; notice: 'denied' | 'netwo
           {notice === 'network' && (
             <>
               <p className="signin-error">{t('signin.network')}</p>
-              <button type="button" className="btn" onClick={go} disabled={busy} aria-busy={busy}>
+              <button type="button" className="btn btn-outlined" onClick={go} disabled={busy} aria-busy={busy}>
                 {t('signin.network.retry')}
               </button>
             </>

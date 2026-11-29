@@ -310,7 +310,7 @@ export function UploadDialog({ api, identity, edit, onDone, onClose }: Props) {
                         e.target.value = ''
                       }}
                     />
-                    <button type="button" className="btn" onClick={() => fileInput.current?.click()}>
+                    <button type="button" className="btn btn-outlined" onClick={() => fileInput.current?.click()}>
                       {t('market.upload.pickFile')}
                     </button>
                   </div>
@@ -364,7 +364,7 @@ export function UploadDialog({ api, identity, edit, onDone, onClose }: Props) {
                 <button
                   ref={addPhotoButton}
                   type="button"
-                  className="btn market-add-photo"
+                  className="btn btn-outlined market-add-photo"
                   aria-disabled={photos.length >= MAX_PHOTOS}
                   onClick={() => photos.length < MAX_PHOTOS && photoInput.current?.click()}
                 >

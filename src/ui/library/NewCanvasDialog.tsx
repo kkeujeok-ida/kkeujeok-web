@@ -181,7 +181,7 @@ export function NewCanvasDialog({ onCreate, onClose, existingTitles = [] }: Prop
           {failed && t('library.saveFailed')}
         </div>
         <div className="dialog-actions">
-          <button type="button" className="btn" aria-disabled={busy} onClick={close}>
+          <button type="button" className="btn btn-outlined" aria-disabled={busy} onClick={close}>
             {t('dialog.cancel')}
           </button>
           <button type="button" className="btn btn-primary" aria-disabled={busy || !valid} aria-busy={busy} onClick={() => void submit()}>

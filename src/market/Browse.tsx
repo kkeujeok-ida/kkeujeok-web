@@ -203,7 +203,7 @@ function Results({ api, blocked, heading, notify, onLeave, receive, grid, kind, 
         ))}
       {failed?.more && <p role="alert">{failedText}</p>}
       {list?.nextCursor && (
-        <button type="button" className="btn market-more" aria-disabled={busy} onClick={() => !busy && void load(list.nextCursor!)}>
+        <button type="button" className="btn btn-outlined market-more" aria-disabled={busy} onClick={() => !busy && void load(list.nextCursor!)}>
           {t(failed?.more ? 'market.retry' : 'market.mine.more')}
         </button>
       )}
@@ -457,7 +457,7 @@ function DetailPopup({ card, api, blocked: wasBlocked, receive, notify, onClose,
               </button>
               <button
                 type="button"
-                className="btn market-like"
+                className="btn btn-outlined market-like"
                 aria-pressed={like.liked}
                 aria-disabled={!canLike}
                 aria-describedby={blocked ? 'market-like-blocked' : undefined}

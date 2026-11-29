@@ -172,7 +172,7 @@ export function MyProducts({ api, identity, heading, notify, onSignedOut, onStal
       )}
       {failed?.more && <p role="alert">{t(failed.code === 'offline' ? 'market.offline' : 'market.failed')}</p>}
       {list?.nextCursor && (
-        <button type="button" className="btn market-more" aria-disabled={busy} onClick={() => !busy && void load(list.nextCursor!)}>
+        <button type="button" className="btn btn-outlined market-more" aria-disabled={busy} onClick={() => !busy && void load(list.nextCursor!)}>
           {t(failed?.more ? 'market.retry' : 'market.mine.more')}
         </button>
       )}
@@ -343,10 +343,10 @@ function Detail({ product, api, blocked, counts, alt, retryPhotos, onBroken, onE
               {product.description && <p>{product.description}</p>}
               {blocked && <p id="market-edit-blocked">{t('market.mine.blocked')}</p>}
               <div className="market-choices">
-                <button type="button" className="btn market-edit" aria-disabled={blocked} aria-describedby={blocked ? 'market-edit-blocked' : undefined} onClick={() => !blocked && onEdit()}>
+                <button type="button" className="btn btn-outlined market-edit" aria-disabled={blocked} aria-describedby={blocked ? 'market-edit-blocked' : undefined} onClick={() => !blocked && onEdit()}>
                   {t('market.mine.edit')}
                 </button>
-                <button ref={remove} type="button" className="btn market-delete" onClick={() => setAsking(true)}>
+                <button ref={remove} type="button" className="btn btn-outlined market-delete" onClick={() => setAsking(true)}>
                   {t('market.mine.delete')}
                 </button>
               </div>

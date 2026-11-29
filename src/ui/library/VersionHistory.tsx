@@ -435,7 +435,7 @@ export function VersionHistory({
                 <button
                   type="button"
                   data-restore=""
-                  className="btn version-restore"
+                  className="btn btn-outlined version-restore"
                   tabIndex={i === at ? 0 : -1}
                   aria-disabled={blocked}
                   {...(restoreBlocked ? { title: blockedTitle ?? t('editor.readOnlyTip') } : {})}

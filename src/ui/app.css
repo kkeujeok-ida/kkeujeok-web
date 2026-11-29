@@ -9,6 +9,14 @@ body {
   line-height: var(--typography-body-line-height);
 }
 
+/* No button has a browser border or fill; the Android default is a flat button. */
+:where(button) {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
 h1 {
   margin: 0;
   font-size: var(--typography-title-font-size);
@@ -63,9 +71,9 @@ h1 {
   min-height: var(--spacing-hit-min-web);
   min-width: var(--spacing-hit-min-web);
   padding: 0 var(--spacing-3);
-  border: 1px solid var(--color-border-control);
+  border: 1px solid transparent; /* kept so .btn-outlined and selection indicators only set a colour */
   border-radius: var(--rounded-sm);
-  background: var(--color-surface-raised);
+  background: transparent;
   color: var(--color-ink-primary);
   font: inherit;
   font-size: var(--typography-label-font-size);
@@ -73,6 +81,20 @@ h1 {
   line-height: var(--typography-label-line-height);
   text-decoration: none;
   cursor: pointer;
+}
+
+/* :where keeps these below the filled variants. */
+.btn:where(:hover:not(:disabled, [aria-disabled='true'])) {
+  background: color-mix(in srgb, currentColor 8%, transparent);
+}
+
+.btn:where([aria-pressed='true']) {
+  background: var(--color-accent-soft);
+}
+
+/* Only where the Android counterpart is an OutlinedButton. */
+.btn-outlined {
+  border-color: var(--color-border-control);
 }
 
 .btn.side-item {
@@ -319,6 +341,10 @@ h1 {
   margin-top: var(--spacing-2);
 }
 
+.signin-google .signin-spinner {
+  border-top-color: var(--color-on-accent);
+}
+
 .signin-g,
 .signin-spinner {
   flex: none;
@@ -460,6 +486,11 @@ h1 {
 
 .field-input::placeholder {
   color: var(--components-input-placeholder);
+}
+
+.btn-primary:hover:not(:disabled, [aria-disabled='true']),
+.btn-destructive:hover:not(:disabled) {
+  filter: brightness(0.95);
 }
 
 .btn-primary {
@@ -2256,7 +2287,7 @@ h1 {
 
 .text-format-size {
   box-sizing: border-box;
-  border: 1px solid var(--color-border-control);
+  border: 0;
   border-radius: var(--rounded-sm);
   background: none;
   color: var(--color-ink-primary);
@@ -2776,7 +2807,6 @@ input[type='range'] {
   display: inline-flex;
   align-items: center;
   gap: var(--spacing-1);
-  border-color: var(--color-border-control);
   border-radius: 9999px;
   background: var(--color-surface-raised);
   color: var(--color-ink-primary);
@@ -2813,7 +2843,6 @@ input[type='range'] {
 .turn-edge {
   position: absolute;
   z-index: 2;
-  border-color: var(--color-border-control);
   border-radius: 9999px;
   background: var(--color-surface-raised);
   color: var(--color-ink-primary);
@@ -2884,12 +2913,16 @@ input[type='range'] {
   flex: 1;
   min-height: var(--spacing-hit-min-web);
   padding: 0 var(--spacing-2);
-  border: 1px solid var(--color-border-hairline);
+  border: 0;
   border-radius: var(--rounded-sm);
-  background: var(--color-surface-raised);
+  background: transparent;
   color: var(--color-ink-primary);
   font: inherit;
   cursor: pointer;
+}
+
+.po-action:hover:not([aria-disabled='true']) {
+  background: color-mix(in srgb, currentColor 8%, transparent);
 }
 
 .po-action[aria-disabled='true'] {
@@ -3826,7 +3859,7 @@ input[type='range'] {
 }
 
 /* Panels: buttons and dropdowns carry no border and no fill, like the Android widgets. */
-:is(.layer-panel, .layer-bubble, .pen-popover, .pen-advanced-card, .pen-popover-aside, .new-note) :is(.btn:not(.btn-primary, .add-tile), select) {
+:is(.layer-panel, .layer-bubble, .pen-popover, .pen-advanced-card, .pen-popover-aside, .new-note) :is(.btn:not(.btn-primary, .btn-outlined, .add-tile), select) {
   border: 0;
   background: transparent;
   color: var(--color-ink-primary);
@@ -4168,7 +4201,7 @@ input[type='range'] {
 .puck-done {
   min-width: 48px;
   height: 48px;
-  border: 1px solid var(--color-border-hairline);
+  border: 0;
   border-radius: 12px;
   background: transparent;
   color: inherit;

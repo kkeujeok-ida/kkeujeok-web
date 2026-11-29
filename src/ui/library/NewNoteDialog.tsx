@@ -269,7 +269,7 @@ export function NewNoteDialog({ defaults, images, onCreate, onClose }: Props) {
           {failed && t('library.saveFailed')}
         </div>
         <div className="dialog-actions">
-          <button type="button" className="btn" aria-disabled={busy} onClick={close}>
+          <button type="button" className="btn btn-outlined" aria-disabled={busy} onClick={close}>
             {t('dialog.cancel')}
           </button>
           <button

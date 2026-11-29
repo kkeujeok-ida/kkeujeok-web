@@ -206,7 +206,7 @@ function MismatchDialog({
           </button>
           {verdict.kind === 'mismatch' ? (
             <>
-              <button type="button" className="btn" onClick={() => void download()}>
+              <button type="button" className="btn btn-outlined" onClick={() => void download()}>
                 {t('mismatch.download')}
               </button>
               <button type="button" className="btn btn-destructive" onClick={() => void discard()}>
@@ -217,7 +217,7 @@ function MismatchDialog({
               </span>
             </>
           ) : (
-            <button type="button" className="btn" onClick={onRetry}>
+            <button type="button" className="btn btn-outlined" onClick={onRetry}>
               {t('mismatch.retry')}
             </button>
           )}
