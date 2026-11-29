@@ -126,6 +126,12 @@ h1 {
   height: 20px;
 }
 
+/* The note editor keeps the compact sizes. */
+:where(.editor) .icon {
+  width: var(--spacing-4);
+  height: var(--spacing-4);
+}
+
 :focus-visible {
   outline: var(--components-focus-ring-width) solid var(--components-focus-ring-color);
   outline-offset: var(--components-focus-ring-offset);
@@ -1283,8 +1289,8 @@ h1 {
 }
 
 .pen-add .icon {
-  width: 24px;
-  height: 24px;
+  width: 20px;
+  height: 20px;
 }
 
 .pen-popover-delete {
@@ -2312,8 +2318,8 @@ h1 {
 
 /* Toolbar icons: the same Material glyphs and size as the Android toolbar. */
 .pen-toolbar .toolbar-action .icon {
-  width: 24px;
-  height: 24px;
+  width: 20px;
+  height: 20px;
 }
 
 /* Pen popover (Story 5.5) */
@@ -4653,20 +4659,20 @@ input[type='range'] {
   border-radius: var(--rounded-full);
 }
 
-:is(.btn.btn-icon, .btn.editor-back, .btn.library-search-button, .toolbar-action, .sidebar.collapsed .btn.side-item):not(.view-options-row *) {
+:is(.btn.btn-icon, .btn.editor-back, .btn.library-search-button, .toolbar-action, .sidebar.collapsed .btn.side-item):not(.view-options-row *):not(:where(.editor *)) {
   justify-content: center;
   min-width: 40px;
   min-height: 40px;
   padding: 0;
 }
 
-:is(.btn-icon, .editor-back, .library-search-button, .toolbar-action, .turn-edge) .icon,
+:is(.btn-icon, .editor-back, .library-search-button, .toolbar-action) .icon:not(:where(.editor *)),
 .sidebar.collapsed .side-item .icon {
   width: 24px;
   height: 24px;
 }
 
-:is(.btn-icon, .cover-menu-button, .tree-menu-button, .pen-step, .palette-editor-remove) {
+:is(.btn-icon, .cover-menu-button, .tree-menu-button, .pen-step, .palette-editor-remove):not(:where(.editor *)) {
   font-size: 24px;
   line-height: 1;
 }
