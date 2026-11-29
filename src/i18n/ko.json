@@ -1101,6 +1101,7 @@
   "market.update": "업데이트",
   "market.updating": "업데이트 중",
   "market.updated": "업데이트했어요",
+  "market.update.removed": "제거한 상품이라 업데이트하지 않았어요.",
   "market.comments": "댓글",
   "market.comment.empty": "아직 댓글이 없어요.",
   "market.comment.loadFailed": "댓글을 불러오지 못했어요.",

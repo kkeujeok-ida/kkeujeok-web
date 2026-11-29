@@ -384,6 +384,11 @@ function DetailPopup({ card, api, identity, nickname, onNickname, blocked: wasBl
       if (!alive.current) return notify(t(receiveErrorKey(code)))
       if (closes(code)) return
       setError(code)
+      if (code === 'removed') {
+        x.current?.focus()
+        setOutdated(null)
+        setGot('no')
+      }
     }
     setUpdating(false)
   }
@@ -436,7 +441,7 @@ function DetailPopup({ card, api, identity, nickname, onNickname, blocked: wasBl
   })
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key === 'Escape') {
+    if (e.key === 'Escape' && !e.nativeEvent.isComposing) {
       e.preventDefault()
       onClose()
     } else if (e.key === 'Tab') {

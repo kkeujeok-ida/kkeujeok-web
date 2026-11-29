@@ -319,7 +319,7 @@ function Detail({ product, api, identity, notify, comments, blocked, alt, retryP
     remove.current?.focus()
   }
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key === 'Escape') {
+    if (e.key === 'Escape' && !e.nativeEvent.isComposing) {
       e.preventDefault()
       onClose()
     } else if (e.key === 'Tab') {

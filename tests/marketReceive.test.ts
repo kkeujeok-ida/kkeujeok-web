@@ -9,7 +9,7 @@ import { createLibrarySync } from '../src/library/librarySync'
 import { createMarketApi, type Card } from '../src/market/api'
 import type { MarketIdentity } from '../src/market/identity'
 import { MarketScreen } from '../src/market/MarketScreen'
-import { latestVersions, receiveProduct, updateOnce, type ReceiveDeps } from '../src/market/receive'
+import { latestVersions, receiveProduct, receiving, updateOnce, type ReceiveDeps } from '../src/market/receive'
 import { exportBrushFile } from '../src/render/brushFile'
 import { createAssetStore } from '../src/storage/assetStore'
 import { sharedLibrary } from '../src/storage/libraryStore'
@@ -180,14 +180,30 @@ test('update: only on a good file; rewrites the same Drive file and keeps unknow
   const { api } = await server({ [PAPER]: next }, undefined, 2)
   await updateOnce(api, record, deps)
   const updated = { ...record, version: 2, name: 'T-paper', assets: [await sha256Hex(next)] }
-  expect(await library.read()).toEqual({ records: [updated], pending: [PAPER], removed: [] })
+  expect(await library.read()).toEqual({ records: [updated], pending: [PAPER], removed: [], updates: [PAPER] })
   await sync.flush()
   expect(files().map((f) => f.id)).toEqual([first])
   expect(JSON.parse(new TextDecoder().decode(await fake.downloadFile(first)))).toEqual(updated)
 
+  // Removed while the update ran: reported, and [받기] does not wait for the update.
+  const running = updateOnce(api, record, deps)
+  expect(receiving(PAPER)).toBeUndefined()
   await library.remove(PAPER, 's1')
-  await updateOnce(api, record, deps)
+  await expect(running).rejects.toThrow('removed')
   expect((await library.read()).records).toEqual([])
+
+  // Another device removed the file: a pending update does not create it again; a first upload does.
+  await library.add(record, 's1')
+  await sync.flush()
+  await library.update({ ...record, version: 2 }, 's1')
+  for (const f of files()) await fake.update(f.id, { trashed: true })
+  await sync.flush()
+  expect(files().filter((f) => !f.trashed)).toEqual([])
+  expect(await library.read()).toEqual({ records: [], pending: [], removed: [] })
+  await library.add(record, 's1')
+  await library.update({ ...record, version: 2 }, 's1')
+  await sync.flush()
+  expect(files().filter((f) => !f.trashed)).toHaveLength(1)
 })
 
 test('new versions: asked in chunks of 100; a failed chunk offers nothing', async () => {

@@ -113,6 +113,13 @@ export function createLibrarySync(d: LibrarySyncDeps) {
     const kid = `item:${id}`
     await intent(kid, folder)
     let found = await records(kid, id)
+    // Drive had this record and has none now: another device removed it, and the update must not bring it back.
+    if (!found.length && (await store.read()).updates?.includes(id)) {
+      if (!(await may(sub))) return false
+      await store.dropped(id, sub!)
+      await intent(kid, null)
+      return false
+    }
     // An older record on Drive does not stand for a newer one here.
     if (!found.some((f) => f.version >= record.version)) {
       if (!(await may(sub)) || !(await store.read()).pending.includes(id)) return false

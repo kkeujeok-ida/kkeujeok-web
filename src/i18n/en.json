@@ -1101,6 +1101,7 @@
   "market.update": "Update",
   "market.updating": "Updating",
   "market.updated": "Updated",
+  "market.update.removed": "Not updated: the item was removed.",
   "market.comments": "Comments",
   "market.comment.empty": "No comments yet.",
   "market.comment.loadFailed": "Couldn't load the comments.",

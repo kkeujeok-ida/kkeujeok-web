@@ -90,6 +90,7 @@ export async function receiveProduct(api: MarketApi, card: Pick<Card, 'productId
   if (old) record = { ...Object.fromEntries(Object.entries(old).filter(([k]) => !CONTENT_KEYS.includes(k))), ...(record as object) }
   if (!isLibraryRecord(record)) throw new MarketError('invalidFile')
 
+  let kept = true
   try {
     const a = sameAccount()
     if (!(await d.device.adoptAccount(a.sub, a.email))) throw new MarketError('storeFailed')
@@ -98,32 +99,36 @@ export async function receiveProduct(api: MarketApi, card: Pick<Card, 'productId
       await d.assets.put(hash, ext, b)
     }
     // `update`: an item removed during the download stays removed.
-    await d.library[old ? 'update' : 'add'](record, sameAccount().sub)
+    if (old) kept = await d.library.update(record, sameAccount().sub)
+    else await d.library.add(record, sameAccount().sub)
   } catch {
     throw new MarketError('storeFailed')
   }
+  if (!kept) throw new MarketError('removed')
   // A brush turned off before starts enabled again.
   if (brush && !old) turnTool(card.productId, false)
   d.received()
   return record
 }
 
-// One receive per product at a time, shared by every popup that shows it.
+// One receive per product at a time, shared by every popup that shows it. Updates have their own: an update is not a
+// receive, so [받기] never waits for one.
 const inFlight = new Map<string, Promise<LibraryRecord>>()
+const updating = new Map<string, Promise<LibraryRecord>>()
 export const receiving = (productId: string) => inFlight.get(productId)
 
-function once(productId: string, run: () => Promise<LibraryRecord>): Promise<LibraryRecord> {
-  let p = inFlight.get(productId)
+function once(map: typeof inFlight, productId: string, run: () => Promise<LibraryRecord>): Promise<LibraryRecord> {
+  let p = map.get(productId)
   if (!p) {
-    p = run().finally(() => void inFlight.delete(productId))
-    inFlight.set(productId, p)
+    p = run().finally(() => void map.delete(productId))
+    map.set(productId, p)
   }
   return p
 }
-export const receiveOnce = (api: MarketApi, card: Card, d: ReceiveDeps) => once(card.productId, () => receiveProduct(api, card, d))
+export const receiveOnce = (api: MarketApi, card: Card, d: ReceiveDeps) => once(inFlight, card.productId, () => receiveProduct(api, card, d))
 /** A receive of the same product again, under its current title. */
 export const updateOnce = (api: MarketApi, record: LibraryRecord, d: ReceiveDeps) =>
-  once(record.productId, async () => {
+  once(updating, record.productId, async () => {
     const { title } = await api.detail(record.productId)
     return receiveProduct(api, { productId: record.productId, kind: record.kind, title }, d, record)
   })
@@ -141,4 +146,4 @@ export async function latestVersions(api: Pick<MarketApi, 'versions'>, ids: stri
   return out
 }
 
-export const receiveErrorKey = (code: string) => (code === 'offline' ? 'market.offline' : code === 'invalidFile' ? 'market.receive.invalid' : code === 'notFound' ? 'market.error.notFound' : 'market.failed')
+export const receiveErrorKey = (code: string) => (code === 'offline' ? 'market.offline' : code === 'invalidFile' ? 'market.receive.invalid' : code === 'notFound' ? 'market.error.notFound' : code === 'removed' ? 'market.update.removed' : 'market.failed')

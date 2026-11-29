@@ -121,7 +121,7 @@ test('the received screen opens without the server and removes only after the co
   const host = document.createElement('div')
   document.body.append(host)
   const root = createRoot(host)
-  const remove = vi.fn((id: string) => library.remove(id, 's1'))
+  const remove = vi.fn(async (id: string) => void (await library.remove(id, 's1')))
   const identity: MarketIdentity = { getToken: () => null, subscribe: () => () => {}, account: () => 'a', signIn: async () => {}, refresh: async () => null, forget: () => {} }
   const i18n = createI18n({ navigatorLanguage: 'ko-KR', storage: { getItem: () => null, setItem: () => {} }, applyLang: () => {} })
   const wait = () => act(() => new Promise((r) => setTimeout(r, 50)))

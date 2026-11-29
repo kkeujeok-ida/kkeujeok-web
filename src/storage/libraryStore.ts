@@ -8,25 +8,29 @@ const KEY = 'library' // beside the sync record, key 'device'
 
 // shortcut: pending records are not counted by the unsent warnings (logout, account switch); add them if received
 // items get lost before an upload.
-export type Library = { records: LibraryRecord[]; pending: string[]; removed: string[] }
+/** `updates`: the pending ids whose record Drive already had; absent when there are none. */
+export type Library = { records: LibraryRecord[]; pending: string[]; removed: string[]; updates?: string[] }
 export type LibraryStore = ReturnType<typeof createLibraryStore>
 
 function parse(raw: unknown): Library {
-  const { records, pending, removed } = (raw ?? {}) as { records?: unknown; pending?: unknown; removed?: unknown }
+  const { records, pending, removed, updates } = (raw ?? {}) as { records?: unknown; pending?: unknown; removed?: unknown; updates?: unknown }
   const ids = (v: unknown) => (Array.isArray(v) ? v.filter((p): p is string => typeof p === 'string') : [])
   return {
     records: Array.isArray(records) ? records.filter(isLibraryRecord) : [],
     pending: ids(pending),
     removed: ids(removed),
+    ...(ids(updates).length && { updates: ids(updates) }),
   }
 }
+
+const without = (ids: string[] | undefined, id: string) => (ids ?? []).filter((p) => p !== id)
 
 // shortcut: only this tab is told of a change; another tab sees it when its views mount again.
 const listeners = new Set<() => void>()
 
 export function createLibraryStore(ndb: Db) {
-  /** Read-modify-write in one transaction; `fn` returns null for no change. Throws unless the browser is account `sub`'s. */
-  async function modify(sub: string, fn: (l: Library) => Library | null): Promise<void> {
+  /** Read-modify-write in one transaction; `fn` returns null for no change (resolves false). Throws unless the browser is account `sub`'s. */
+  async function modify(sub: string, fn: (l: Library) => Library | null): Promise<boolean> {
     let changed = false
     try {
       await ndb.withDb(async (db) => {
@@ -44,6 +48,7 @@ export function createLibraryStore(ndb: Db) {
       throw new NoteSaveError('could not write the library', e)
     }
     if (changed) listeners.forEach((f) => f())
+    return changed
   }
   return {
     /** Never throws; an unreadable store reads as empty. */
@@ -64,12 +69,26 @@ export function createLibraryStore(ndb: Db) {
         records: [...l.records.filter((r) => r.productId !== record.productId), record],
         pending: [...l.pending.filter((p) => p !== record.productId), record.productId],
         removed: l.removed.filter((p) => p !== record.productId),
+        updates: without(l.updates, record.productId),
       })),
-    /** Like `add`, but only while the product is still here: a removal wins over an update. */
+    /** Like `add`, but only while the product is still here: a removal wins over an update (resolves false). */
     update: (record: LibraryRecord, sub: string) =>
       modify(sub, (l) =>
         l.records.some((r) => r.productId === record.productId)
-          ? { ...l, records: l.records.map((r) => (r.productId === record.productId ? record : r)), pending: [...l.pending.filter((p) => p !== record.productId), record.productId] }
+          ? {
+              ...l,
+              records: l.records.map((r) => (r.productId === record.productId ? record : r)),
+              pending: [...without(l.pending, record.productId), record.productId],
+              // A record never uploaded stays a first upload.
+              updates: l.pending.includes(record.productId) ? (l.updates ?? []) : [...without(l.updates, record.productId), record.productId],
+            }
+          : null,
+      ),
+    /** An update found no file on Drive: removed on another device. */
+    dropped: (productId: string, sub: string) =>
+      modify(sub, (l) =>
+        l.updates?.includes(productId)
+          ? { ...l, records: l.records.filter((r) => r.productId !== productId), pending: without(l.pending, productId), updates: without(l.updates, productId) }
           : null,
       ),
     /** Drops the record at once and queues its removal from Drive. */
@@ -78,6 +97,7 @@ export function createLibraryStore(ndb: Db) {
         records: l.records.filter((r) => r.productId !== productId),
         pending: l.pending.filter((p) => p !== productId),
         removed: [...l.removed.filter((p) => p !== productId), productId],
+        updates: without(l.updates, productId),
       })),
     /** Drive has no file of `productId` any more. */
     removalDone: (productId: string, sub: string) =>
@@ -86,7 +106,7 @@ export function createLibraryStore(ndb: Db) {
     uploaded: (productId: string, version: number, sub: string) =>
       modify(sub, (l) =>
         l.pending.includes(productId) && l.records.some((r) => r.productId === productId && r.version === version)
-          ? { ...l, pending: l.pending.filter((p) => p !== productId) }
+          ? { ...l, pending: l.pending.filter((p) => p !== productId), updates: without(l.updates, productId) }
           : null,
       ),
     /**
