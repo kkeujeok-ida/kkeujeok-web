@@ -1,6 +1,7 @@
 // Puts the received items Drive does not have yet there (spec/market.md "Library record", drive-layout.md "Idempotent
-// creation"): the assets, then the record. Port of `LibrarySync.flush` of kkeujeok-client.
-import { type DriveClient, kkeujeokIdQuery } from '../drive/driveClient'
+// creation"): the assets, then the record. Reads the records back and trashes the removed ones. Port of `LibrarySync` of
+// kkeujeok-client.
+import { childrenQuery, DriveError, type DriveClient, kkeujeokIdQuery } from '../drive/driveClient'
 import { isLibraryRecord, marketRecordDuplicates, type LibraryRecord } from '../model/marketRecord'
 import type { AssetStore } from '../storage/assetStore'
 import type { LibraryStore } from '../storage/libraryStore'
@@ -20,11 +21,17 @@ export type LibrarySyncDeps = {
   /** The `sub` signed in on this tab. */
   account: () => string | undefined
   onAssetConfirmed?: (hash: string) => void
+  /** Fetches the assets of the records after a read. */
+  wantAssets?: (hashes: string[]) => void
 }
+
+// One flush or pull at a time over all tabs.
+// shortcut: without Web Locks only the calls of one tab are ordered.
+const LOCK = 'kkeujeok-library'
 
 export function createLibrarySync(d: LibrarySyncDeps) {
   const { drive, device, store } = d
-  let tail: Promise<void> = Promise.resolve()
+  let tail: Promise<unknown> = Promise.resolve()
 
   /** The gate is open, and this tab and the browser are still the account's of the start. */
   const may = async (sub: string | null) => sub !== null && d.account() === sub && d.allowed() && d.online() && (await device.read()).sub === sub
@@ -46,18 +53,26 @@ export function createLibrarySync(d: LibrarySyncDeps) {
     return out
   }
 
+  /** The record of `id` in file `fileId`; null for a file that is not one. */
+  async function recordIn(fileId: string, id: string): Promise<LibraryRecord | null> {
+    const bytes = await drive.downloadFile(fileId)
+    let json: unknown
+    try {
+      json = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
+    } catch {
+      return null
+    }
+    return isLibraryRecord(json) && json.productId === id ? json : null
+  }
+
+  const duplicate = (f: { id: string; createdTime?: string }, version: number) => ({ id: f.id, version, createdTime: f.createdTime ?? '9999-12-31T23:59:59.999Z' })
+
   /** The files of `kid` that are records of `id`; any other file is left alone. */
   async function records(kid: string, id: string) {
     const out = []
     for (const f of await all(kkeujeokIdQuery(kid), 'id,createdTime')) {
-      const bytes = await drive.downloadFile(f.id)
-      let json: unknown
-      try {
-        json = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
-      } catch {
-        continue
-      }
-      if (isLibraryRecord(json) && json.productId === id) out.push({ id: f.id, version: json.version, createdTime: f.createdTime ?? '9999-12-31T23:59:59.999Z' })
+      const r = await recordIn(f.id, id)
+      if (r) out.push(duplicate(f, r.version))
     }
     return out
   }
@@ -87,7 +102,7 @@ export function createLibrarySync(d: LibrarySyncDeps) {
     let found = await records(kid, id)
     // An older record on Drive does not stand for a newer one here.
     if (!found.some((f) => f.version >= record.version)) {
-      if (!(await may(sub))) return false
+      if (!(await may(sub)) || !(await store.read()).pending.includes(id)) return false
       const metadata = { name: `${id}.json`, mimeType: 'application/json', parents: [folder], appProperties: { kkeujeokId: kid } }
       await drive.uploadSimple({ metadata, bytes: new TextEncoder().encode(JSON.stringify(record)) })
       found = await records(kid, id)
@@ -102,15 +117,42 @@ export function createLibrarySync(d: LibrarySyncDeps) {
     return true
   }
 
-  async function flushNow() {
+  /** Every file of the record goes to Drive's trash; the assets stay. */
+  async function trash(id: string, sub: string | null): Promise<boolean> {
+    const kid = `item:${id}`
+    await intent(kid, null)
+    for (const f of await all(kkeujeokIdQuery(kid), 'id')) {
+      // Received again meanwhile: not removed any more.
+      if (!(await may(sub)) || !(await store.read()).removed.includes(id)) return false
+      await drive.update(f.id, { trashed: true })
+    }
+    return true
+  }
+
+  async function flushNow(sent: Set<string>, gone: Set<string>) {
     try {
       const { sub } = await device.read()
       const l = await store.read()
+      for (const id of l.removed) {
+        if (!(await may(sub))) return
+        try {
+          if (await trash(id, sub)) {
+            await store.removalDone(id, sub!)
+            gone.add(id)
+          }
+        } catch {
+          // stays queued
+        }
+      }
       for (const r of l.records) {
         if (!l.pending.includes(r.productId)) continue
         if (!(await may(sub))) return
         try {
-          if (await send(r, sub)) await store.uploaded(r.productId, r.version)
+          if (!(await store.read()).pending.includes(r.productId)) continue // removed while another was sent
+          if (await send(r, sub)) {
+            await store.uploaded(r.productId, r.version, sub!)
+            sent.add(r.productId)
+          }
         } catch {
           // stays pending
         }
@@ -120,8 +162,82 @@ export function createLibrarySync(d: LibrarySyncDeps) {
     }
   }
 
+  // shortcut: every read downloads every record; compare md5Checksum with the cache when someone has so many items that
+  // this is slow.
+  async function readNow(sent: Set<string>, gone: Set<string>): Promise<boolean> {
+    try {
+      const { sub } = await device.read()
+      if (!(await may(sub))) return false
+      const skip = new Set([...(await store.read()).removed, ...gone])
+      const byId = new Map<string, { record: LibraryRecord; file: ReturnType<typeof duplicate> }[]>()
+      // Every `.library` folder, so a duplicate one hides nothing.
+      for (const folder of await all(kkeujeokIdQuery('library'), 'id')) {
+        for (const f of await all(childrenQuery(folder.id), 'id,createdTime,appProperties')) {
+          const kid = f.appProperties?.kkeujeokId
+          if (!kid?.startsWith('item:')) continue
+          const id = kid.slice(5)
+          if (skip.has(id)) continue
+          const record = await recordIn(f.id, id)
+          if (record) byId.set(id, [...(byId.get(id) ?? []), { record, file: duplicate(f, record.version) }])
+        }
+      }
+      const read: LibraryRecord[] = []
+      const losers: string[] = []
+      for (const files of byId.values()) {
+        const r = marketRecordDuplicates({ items: files.map((f) => f.file) })
+        read.push(files.find((f) => f.file.id === r.keep)!.record)
+        losers.push(...r.trash)
+      }
+      // Only after everything was read: a failed read changes nothing.
+      for (const f of losers) {
+        if (!(await may(sub))) return false
+        try {
+          await drive.update(f, { trashed: true })
+        } catch (e) {
+          if (!(e instanceof DriveError)) throw e // else the next read repeats it
+        }
+      }
+      if (!(await may(sub))) return false
+      await store.replace(read, sub!, sent, gone)
+      d.wantAssets?.([...new Set((await store.read()).records.flatMap((r) => r.assets))])
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  function chained<T>(job: () => Promise<T>): Promise<T> {
+    const locks = globalThis.navigator?.locks
+    const run = tail.then(() => (locks ? (locks.request(LOCK, job) as Promise<T>) : job()))
+    tail = run.then(
+      () => {},
+      () => {},
+    )
+    return run
+  }
+
+  const flush = () => chained(() => flushNow(new Set(), new Set()))
+
   return {
-    /** Sends every pending record; one that fails waits for the next call. Never rejects. Calls run one after another. */
-    flush: () => (tail = tail.then(flushNow)),
+    /** Finishes the queued removals and sends every pending record; one that fails waits for the next call. Never rejects. */
+    flush,
+    /** `flush`, then reads the records of Drive into this browser. False when the read did not finish: the cache is then unchanged. */
+    pull: () =>
+      chained(async () => {
+        const sent = new Set<string>()
+        const gone = new Set<string>()
+        await flushNow(sent, gone)
+        return readNow(sent, gone)
+      }),
+    /** Gone from this browser at once; Drive follows when it can be reached. Rejects when the browser cannot be written. */
+    async remove(productId: string): Promise<void> {
+      await store.remove(productId, d.account() ?? '')
+      try {
+        await intent(`item:${productId}`, null)
+      } catch {
+        // the queued removal clears it again
+      }
+      void flush()
+    },
   }
 }

@@ -1,5 +1,5 @@
-// Wires the received items to the real Drive and IndexedDB for this page session: receiving, and the upload of what
-// waits at app start, in the foreground and on reconnect.
+// Wires the received items to the real Drive and IndexedDB for this page session: receiving and removing, and at app
+// start, in the foreground and on reconnect the upload of what waits and the read of Drive.
 import { useEffect, useMemo } from 'react'
 import type { Auth } from '../drive/auth'
 import { createAuthedDrive } from '../drive/authedDrive'
@@ -28,6 +28,7 @@ export function useLibrarySync(auth: Auth, root: RootFolderStore, enabled: boole
       online: () => globalThis.navigator?.onLine !== false,
       account: () => auth.getState().account?.sub,
       onAssetConfirmed: (hash) => defaultImageHost(auth, root).markConfirmed(hash),
+      wantAssets: (hashes) => defaultImageHost(auth, root).want(hashes),
     })
     const receive: ReceiveDeps = {
       assets: sharedAssetStore(),
@@ -38,23 +39,31 @@ export function useLibrarySync(auth: Auth, root: RootFolderStore, enabled: boole
         brushAssets.refresh()
         void sync.flush()
       },
+      remove: sync.remove,
+      images: defaultImageHost(auth, root),
     }
     return { sync, receive }
   }, [auth, root, enabled])
 
   useEffect(() => {
     if (!wired) return
-    const flush = () => void wired.sync.flush()
+    const pull = () => void wired.sync.pull()
     const onVisibility = () => {
-      if (document.visibilityState === 'visible') flush()
+      if (document.visibilityState === 'visible') pull()
     }
-    flush()
-    window.addEventListener('online', flush)
+    let ready = uploadsAllowed(root)
+    pull()
+    window.addEventListener('online', pull)
     document.addEventListener('visibilitychange', onVisibility)
-    const unsub = root.subscribe(() => uploadsAllowed(root) && flush())
+    // The root becoming ready reads; its later changes only send what waits.
+    const unsub = root.subscribe(() => {
+      const now = uploadsAllowed(root)
+      if (now) void (ready ? wired.sync.flush() : wired.sync.pull())
+      ready = now
+    })
     return () => {
       unsub()
-      window.removeEventListener('online', flush)
+      window.removeEventListener('online', pull)
       document.removeEventListener('visibilitychange', onVisibility)
     }
   }, [wired, root])

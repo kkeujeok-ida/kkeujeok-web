@@ -31,6 +31,8 @@ export type ImageHost = ImageSource & {
   /** The file as bytes in the store and the sync state, ready for `insertImage`; nothing is stored on an error. */
   prepare(file: Blob): Promise<(Prepared & { stored: true }) | { error: ImportError | 'storeFailed' }>
   markConfirmed(hash: string): void
+  /** Fetches the assets this browser lacks (received items); their ext is not known, so the bytes decide. */
+  want(hashes: readonly string[]): void
   /** A tip or texture image picked from a file: checked, converted to the ink mask and stored (spec brush-advanced.md). */
   addBrushImage(file: Blob): Promise<{ hash: string } | { error: BrushImportError }>
   /** A brush as a `.kkjbrush` file (spec brush-advanced.md `brush.advanced.package`); an import stores the assets and marks them for upload. */
@@ -143,6 +145,11 @@ export function createImageHost(d: { store: AssetStore; sync: AssetSync; io?: Im
       void d.store.get(hash).then((r) => r && d.sync.markLocal(hash))
     },
     markConfirmed: (hash) => d.sync.markConfirmed(hash),
+    want(hashes) {
+      // Each read tries a failed one again; `ensure` skips the ones now being fetched.
+      for (const h of hashes) if (d.sync.state(h) === 'failed') d.sync.retry(h, '')
+      void d.sync.ensure(new Map(hashes.map((h) => [h, ''])))
+    },
     async addBrushImage(file) {
       try {
         const r = await importBrushImage(file, d.store)

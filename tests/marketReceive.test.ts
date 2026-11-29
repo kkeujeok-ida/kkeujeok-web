@@ -32,7 +32,7 @@ const ndb = openNoteDb()
 const assets = createAssetStore(ndb)
 const device = createSyncDeviceStore(ndb)
 const received = vi.fn()
-const deps: ReceiveDeps = { assets, library: sharedLibrary(), device, account: () => ({ sub: 's1', email: 'a@b.c' }), received }
+const deps: ReceiveDeps = { assets, library: sharedLibrary(), device, account: () => ({ sub: 's1', email: 'a@b.c' }), received, remove: async () => {} }
 
 let host: HTMLElement
 let root: Root

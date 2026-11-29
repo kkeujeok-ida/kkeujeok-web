@@ -4408,6 +4408,13 @@ input[type='range'] {
   object-fit: cover;
 }
 
+/* The icon of a received brush in the picture frame. */
+.market-card-image.market-card-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .market-card-title {
   overflow: hidden;
   white-space: nowrap;

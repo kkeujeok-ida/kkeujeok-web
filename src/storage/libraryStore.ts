@@ -1,5 +1,5 @@
-// The received items of this browser (spec/market.md "Library record"): the records and which of them Drive does not
-// have yet. Kept in the note database, so it is cleared with the account's other local data (logout, account switch).
+// The received items of this browser (spec/market.md "Library record"): the records, which of them Drive does not
+// have yet and which removals Drive does not know yet. Kept in the note database, so it is cleared with the account's other local data (logout, account switch).
 import { isLibraryRecord, type LibraryRecord } from '../model/marketRecord'
 import { type Db, DEVICE_STORE, NoteSaveError, openNoteDb } from './noteDb'
 import { deviceFromJson } from './syncDevice'
@@ -8,14 +8,16 @@ const KEY = 'library' // beside the sync record, key 'device'
 
 // shortcut: pending records are not counted by the unsent warnings (logout, account switch); add them if received
 // items get lost before an upload.
-export type Library = { records: LibraryRecord[]; pending: string[] }
+export type Library = { records: LibraryRecord[]; pending: string[]; removed: string[] }
 export type LibraryStore = ReturnType<typeof createLibraryStore>
 
 function parse(raw: unknown): Library {
-  const { records, pending } = (raw ?? {}) as { records?: unknown; pending?: unknown }
+  const { records, pending, removed } = (raw ?? {}) as { records?: unknown; pending?: unknown; removed?: unknown }
+  const ids = (v: unknown) => (Array.isArray(v) ? v.filter((p): p is string => typeof p === 'string') : [])
   return {
     records: Array.isArray(records) ? records.filter(isLibraryRecord) : [],
-    pending: Array.isArray(pending) ? pending.filter((p): p is string => typeof p === 'string') : [],
+    pending: ids(pending),
+    removed: ids(removed),
   }
 }
 
@@ -23,23 +25,25 @@ function parse(raw: unknown): Library {
 const listeners = new Set<() => void>()
 
 export function createLibraryStore(ndb: Db) {
-  /** Read-modify-write in one transaction; `fn` returns null for no change. With `sub`, throws unless the browser is that account's. */
-  async function modify(fn: (l: Library) => Library | null, sub?: string): Promise<void> {
+  /** Read-modify-write in one transaction; `fn` returns null for no change. Throws unless the browser is account `sub`'s. */
+  async function modify(sub: string, fn: (l: Library) => Library | null): Promise<void> {
+    let changed = false
     try {
       await ndb.withDb(async (db) => {
         const tx = db.transaction([DEVICE_STORE], 'readwrite')
         tx.done.catch(() => {})
         const store = tx.objectStore(DEVICE_STORE)
         // 'device' is the sync record: a logout or account switch since the caller's check shows here.
-        if (sub !== undefined && deviceFromJson(await store.get('device'))?.sub !== sub) throw new Error('another account')
+        if (deviceFromJson(await store.get('device'))?.sub !== sub) throw new Error('another account')
         const next = fn(parse(await store.get(KEY)))
         if (next) await store.put(next, KEY)
+        changed = next !== null
         await tx.done
       })
     } catch (e) {
       throw new NoteSaveError('could not write the library', e)
     }
-    listeners.forEach((f) => f())
+    if (changed) listeners.forEach((f) => f())
   }
   return {
     /** Never throws; an unreadable store reads as empty. */
@@ -56,20 +60,40 @@ export function createLibraryStore(ndb: Db) {
     },
     /** Saves `record` of account `sub` (replacing one of the same product) as not yet uploaded. */
     add: (record: LibraryRecord, sub: string) =>
-      modify(
-        (l) => ({
-          records: [...l.records.filter((r) => r.productId !== record.productId), record],
-          pending: [...l.pending.filter((p) => p !== record.productId), record.productId],
-        }),
-        sub,
-      ),
-    /** Drive has this `version` of `productId` now. Nothing when it was cleared or received anew meanwhile. */
-    uploaded: (productId: string, version: number) =>
-      modify((l) =>
+      modify(sub, (l) => ({
+        records: [...l.records.filter((r) => r.productId !== record.productId), record],
+        pending: [...l.pending.filter((p) => p !== record.productId), record.productId],
+        removed: l.removed.filter((p) => p !== record.productId),
+      })),
+    /** Drops the record at once and queues its removal from Drive. */
+    remove: (productId: string, sub: string) =>
+      modify(sub, (l) => ({
+        records: l.records.filter((r) => r.productId !== productId),
+        pending: l.pending.filter((p) => p !== productId),
+        removed: [...l.removed.filter((p) => p !== productId), productId],
+      })),
+    /** Drive has no file of `productId` any more. */
+    removalDone: (productId: string, sub: string) =>
+      modify(sub, (l) => (l.removed.includes(productId) ? { ...l, removed: l.removed.filter((p) => p !== productId) } : null)),
+    /** Drive has this `version` of `productId` now. Nothing when it was removed or received anew meanwhile. */
+    uploaded: (productId: string, version: number, sub: string) =>
+      modify(sub, (l) =>
         l.pending.includes(productId) && l.records.some((r) => r.productId === productId && r.version === version)
-          ? { records: l.records, pending: l.pending.filter((p) => p !== productId) }
+          ? { ...l, pending: l.pending.filter((p) => p !== productId) }
           : null,
       ),
+    /**
+     * A full read of Drive: `read` replaces the cache. Pending uploads and the ids in `sent` (the listing may lag) stay as
+     * they are here; queued removals and the ids in `gone` stay out. The marks are read in this transaction, so an item
+     * received or removed since the read started wins (only a flush or pull, one at a time, clears them).
+     */
+    replace: (read: readonly LibraryRecord[], sub: string, sent: ReadonlySet<string>, gone: ReadonlySet<string>) =>
+      modify(sub, (l) => {
+        const held = new Set([...l.pending, ...sent])
+        const out = new Set([...l.removed, ...gone, ...held])
+        // Written even when equal: another tab may have stored it already, and this tab's views must repaint.
+        return { ...l, records: [...l.records.filter((r) => held.has(r.productId)), ...read.filter((r) => !out.has(r.productId))] }
+      }),
   }
 }
 

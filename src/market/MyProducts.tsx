@@ -9,7 +9,7 @@ import { uploadErrorKey, UploadDialog } from './UploadDialog'
 
 /** The history entries of this view and of its open popup. */
 export const MINE_HISTORY = { marketMine: true }
-const POPUP_HISTORY = { marketMine: true, marketPopup: true }
+export const POPUP_HISTORY = { marketMine: true, marketPopup: true }
 
 const codeOf = (e: unknown) => (e instanceof MarketError ? e.code : 'failed')
 const megabytes = (bytes: number) => String(Math.round((bytes / 1_048_576) * 10) / 10)

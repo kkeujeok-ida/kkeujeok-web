@@ -4,6 +4,7 @@ import { brushAssetAccept } from '../model/brushAdvanced'
 import { CUSTOM_MAX_BYTES } from '../model/customRules'
 import { isLibraryRecord, type LibraryRecord } from '../model/marketRecord'
 import { readBrushFile } from '../render/brushFile'
+import type { ImageHost } from '../render/imageHost'
 import type { AssetStore } from '../storage/assetStore'
 import type { LibraryStore } from '../storage/libraryStore'
 import type { SyncDeviceStore } from '../storage/syncDevice'
@@ -21,6 +22,10 @@ export type ReceiveDeps = {
   account: () => { sub: string; email: string } | null
   /** The record is saved here: repaint and upload. */
   received: () => void
+  /** Removes a received item (spec/market.md "Library record"). Rejects when this browser cannot be written. */
+  remove: (productId: string) => Promise<void>
+  /** The pictures of the received papers and covers. */
+  images?: Pick<ImageHost, 'userUrl' | 'subscribe'>
 }
 
 /** Saves nothing unless the file passes the SHA-256 and the upload check. Rejects with a [MarketError]. */

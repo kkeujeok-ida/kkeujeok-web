@@ -1,5 +1,5 @@
 // Story 64.8: the market screen (`#/market`): sign-in, terms gate, top bar and profile menu; 64.10: [+] upload;
-// 64.12: my products; 65.5: browsing and search.
+// 64.12: my products; 65.5: browsing and search; 65.9: received items.
 // The server is called only while this screen is open.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
@@ -10,6 +10,7 @@ import { MarketError, marketApi, type MarketApi } from './api'
 import { marketIdentity, type MarketIdentity } from './identity'
 import { MINE_HISTORY, MyProducts } from './MyProducts'
 import { NicknameDialog } from './NicknameDialog'
+import { ReceivedItems } from './ReceivedItems'
 import type { ReceiveDeps } from './receive'
 import { SignInButton } from './SignInButton'
 import { UPLOAD_HISTORY, UploadDialog } from './UploadDialog'
@@ -37,17 +38,19 @@ export function MarketScreen({ onBack, api = marketApi, identity = marketIdentit
   const [renaming, setRenaming] = useState<false | 'menu' | 'upload'>(false)
   const [uploading, setUploading] = useState(false)
   // My products has a history entry of its own: the browser's back returns to the market.
-  const [mine, setMine] = useState(false)
+  // The view in place of the main screen; both share the history entry.
+  const [view, setView] = useState<'mine' | 'received' | null>(null)
+  const mine = view === 'mine'
   useEffect(() => {
-    if (!mine) return
+    if (!view) return
     const onPop = () => {
       if (window.history.state?.marketMine) return
-      setMine(false)
+      setView(null)
       title.current?.focus()
     }
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
-  }, [mine])
+  }, [view])
   const [notice, setNotice] = useState('')
   // The submitted search text; null: the search input is closed.
   const [query, setQuery] = useState<string | null>(null)
@@ -139,12 +142,11 @@ export function MarketScreen({ onBack, api = marketApi, identity = marketIdentit
     plus.current?.focus()
     if (stale) void load()
   }
-  const openMine = () => {
+  const openView = (next: 'mine' | 'received') => {
     setMenu(false)
     title.current?.focus()
-    if (mine) return
-    window.history.pushState(MINE_HISTORY, '')
-    setMine(true)
+    if (!view) window.history.pushState(MINE_HISTORY, '')
+    setView(next)
   }
   // The Korean pages are at the root, the English ones under /en/.
   const prefix = locale === 'ko' ? '' : '/en'
@@ -157,13 +159,13 @@ export function MarketScreen({ onBack, api = marketApi, identity = marketIdentit
   return (
     <main className="market" aria-labelledby="market-title">
       <header className="market-bar">
-        <button type="button" className="btn" aria-label={t(mine ? 'market.mine.back' : 'market.back')} onClick={() => (mine ? window.history.back() : onBack())}>
+        <button type="button" className="btn" aria-label={t(view ? 'market.mine.back' : 'market.back')} onClick={() => (view ? window.history.back() : onBack())}>
           <span aria-hidden="true">←</span>
         </button>
-        <h1 id="market-title" ref={title} tabIndex={-1} className={query !== null && !mine ? 'sr-only' : 'library-heading'}>
-          {t(mine ? 'market.mine' : 'market.title')}
+        <h1 id="market-title" ref={title} tabIndex={-1} className={query !== null && !view ? 'sr-only' : 'library-heading'}>
+          {t(mine ? 'market.mine' : view ? 'market.receivedItems' : 'market.title')}
         </h1>
-        {phase.at === 'ready' && !mine && query !== null && (
+        {phase.at === 'ready' && !view && query !== null && (
           <form role="search" className="market-search" onSubmit={(e) => (e.preventDefault(), setQuery(new FormData(e.currentTarget).get('q') as string))}>
             <input
               className="field-input"
@@ -177,12 +179,12 @@ export function MarketScreen({ onBack, api = marketApi, identity = marketIdentit
             />
           </form>
         )}
-        {phase.at === 'ready' && !mine && (
+        {phase.at === 'ready' && !view && (
           <button ref={search} type="button" className="btn market-search-toggle" aria-label={t(query === null ? 'market.search' : 'market.searchClose')} onClick={() => (query === null ? openSearch() : closeSearch())}>
             <span aria-hidden="true">{query === null ? '⌕' : '×'}</span>
           </button>
         )}
-        {phase.at === 'ready' && !mine && (
+        {phase.at === 'ready' && !view && (
           <button
             ref={plus}
             type="button"
@@ -195,7 +197,8 @@ export function MarketScreen({ onBack, api = marketApi, identity = marketIdentit
             <span aria-hidden="true">+</span>
           </button>
         )}
-        {phase.at === 'ready' && (
+        {/* Also without the server: the received items are on this device. */}
+        {phase.at !== 'terms' && (phase.at === 'ready' || receive) && (
           <div
             className="market-profile"
             onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setMenu(false)}
@@ -209,16 +212,25 @@ export function MarketScreen({ onBack, api = marketApi, identity = marketIdentit
             <button ref={profile} type="button" className="btn" aria-expanded={menu} onClick={() => setMenu(!menu)}>
               <span className="market-avatar" aria-hidden="true" />
               <span className="sr-only">{t('market.profile')}</span>
-              {phase.nickname && <span>{phase.nickname}</span>}
+              {phase.at === 'ready' && phase.nickname && <span>{phase.nickname}</span>}
             </button>
             {menu && (
               <div className="market-menu">
-                <button type="button" className="btn" onClick={openMine}>
-                  {t('market.mine')}
-                </button>
-                <button type="button" className="btn" onClick={() => (setMenu(false), setRenaming('menu'))}>
-                  {t('market.changeNickname')}
-                </button>
+                {receive && (
+                  <button type="button" className="btn" onClick={() => openView('received')}>
+                    {t('market.receivedItems')}
+                  </button>
+                )}
+                {phase.at === 'ready' && (
+                  <>
+                    <button type="button" className="btn" onClick={() => openView('mine')}>
+                      {t('market.mine')}
+                    </button>
+                    <button type="button" className="btn" onClick={() => (setMenu(false), setRenaming('menu'))}>
+                      {t('market.changeNickname')}
+                    </button>
+                  </>
+                )}
                 {page('terms', t('market.terms'), 'btn')}
               </div>
             )}
@@ -233,7 +245,7 @@ export function MarketScreen({ onBack, api = marketApi, identity = marketIdentit
 
       {/* Hidden, not removed, behind my products: back finds the same tab and pages. */}
       {phase.at === 'ready' && (
-        <div hidden={mine}>
+        <div hidden={view !== null}>
           <MarketBrowse
             key={published}
             api={api}
@@ -252,19 +264,21 @@ export function MarketScreen({ onBack, api = marketApi, identity = marketIdentit
         <MyProducts api={api} identity={identity} heading={title} notify={setNotice} onSignedOut={() => setPhase({ at: 'signIn' })} onStale={() => void load()} />
       )}
 
-      {phase.at === 'signIn' && (
+      {view === 'received' && receive && <ReceivedItems receive={receive} heading={title} notify={setNotice} />}
+
+      {view !== 'received' && phase.at === 'signIn' && (
         <div className="market-state">
           <p>{t('market.signInPrompt')}</p>
           <SignInButton identity={identity} />
         </div>
       )}
-      {phase.at === 'loading' && (
+      {view !== 'received' && phase.at === 'loading' && (
         <div className="market-state" role="status">
           <p>{t(waking ? 'market.waking' : 'market.loading')}</p>
           <progress aria-label={t('market.loading')} />
         </div>
       )}
-      {phase.at === 'error' && (
+      {view !== 'received' && phase.at === 'error' && (
         <div className="market-state">
           <p role="alert">{t(phase.code === 'offline' ? 'market.offline' : 'market.failed')}</p>
           <button type="button" className="btn" onClick={() => void load()}>
@@ -272,7 +286,7 @@ export function MarketScreen({ onBack, api = marketApi, identity = marketIdentit
           </button>
         </div>
       )}
-      {phase.at === 'terms' && (
+      {view !== 'received' && phase.at === 'terms' && (
         <section className="market-state market-terms" aria-labelledby="market-terms-title">
           <h2 id="market-terms-title" className="dialog-title">
             {t('market.consent.title')}
