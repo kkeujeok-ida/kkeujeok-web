@@ -165,7 +165,7 @@ function Shell({ auth, root: rootProp, uploads: uploadsProp, receiver: receiverP
   }, [settingsOpen])
   // Collapsed: labels stay in the accessibility tree, only the icon shows.
   const hidden = expanded ? undefined : 'sr-only'
-  // Inside the tree when the sidebar is wide, else with the buttons at the bottom.
+  // Inside the tree when the sidebar is wide, else right under the folder button.
   const marketInTree = expanded && !!folderService
   const openMarket = () => {
     // From the click: the token popup is allowed only now.
@@ -227,8 +227,8 @@ function Shell({ auth, root: rootProp, uploads: uploadsProp, receiver: receiverP
               </>
             )
           )}
+          {!marketInTree && market}
         </div>
-        {!marketInTree && market}
         {trashService && (
           <button type="button" className="btn side-item" aria-current={trashOpen && !settingsOpen ? 'page' : undefined} onClick={() => ((window.location.hash = TRASH_HREF), setSettingsOpen(false))}>
             <svg className="icon" viewBox="0 0 16 16" aria-hidden="true">
