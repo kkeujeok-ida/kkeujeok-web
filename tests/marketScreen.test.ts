@@ -37,7 +37,8 @@ function fakeIdentity(first: string | null = 't1', next: string | null = null) {
   const identity = {
     getToken: () => token,
     subscribe: (fn: () => void) => (listeners.add(fn), () => void listeners.delete(fn)),
-    renderButton: vi.fn(async () => {}),
+    account: () => { try { return (JSON.parse(atob(token!.split('.')[1]!)) as { sub: string }).sub } catch { return token && 'a' } },
+    signIn: vi.fn(async () => {}),
     refresh: vi.fn(async () => (token = next)),
     forget: vi.fn(() => void (token = null)),
   } satisfies MarketIdentity
@@ -75,7 +76,7 @@ test('without a token: Google button and no request; a token starts the loading'
   const { identity, signIn } = fakeIdentity(null)
   const fetch = server(accepted, me)
   await mount(identity)
-  expect(identity.renderButton).toHaveBeenCalled()
+  expect(button('Google로 로그인')).toBeTruthy()
   expect(fetch).not.toHaveBeenCalled()
   await signIn('t1')
   expect(text()).toContain('chalk')
@@ -83,14 +84,15 @@ test('without a token: Google button and no request; a token starts the loading'
   expect(fetch.mock.calls[0]![1].headers).toEqual({ Authorization: 'Bearer t1' })
 })
 
-test('a sign-in script failure offers a retry', async () => {
+test('a failed sign-in says so and the button tries again', async () => {
   const { identity } = fakeIdentity(null)
-  identity.renderButton.mockRejectedValueOnce(new Error('load'))
+  identity.signIn.mockRejectedValueOnce(new Error('popup'))
   await mount(identity)
-  expect(text()).toContain('로그인 버튼을 불러오지 못했어요.')
-  await press('다시 시도')
-  expect(identity.renderButton).toHaveBeenCalledTimes(2)
-  expect(text()).not.toContain('불러오지 못했어요')
+  await press('Google로 로그인')
+  expect(text()).toContain('로그인하지 못했어요')
+  await press('Google로 로그인')
+  expect(identity.signIn).toHaveBeenCalledTimes(2)
+  expect(text()).not.toContain('로그인하지 못했어요')
 })
 
 test('terms gate: only the notice until agreed; 409 asks for the terms again', async () => {
@@ -152,7 +154,7 @@ test('401 twice: the sign-in button, no third request', async () => {
   const fetch = server(error(401, 'unauthorized'), error(401, 'unauthorized'))
   await mount(identity)
   expect(fetch).toHaveBeenCalledTimes(2)
-  expect(identity.renderButton).toHaveBeenCalled()
+  expect(button('Google로 로그인')).toBeTruthy()
 })
 
 async function type(value: string) {
@@ -195,7 +197,7 @@ test('nickname: an expired login keeps the input and shows the button', async ()
   await openRename('pencil')
   await press('저장')
   expect(text()).toContain('다시 로그인해 주세요.')
-  expect(identity.renderButton).toHaveBeenCalled()
+  expect(button('Google로 로그인')).toBeTruthy()
   expect(host.querySelector('input')!.value).toBe('pencil')
   await signIn(jwt('a', 2))
   await press('저장')
@@ -243,33 +245,33 @@ test('a consent that answers after the screen is closed starts no request', asyn
   expect(fetch).toHaveBeenCalledTimes(2)
 })
 
-test('identity: a timeout takes the prompt down; a returned credential is not a refusal; nothing survives sign-out', async () => {
-  vi.useFakeTimers()
-  let callback!: (r: { credential: string }) => void
-  type Moment = { isSkippedMoment(): boolean; isDismissedMoment(): boolean; getDismissedReason(): string }
-  let moment!: (n: Moment) => void
-  const id = { initialize: (c: { callback: typeof callback }) => void (callback = c.callback), renderButton: () => {}, prompt: (m: typeof moment) => void (moment = m), cancel: vi.fn(), disableAutoSelect: () => {} }
-  vi.stubGlobal('google', { accounts: { id } })
-  const identity = createMarketIdentity({ clientId: 'web-client', loadScript: async () => {}, refreshTimeoutMs: 100 })
+test('identity: an identity-only token for the app account; another account and sign-out keep nothing', async () => {
+  let cfg!: { scope: string; include_granted_scopes: boolean; login_hint?: string; callback: (r: { access_token: string }) => void }
+  vi.stubGlobal('google', { accounts: { oauth2: { initTokenClient: (c: typeof cfg) => ((cfg = c), { requestAccessToken: () => {} }) } } })
+  let sub = 'a'
+  const identity = createMarketIdentity({ clientId: 'web-client', loadScript: async () => {}, appAccount: () => ({ sub: 'a', email: 'a@x' }), lookUp: async () => ({ sub, email: '' }) })
 
-  const timedOut = identity.refresh()
-  await vi.advanceTimersByTimeAsync(100)
-  expect(await timedOut).toBeNull()
-  expect(id.cancel).toHaveBeenCalled()
+  const first = identity.signIn()
+  expect([cfg.scope, cfg.include_granted_scopes, cfg.login_hint]).toEqual(['openid email', false, 'a@x'])
+  cfg.callback({ access_token: 'ya29.a' })
+  await first
+  expect([identity.getToken(), identity.account()]).toEqual(['ya29.a', 'a'])
 
-  const returned = identity.refresh()
-  await vi.advanceTimersByTimeAsync(0)
-  moment({ isSkippedMoment: () => false, isDismissedMoment: () => true, getDismissedReason: () => 'credential_returned' })
-  callback({ credential: 'late' })
-  expect(await returned).toBe('late')
-
-  const old = callback
-  identity.forget()
-  old({ credential: 'after sign-out' })
+  await identity.refresh()
   expect(identity.getToken()).toBeNull()
-  await identity.renderButton(host, 'ko')
-  callback({ credential: 'new sign-in' })
-  expect(identity.getToken()).toBe('new sign-in')
+
+  sub = 'b'
+  const other = identity.signIn()
+  cfg.callback({ access_token: 'ya29.b' })
+  await expect(other).rejects.toThrow()
+  expect(identity.getToken()).toBeNull()
+
+  sub = 'a'
+  const late = identity.signIn()
+  identity.forget()
+  cfg.callback({ access_token: 'ya29.late' })
+  await late
+  expect(identity.getToken()).toBeNull()
 })
 
 test('sidebar: [마켓] opens the full screen; ← and the browser back return to the library', async () => {
@@ -289,20 +291,14 @@ test('sidebar: [마켓] opens the full screen; ← and the browser back return t
   }
 })
 
-test('identity: the token comes from the callback, stays out of storage, and sign-out drops it', async () => {
-  let callback!: (r: { credential: string }) => void
-  const id = { initialize: vi.fn((c: { callback: typeof callback }) => void (callback = c.callback)), renderButton: vi.fn(), prompt: vi.fn(() => callback({ credential: 'second' })), cancel: vi.fn(), disableAutoSelect: vi.fn() }
-  vi.stubGlobal('google', { accounts: { id } })
-  const identity = createMarketIdentity({ clientId: 'web-client', loadScript: async () => {} })
-  expect(id.initialize).not.toHaveBeenCalled()
-  await identity.renderButton(host, 'ko')
-  expect(id.initialize.mock.calls[0]![0]).toMatchObject({ client_id: 'web-client' })
+test('identity: the token stays out of storage', async () => {
+  let done!: (r: { access_token: string }) => void
+  vi.stubGlobal('google', { accounts: { oauth2: { initTokenClient: (c: { callback: typeof done }) => ((done = c.callback), { requestAccessToken: () => {} }) } } })
+  const identity = createMarketIdentity({ clientId: 'web-client', loadScript: async () => {}, appAccount: () => null, lookUp: async () => ({ sub: 'a', email: '' }) })
   localStorage.clear()
-  callback({ credential: 'first' })
-  expect(identity.getToken()).toBe('first')
-  expect(await identity.refresh()).toBe('second')
+  const flight = identity.signIn()
+  done({ access_token: 'ya29.x' })
+  await flight
+  expect(identity.getToken()).toBe('ya29.x')
   expect(localStorage.length + sessionStorage.length).toBe(0)
-  identity.forget()
-  expect(identity.getToken()).toBeNull()
-  expect(id.disableAutoSelect).toHaveBeenCalled()
 })

@@ -54,7 +54,7 @@ async function mount(routes: Record<string, Reply[]>, blocked = false) {
     return new Response(JSON.stringify(body), { status })
   })
   vi.stubGlobal('fetch', fetch)
-  const identity: MarketIdentity = { getToken: () => 'h.e30.s', subscribe: () => () => {}, renderButton: async () => {}, refresh: async () => null, forget: () => {} }
+  const identity: MarketIdentity = { getToken: () => 'h.e30.s', subscribe: () => () => {}, account: () => 'a', signIn: async () => {}, refresh: async () => null, forget: () => {} }
   const api = createMarketApi({ baseUrl: 'http://api.test', identity })
   const i18n = createI18n({ navigatorLanguage: 'ko-KR', storage: { getItem: () => null, setItem: () => {} }, applyLang: () => {} })
   await act(async () => root.render(createElement(I18nContext.Provider, { value: i18n }, createElement(MarketScreen, { api, identity, onBack: () => {} }))))
@@ -102,10 +102,10 @@ test('detail: info and photos; like toggles and a failure puts it back; Esc retu
   expect($('.market-popup .btn-primary').getAttribute('aria-disabled')).toBe('true')
   await click($('.market-like'))
   expect($('.market-like').getAttribute('aria-pressed')).toBe('true')
-  expect($('.market-counts').textContent).toBe('좋아요 3 · 다운로드 3')
+  expect($('.market-counts').textContent).toBe('33')
   await click($('.market-like'))
   expect($('.market-like').getAttribute('aria-pressed')).toBe('true')
-  expect($('.market-counts').textContent).toBe('좋아요 3 · 다운로드 3')
+  expect($('.market-counts').textContent).toBe('33')
   expect($('.market-info [role="alert"]')).not.toBeNull()
   await act(async () => void $('.market-popup').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
   expect(host.querySelector('.market-popup')).toBeNull()

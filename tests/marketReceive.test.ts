@@ -57,7 +57,7 @@ const render = async (el: ReactElement) => {
 }
 
 const card = (productId: string, kind: Card['kind']): Card => ({ productId, kind, title: `T-${kind}`, uploader: 'u', photoUrl: 'https://r2/p', likes: 0, downloads: 0 })
-const identity: MarketIdentity = { getToken: () => 'h.e30.s', subscribe: () => () => {}, renderButton: async () => {}, refresh: async () => null, forget: () => {} }
+const identity: MarketIdentity = { getToken: () => 'h.e30.s', subscribe: () => () => {}, account: () => 'a', signIn: async () => {}, refresh: async () => null, forget: () => {} }
 
 /** A server that has the two products; `sha` overrides the answered hash. */
 async function server(files: Record<string, Uint8Array>, sha?: string) {

@@ -187,7 +187,6 @@ export function MyProducts({ api, identity, heading, notify, onSignedOut, onStal
           product={product}
           api={api}
           blocked={me?.blocked ?? false}
-          counts={counts(product)}
           alt={(n) => alt(product, n)}
           retryPhotos={retryPhotos}
           onBroken={() => setBroken(true)}
@@ -251,7 +250,6 @@ interface DetailProps {
   product: Product
   api: MarketApi
   blocked: boolean
-  counts: string[]
   alt: (n: number) => string
   retryPhotos: ReactNode
   onBroken: () => void
@@ -264,7 +262,7 @@ interface DetailProps {
 }
 
 // Modal, focus trapped; ×, outside click, Esc and back close it.
-function Detail({ product, api, blocked, counts, alt, retryPhotos, onBroken, onEdit, onClose, onDeleted, onGone, onFail }: DetailProps) {
+function Detail({ product, api, blocked, alt, retryPhotos, onBroken, onEdit, onClose, onDeleted, onGone, onFail }: DetailProps) {
   const { t } = useI18n()
   const [asking, setAsking] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -343,7 +341,10 @@ function Detail({ product, api, blocked, counts, alt, retryPhotos, onBroken, onE
             <Gallery photos={product.photos} alt={alt} onBroken={onBroken} />
             <div className="market-info">
               <p>{t(`market.upload.kind.${product.kind}`)}</p>
-              <p>{counts.join(' · ')}</p>
+              <p>
+          <Counts downloads={product.downloads} likes={product.likes} />
+          {product.status === 'hidden' && ` ${t('market.mine.hidden')}`}
+        </p>
               {product.description && <p>{product.description}</p>}
               {blocked && <p id="market-edit-blocked">{t('market.mine.blocked')}</p>}
               <div className="market-choices">

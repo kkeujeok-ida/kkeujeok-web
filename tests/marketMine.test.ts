@@ -62,7 +62,7 @@ function server(routes: Record<string, Reply[]>) {
   return fetch
 }
 
-const identity: MarketIdentity = { getToken: () => 'h.e30.s', subscribe: () => () => {}, renderButton: async () => {}, refresh: async () => null, forget: () => {} }
+const identity: MarketIdentity = { getToken: () => 'h.e30.s', subscribe: () => () => {}, account: () => 'a', signIn: async () => {}, refresh: async () => null, forget: () => {} }
 const i18n = createI18n({ navigatorLanguage: 'ko-KR', storage: { getItem: () => null, setItem: () => {} }, applyLang: () => {} })
 const $ = <T extends Element = HTMLElement>(q: string) => host.querySelector<T>(q)!
 const button = (text: string) => [...host.querySelectorAll('button')].find((b) => b.textContent === text)!
@@ -73,7 +73,7 @@ async function mount(who = identity) {
   const api = createMarketApi({ baseUrl: 'http://api.test', identity: who })
   await act(async () => root.render(createElement(I18nContext.Provider, { value: i18n }, createElement(MarketScreen, { api, identity: who, onBack: () => {} }))))
   await click($('.market-profile button'))
-  await click(button('내 상품'))
+  await click(button('내 에셋'))
 }
 async function type(input: Element, value: string) {
   await act(async () => {
@@ -198,7 +198,7 @@ test('a next page answered for another account after a refresh loads the market 
     'GET /v1/me/products': [page([product('a')], 'n')],
     'GET /v1/me/products?cursor=n': [refused(401, 'unauthorized'), page([product('b')])],
   })
-  await mount({ ...identity, getToken: () => token, refresh: async () => (token = jwt('b')) })
+  await mount({ ...identity, getToken: () => token, account: () => (token === jwt('b') ? 'b' : 'a'), refresh: async () => (token = jwt('b')) })
   await click($('.market-more'))
   expect(host.querySelector('.market-terms')).not.toBeNull()
   expect(cards()).toHaveLength(0)

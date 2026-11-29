@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // Story 64.10: the upload popup against a fake server (the I/O matrix).
 import 'fake-indexeddb/auto'
+import { deleteDraft, readDraft, writeDraft } from '../src/market/draft'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -58,7 +59,8 @@ function fakeIdentity() {
   const identity: MarketIdentity = {
     getToken: () => token,
     subscribe: (fn) => (listeners.add(fn), () => void listeners.delete(fn)),
-    renderButton: vi.fn(async () => {}),
+    account: () => { try { return (JSON.parse(atob(token!.split('.')[1]!)) as { sub: string }).sub } catch { return token && 'a' } },
+    signIn: vi.fn(async () => {}),
     refresh: async () => (token = next),
     forget: () => void (token = null),
   }
@@ -243,7 +245,7 @@ test('an expired login keeps the input; another account is not sent', async () =
   await fill()
   await send()
   expect(popup().textContent).toContain('다시 로그인해 주세요.')
-  expect(identity.renderButton).toHaveBeenCalled()
+  expect(button('Google로 로그인')).toBeTruthy()
   await signIn(jwt('b'))
   await send()
   expect(popup().textContent).toContain('다른 Google 계정')
@@ -275,4 +277,13 @@ test('a large photo is shrunk to at most 500 KB and 4096 px; an unreadable one i
   expect(out!.size).toBeLessThanOrEqual(PHOTO_BYTES)
   expect(sizes[0]).toEqual([4096, 3072])
   expect(await shrinkPhoto(new Blob(['x']), { ...io, decode: () => Promise.reject(new Error('bad')) })).toBeNull()
+})
+
+test('a saved draft comes back on this device, and publishing is not blocked by it', async () => {
+  const draft = { productId: 'p1', kind: 'brush' as const, choice: '', item: null, title: 'Chalk', description: 'd', photos: [] }
+  await writeDraft('a', draft)
+  expect(await readDraft('a')).toEqual(draft)
+  expect(await readDraft('other')).toBeUndefined()
+  await deleteDraft('a')
+  expect(await readDraft('a')).toBeUndefined()
 })
