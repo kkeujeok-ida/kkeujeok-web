@@ -2357,7 +2357,7 @@ export function NoteEditor({
                 const cur = pens[popover]!
                 const { tool: to, ...rest } = patch // a preset sets the kind and then the rest
                 const next = to !== undefined ? { ...switchKind(cur, to), ...rest } : { ...cur, ...patch }
-                if (patch.tool !== undefined) setAnnounce(t(`editor.tool.${patch.tool}`))
+                if (patch.tool !== undefined && !patch.market) setAnnounce(t(`editor.tool.${patch.tool}`))
                 commitSlots(pens.map((p, i) => (i === popover ? next : p)))
               }}
               onClose={() => {

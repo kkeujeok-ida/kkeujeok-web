@@ -5,6 +5,7 @@ import { useI18n, type Locale } from '../../i18n'
 import { libraryCoverEntries, libraryCoverResolve } from '../../library/libraryRules'
 import { USER_COVER_PREFIX, userCoverAsset } from '../../model/customRules'
 import { UserImageTiles, type UserHost } from './UserImages'
+import { useArtShown } from './useArtShown'
 import index from '../../../design_tokens/covers/index.json'
 
 const urls = import.meta.glob<string>('../../../design_tokens/covers/*.{svg,webp}', { query: '?url', import: 'default', eager: true })
@@ -39,9 +40,10 @@ export function CoverArt({ url }: { url: string }) {
 /** [표지 없음] and the index covers as native radios: arrows choose, Enter confirms (`onEnter`). `value` null = none. */
 export function CoverRadios({ name, value, disabled, images, onChange, onEnter }: { name: string; value: string | null; disabled?: boolean; images?: UserHost; onChange: (id: string | null) => void; onEnter?: () => void }) {
   const { t, locale } = useI18n()
+  const shown = useArtShown('cover')
   const items: { id: string | null; label: string; url: string | null }[] = [
     { id: null, label: t('library.coverNone'), url: null },
-    ...COVERS.map((c) => ({ id: c.id, label: c.name[locale as Locale], url: urlOf(c.file)! })),
+    ...COVERS.filter((c) => shown(c.id, value === c.id)).map((c) => ({ id: c.id, label: c.name[locale as Locale], url: urlOf(c.file)! })),
   ]
   return (
     <fieldset className="settings-group bg-group">

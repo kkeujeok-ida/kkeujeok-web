@@ -15,6 +15,8 @@ export type Pen = {
   lineMode?: boolean
   /** Optional brush settings (spec/brush.md), only what differs from the tool default; copied into each new stroke. */
   brush?: Record<string, unknown>
+  /** The `productId` of the received brush picked into this slot (a device slot property, never written to strokes). */
+  market?: string
 }
 
 export const defaultPen: Pen = { tool: 'pen', color: '#000000', width: 2.0, usePressure: true }
@@ -78,7 +80,8 @@ export const PEN_PALETTE: Record<'pen' | 'highlighter', { columns: number; rows:
 export const switchKind = (slot: Pen, to: PenTool): Pen => {
   const d = PEN_DEFAULTS[to]
   const colors = PEN_PALETTE[paletteFamily(to)].colors
-  if (to === slot.tool) return { ...slot, width: d.width }
+  // Leaving a received brush drops its settings, also for its own tool.
+  if (to === slot.tool && !slot.market) return { ...slot, width: d.width }
   return { ...(slot.lineMode && { lineMode: true }), tool: to, color: paletteFamily(to) === paletteFamily(slot.tool) || colors.includes(slot.color.toLowerCase()) ? slot.color : colors[0]!, ...d }
 }
 

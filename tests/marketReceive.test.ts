@@ -121,9 +121,10 @@ test('receive saves assets and record, uploads later, and shows in the pen popov
   const popover = () => createElement(PenPopover, { pen: { tool: 'pen', color: '#000000', width: 2, usePressure: true }, anchor: null, tool: 'x', recent: [], canDelete: true, onChange, onRecent: () => {}, onDelete: () => {}, onClose: () => {} })
   await render(popover())
   const chip = () => document.querySelector<HTMLButtonElement>('.pen-received button')
-  expect(chip()!.textContent).toBe('T-brush')
+  expect(chip()!.textContent).toBe('') // the icon only
+  expect(chip()!.getAttribute('aria-label')).toBe('T-brush')
   act(() => chip()!.click())
-  expect(onChange).toHaveBeenCalledWith({ tool: 'pen', width: 2, usePressure: true, brush: { tip: { asset: brush.hash } } })
+  expect(onChange).toHaveBeenCalledWith({ tool: 'pen', width: 2, usePressure: true, brush: { tip: { asset: brush.hash } }, market: BRUSH })
   act(() => turnTool(BRUSH, true))
   expect(chip()).toBeNull()
   turnTool(BRUSH, false)

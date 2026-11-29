@@ -5,6 +5,7 @@ import type { ImageHost } from '../../render/imageHost'
 import { userAssets, type UserKind } from '../../storage/userAssets'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { receivedImages, useLibraryRecords } from './received'
+import { useArtShown } from './useArtShown'
 
 export type UserHost = Partial<Pick<ImageHost, 'addUser' | 'userUrl' | 'subscribe'>> | undefined
 
@@ -43,6 +44,7 @@ export function UserImageTiles({ kind, images, name, disabled, isSelected, onPic
   const { t } = useI18n()
   const list = useUserList(kind, images)
   const received = receivedImages(useLibraryRecords(), kind, list)
+  const shown = useArtShown(kind)
   const file = useRef<HTMLInputElement>(null)
   const [error, setError] = useState('')
   const [removing, setRemoving] = useState<string | null>(null)
@@ -59,6 +61,7 @@ export function UserImageTiles({ kind, images, name, disabled, isSelected, onPic
       {part !== 'add' && list.map((a, i) => {
         const url = images.userUrl!(a.hash)
         const label = fmt(t('custom.imageName'), { n: i + 1 })
+        if (!shown(a.hash, isSelected(a.hash))) return null
         return (
           <span
             key={a.hash}
@@ -81,7 +84,7 @@ export function UserImageTiles({ kind, images, name, disabled, isSelected, onPic
         )
       })}
       {/* Received items: picked like the user's own, without move or delete. */}
-      {part !== 'add' && received.map((a) => {
+      {part !== 'add' && received.filter((a) => shown(a.hash, isSelected(a.hash))).map((a) => {
         const url = images.userUrl!(a.hash)
         return (
           <label key={a.hash} className="option option-tile">

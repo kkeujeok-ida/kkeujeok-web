@@ -4,6 +4,7 @@ import { BACKGROUNDS, PAPERS, type Paper } from '../../model/note'
 import { MAX_TITLE_LENGTH } from '../../model/noteTitle'
 import { CoverRadios } from './CoverArt'
 import { UserImageTiles, type UserHost } from './UserImages'
+import { useArtShown } from './useArtShown'
 import { pageBackground } from '../../render/pageBackground'
 import { ORIENTATIONS, type Background, type NewNoteDefaults, type Orientation } from '../../storage/newNoteDefaults'
 
@@ -77,7 +78,8 @@ type Props = {
 export function NewNoteDialog({ defaults, images, onCreate, onClose }: Props) {
   const { t } = useI18n()
   const [title, setTitle] = useState('')
-  const [background, setBackground] = useState<Background>(defaults.background)
+  const shown = useArtShown('paper')
+  const [background, setBackground] = useState<Background>(() => (shown(defaults.background) ? defaults.background : 'plain'))
   const [orientation, setOrientation] = useState<Orientation>(defaults.orientation)
   const [paper, setPaper] = useState<Paper>(defaults.paper)
   const [coverId, setCoverId] = useState<string | null>(null)
@@ -187,7 +189,7 @@ export function NewNoteDialog({ defaults, images, onCreate, onClose }: Props) {
         <fieldset className="settings-group bg-group">
           <legend>{t('library.pageBackground')}</legend>
           <UserImageTiles kind="paper" part="add" images={images} name={ids.bg} disabled={busy} isSelected={(h) => customPaper === h} onPick={(h) => (setFailed(false), setCustomPaper(h))} />
-          {BACKGROUNDS.map((b) => (
+          {BACKGROUNDS.filter((b) => shown(b, background === b)).map((b) => (
             <label key={b} className="option option-tile">
               <input
                 type="radio"

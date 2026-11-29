@@ -5,6 +5,7 @@ import { getLeftHanded, subscribeLeftHanded } from '../../storage/leftHanded'
 import { clampPuck, getPuck, puckCenter, setPuck, subscribePuck } from '../../storage/puckPosition'
 import { penIcon } from '../../model/penGlyph'
 import { ToolIconShapes } from './ToolIconShapes'
+import { receivedBrushes, slotBrush, useLibraryRecords } from './received'
 import { colorNameKey, type Pen } from '../../model/pen'
 import { PuckMenu, type PuckApi, type PuckMenuHandle } from './PuckMenu'
 import { ICON } from './puckIcons'
@@ -138,6 +139,7 @@ export function DrawingPuck({ tool, pen, size, opacity, isDrawing, api, anchorRe
     size !== undefined ? fmt(t('puck.size'), { size: sizeText(size) }) : '',
     showColor ? fmt(t('puck.opacity'), { opacity: String(pct) }) : '',
   ].filter(Boolean).join(', ')
+  const own = slotBrush(receivedBrushes(useLibraryRecords()), pen)?.icon
   const ic = penIcon(pen.tool, pen.color, pen.width, pen.brush?.texture as string | undefined)
 
   return (
@@ -162,7 +164,7 @@ export function DrawingPuck({ tool, pen, size, opacity, isDrawing, api, anchorRe
       </span>
       <svg className="puck-icon" viewBox={tool === 'pen' ? '0 0 24 36' : '0 0 24 24'} aria-hidden="true">
         {tool === 'pen' ? (
-          <ToolIconShapes id={ic.silhouette} grain={ic.grain} />
+          <ToolIconShapes id={ic.silhouette} grain={ic.grain} {...(own && { icon: own })} />
         ) : tool === 'shape' ? (
           <ToolIconShapes id="shapes" />
         ) : tool === 'eraser' ? (

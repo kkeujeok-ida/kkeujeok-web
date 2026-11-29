@@ -50,6 +50,10 @@ export const receivedBrushes = (records: readonly LibraryRecord[]): ReceivedBrus
 export const receivedImages = (records: readonly LibraryRecord[], kind: 'paper' | 'cover', local: readonly { hash: string }[]) =>
   chosen(records, kind, local.map((a) => a.hash)).map((r) => ({ hash: r.assets[0]!, name: r.name }))
 
+/** The received brush a pen slot holds; null for a built-in kind or a removed record. */
+export const slotBrush = (received: readonly ReceivedBrush[], pen: { tool: PenTool; market?: string }): ReceivedBrush | null =>
+  received.find((b) => b.id === pen.market && b.preset.tool === pen.tool) ?? null
+
 /** The brush's own icon, else its tool's. */
 export function ReceivedBrushIcon({ brush, className }: { brush: ReceivedBrush; className?: string }) {
   return (

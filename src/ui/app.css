@@ -3483,15 +3483,15 @@ input[type='range'] {
 }
 
 .pen-received {
-  display: flex;
   flex-wrap: wrap;
-  gap: var(--spacing-2);
 }
 
-.pen-received .pen-chip {
-  display: flex;
+.pen-tool-switch.pen-received [role='radio'] {
+  flex: none;
+  min-width: var(--spacing-hit-min-web);
+  display: inline-flex;
   align-items: center;
-  gap: var(--spacing-2);
+  justify-content: center;
 }
 
 .pen-chip-save {
@@ -4540,6 +4540,39 @@ input[type='range'] {
   border-bottom: 1px solid var(--color-border-hairline);
 }
 
+.market-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-4);
+  min-width: 0;
+}
+
+/* Wide: the kinds are a sidebar, like the settings screen (spec/market.md Browse). */
+@media (min-width: 720px) {
+  .market-browse {
+    flex-direction: row;
+    align-items: flex-start;
+  }
+
+  .market-tabs {
+    position: sticky;
+    top: var(--spacing-4);
+    flex: 0 0 200px;
+    flex-direction: column;
+    gap: var(--spacing-1);
+    border-bottom: 0;
+  }
+
+  .market-tabs .btn {
+    justify-content: flex-start;
+    border-width: 0 0 0 3px;
+  }
+
+  .market-main {
+    flex: 1;
+  }
+}
+
 .market-tabs .btn {
   border-width: 0 0 3px;
   border-color: transparent;
@@ -4549,7 +4582,7 @@ input[type='range'] {
 }
 
 .market-tabs .btn[aria-pressed='true'] {
-  border-bottom-color: var(--color-accent);
+  border-color: var(--color-accent);
   color: var(--color-ink-primary);
 }
 

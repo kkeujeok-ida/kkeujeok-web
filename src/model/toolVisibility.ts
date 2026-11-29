@@ -6,7 +6,9 @@ const OTHER_TOOLS = ['eraser', 'lasso', 'text', 'image', 'shape', 'fill', 'pick'
 const isPen = (id: string): boolean => (PEN_TOOLS as readonly string[]).includes(id)
 /** A received brush is turned off by its `productId` (a UUIDv7). */
 const BRUSH_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
-const isKnown = (id: string): boolean => isPen(id) || OTHER_TOOLS.includes(id) || BRUSH_ID.test(id)
+/** `paper:<id>` and `cover:<id>`; the plain background is always on. */
+const ART_ID = /^(paper|cover):./
+const isKnown = (id: string): boolean => isPen(id) || OTHER_TOOLS.includes(id) || BRUSH_ID.test(id) || (ART_ID.test(id) && id !== 'paper:plain')
 
 /** The stored value as a list of off ids; unknown ids are kept. */
 export function readOffList(stored: unknown): string[] {

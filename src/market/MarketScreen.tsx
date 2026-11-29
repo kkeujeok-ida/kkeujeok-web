@@ -159,7 +159,7 @@ export function MarketScreen({ onBack, api = marketApi, identity = marketIdentit
   return (
     <main className="market" aria-labelledby="market-title">
       <header className="market-bar">
-        <button type="button" className="btn btn-icon" aria-label={t(view ? 'market.mine.back' : 'market.back')} onClick={() => (view ? window.history.back() : onBack())}>
+        <button type="button" className="btn btn-icon" aria-label={t(view ? 'market.mine.back' : 'market.back')} onClick={() => (view ? window.history.back() : phase.at === 'ready' && query !== null ? closeSearch() : onBack())}>
           <span aria-hidden="true">←</span>
         </button>
         <h1 id="market-title" ref={title} tabIndex={-1} className={query !== null && !view ? 'sr-only' : 'library-heading'}>

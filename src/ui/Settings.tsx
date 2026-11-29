@@ -15,6 +15,7 @@ import { THEMES, getTheme, setTheme, subscribeTheme } from '../storage/theme'
 import { Help } from './Help'
 import { PenPaletteEditor } from './PenPaletteEditor'
 import { ToolVisibilityEditor } from './ToolVisibilityEditor'
+import { ArtVisibilityEditor } from './ArtVisibilityEditor'
 import { SMOOTH_MAX } from '../model/smooth'
 import { getSmooth, setSmooth, subscribeSmooth } from '../storage/smooth'
 import { PressureCurveSetting } from './PressureCurveSetting'
@@ -217,6 +218,8 @@ export function Settings({
     visibleTools: t('settings.visibleTools'),
     penPalette: t('settings.palette'),
     toolVisibility: t('settings.toolVisibility'),
+    paperVisibility: t('settings.paperVisibility'),
+    coverVisibility: t('settings.coverVisibility'),
     puckDwell: t('puck.dwell'),
     puckReset: t('puck.reset'),
     help: t('settings.help'),
@@ -378,6 +381,18 @@ export function Settings({
       <details className="tool-visibility-details">
         <summary>{t('settings.toolVisibility')}</summary>
         <ToolVisibilityEditor />
+      </details>
+    ),
+    paperVisibility: (
+      <details className="tool-visibility-details">
+        <summary>{t('settings.paperVisibility')}</summary>
+        <ArtVisibilityEditor kind="paper" />
+      </details>
+    ),
+    coverVisibility: (
+      <details className="tool-visibility-details">
+        <summary>{t('settings.coverVisibility')}</summary>
+        <ArtVisibilityEditor kind="cover" />
       </details>
     ),
     help: (

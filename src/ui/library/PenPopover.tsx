@@ -6,7 +6,7 @@ import { stabilizePoints } from '../../model/brushAdvanced'
 import { advancedParams, brushBlendName } from '../../model/brushAdvanced'
 import { isStampTool } from '../../render/pencilTexture'
 import { ToolIconShapes } from './ToolIconShapes'
-import { ReceivedBrushIcon, receivedBrushes, useLibraryRecords } from './received'
+import { ReceivedBrushIcon, receivedBrushes, slotBrush, useLibraryRecords } from './received'
 import { sharedPenPalette } from '../../storage/penPalette'
 import { enabledPens } from '../../model/toolVisibility'
 import { getToolsOff, subscribeToolsOff } from '../../storage/toolsOff'
@@ -118,7 +118,9 @@ export function PenPopover({ pen, anchor, tool, recent, canDelete, onChange, onR
   const off = useSyncExternalStore(subscribeToolsOff, getToolsOff, getToolsOff)
   const kinds = enabledPens(off)
   // A brush of a kind that is off would hide the slot, like a preset.
-  const received = receivedBrushes(useLibraryRecords()).filter((b) => !off.includes(b.id) && kinds.includes(b.preset.tool))
+  const all = receivedBrushes(useLibraryRecords())
+  const mine = shapeRow ? null : slotBrush(all, pen)
+  const received = all.filter((b) => !off.includes(b.id) && kinds.includes(b.preset.tool))
   const toolBtns = useRef<Partial<Record<PenTool, HTMLButtonElement | null>>>({})
   const cells = useRef<(HTMLButtonElement | null)[]>([])
   const recents = useRef<(HTMLButtonElement | null)[]>([])
@@ -243,10 +245,10 @@ export function PenPopover({ pen, anchor, tool, recent, canDelete, onChange, onR
                   ref={(el) => void (toolBtns.current[k] = el)}
                   type="button"
                   role="radio"
-                  aria-checked={pen.tool === k}
+                  aria-checked={!mine && pen.tool === k}
                   aria-label={t(`editor.tool.${k}`)}
                   title={t(`editor.tool.${k}`)}
-                  tabIndex={pen.tool === k ? 0 : -1}
+                  tabIndex={!mine && pen.tool === k ? 0 : -1}
                   onClick={pick}
                   onKeyDown={(e) => {
                     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
@@ -268,19 +270,33 @@ export function PenPopover({ pen, anchor, tool, recent, canDelete, onChange, onR
           </div>
         ))}
         {!shapeRow && received.length > 0 && (
-          <div className="pen-received" role="group" aria-label={t('editor.receivedBrushes')}>
-            {/* A copy into the slot: no link back to the record. */}
-            {received.map((b) => (
-              <button key={b.id} type="button" tabIndex={0} className="pen-chip" onClick={() => onChange({ ...b.preset, brush: b.preset.brush && structuredClone(b.preset.brush) })}>
+          <div className="pen-tool-switch pen-received" role="radiogroup" aria-label={t('editor.receivedBrushes')}>
+            {/* The slot gets a copy of the settings; `market` only says which one is picked. */}
+            {received.map((b, i) => (
+              <button
+                key={b.id}
+                type="button"
+                role="radio"
+                aria-checked={mine?.id === b.id}
+                aria-label={b.name}
+                title={b.name}
+                tabIndex={(mine ? mine.id === b.id : i === 0) ? 0 : -1}
+                onClick={() => onChange({ ...b.preset, brush: b.preset.brush && structuredClone(b.preset.brush), market: b.id })}
+                onKeyDown={(e) => {
+                  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+                  e.preventDefault()
+                  const to = e.currentTarget[e.key === 'ArrowLeft' ? 'previousElementSibling' : 'nextElementSibling']
+                  ;(to as HTMLElement | null)?.focus()
+                }}
+              >
                 <ReceivedBrushIcon brush={b} />
-                {b.name}
               </button>
             ))}
           </div>
         )}
         <div className="pen-name-row">
           <h2 id={titleId} className={shapeRow ? 'sr-only' : 'pen-popover-title'}>
-            {shapeRow ? t('editor.shape') : t(`editor.tool.${pen.tool}`)}
+            {shapeRow ? t('editor.shape') : (mine?.name ?? t(`editor.tool.${pen.tool}`))}
           </h2>
           {!shapeRow && (
             <button type="button" tabIndex={0} className="pen-advanced-toggle" aria-expanded={advOpen} onClick={() => (setAdvOpen(!advOpen), !advOpen && setLibOpen(false))}>

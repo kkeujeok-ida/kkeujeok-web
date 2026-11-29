@@ -3,6 +3,7 @@ import { fmt, useI18n } from '../../i18n'
 import type { Key } from '../../i18n'
 import { penIcon } from '../../model/penGlyph'
 import { ToolIconShapes } from './ToolIconShapes'
+import { receivedBrushes, slotBrush, useLibraryRecords } from './received'
 import type { Pen } from '../../model/pen'
 import { ITEM_SIZE, PUCK_ITEMS, itemPos, puckArc, puckHit, puckValue, sizeText, stepValue, type PuckItemId } from '../../model/puck'
 import { getPuckDwell } from '../../storage/puckDwell'
@@ -224,6 +225,7 @@ export function PuckMenu({ via, c, win, leftHanded, pen, pointer, api, handle, o
     }
   }
 
+  const own = slotBrush(receivedBrushes(useLibraryRecords()), pen)?.icon
   const label = hl ?? (via === 'key' ? focusId : null)
   const shown = edit ? valueText(edit.kind, edit.v) : ''
   const stepper = edit && via === 'tap'
@@ -231,7 +233,7 @@ export function PuckMenu({ via, c, win, leftHanded, pen, pointer, api, handle, o
     const g = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.75, strokeLinejoin: 'round', strokeLinecap: 'round' } as const
     if (id === 'brush') {
       const ic = penIcon(pen.tool, pen.color, pen.width, pen.brush?.texture as string | undefined)
-      return <svg viewBox="0 0 24 36" aria-hidden="true"><ToolIconShapes id={ic.silhouette} grain={ic.grain} /></svg>
+      return <svg viewBox="0 0 24 36" aria-hidden="true"><ToolIconShapes id={ic.silhouette} grain={ic.grain} {...(own && { icon: own })} /></svg>
     }
     return (
       <svg viewBox="0 0 24 24" aria-hidden="true">

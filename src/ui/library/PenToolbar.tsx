@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type CSSProperties, type FocusEvent, type 
 import { colorNameKey, type Pen } from '../../model/pen'
 import { fmt, useI18n } from '../../i18n'
 import { DockPopover } from './DockPopover'
+import { receivedBrushes, slotBrush, useLibraryRecords } from './received'
 import type { EraserMode } from '../../storage/eraserSettings'
 import { sharedVisibleTools } from '../../storage/toolbarVisibleTools'
 import { toolSlots } from '../../model/toolVisibility'
@@ -59,6 +60,7 @@ export function PenToolbar({ onShapeEdit, onFillEdit, onLaserEdit, pens, selecte
   const [stop, setStop] = useState('')
   const off = useSyncExternalStore(subscribeToolsOff, getToolsOff, getToolsOff)
   const has = (id: string) => !off.includes(id)
+  const received = receivedBrushes(useLibraryRecords())
   // Indexes of the whole list: hidden slots keep their place (spec/tool-visibility.md).
   const visible = toolSlots(pens.map((p) => p.tool), off, selected).visible
   const keys = ['handle', ...visible.map((i) => `slot-${i}`), 'add', ...['eraser', 'lasso', 'text', 'shape', 'fill', 'pick', 'laser', 'sticky', 'image'].filter(has)]
@@ -208,7 +210,8 @@ export function PenToolbar({ onShapeEdit, onFillEdit, onLaserEdit, pens, selecte
         {pens.map((pen, i) => {
           const n = visible.indexOf(i) + 1
           if (!n) return null
-          const label = fmt(t(pen.tool === 'highlighter' ? 'editor.highlighterSlot' : pen.tool === 'pen' ? 'editor.penSlot' : 'editor.kindSlot'), { kind: t(`editor.tool.${pen.tool}`), color: t(colorNameKey(pen.color)), width: pen.width.toFixed(1), n }) + (pen.lineMode ? `, ${t('editor.lineDrawOn')}` : '')
+          const mine = slotBrush(received, pen)
+          const label = (mine ? `${mine.name}, ` : '') + fmt(t(pen.tool === 'highlighter' ? 'editor.highlighterSlot' : pen.tool === 'pen' ? 'editor.penSlot' : 'editor.kindSlot'), { kind: t(`editor.tool.${pen.tool}`), color: t(colorNameKey(pen.color)), width: pen.width.toFixed(1), n }) + (pen.lineMode ? `, ${t('editor.lineDrawOn')}` : '')
           // No slot shows as selected while the shape tool is (it is its own pen).
           const on = i === selected && tool !== 'shape' && tool !== 'fill' && tool !== 'pick' && tool !== 'laser' && tool !== 'sticky'
           return (
@@ -251,7 +254,7 @@ export function PenToolbar({ onShapeEdit, onFillEdit, onLaserEdit, pens, selecte
                 const ic = penIcon(pen.tool, pen.color, pen.width, pen.brush?.texture as string | undefined)
                 return (
                   <svg className={pen.lineMode ? 'pen-nib pen-nib-ruler' : 'pen-nib'} viewBox={pen.lineMode ? '0 0 32 36' : '0 0 24 36'} aria-hidden="true">
-                    <ToolIconShapes id={ic.silhouette} body={ic.bodyColor} grain={ic.grain} />
+                    <ToolIconShapes id={ic.silhouette} body={ic.bodyColor} grain={ic.grain} {...(mine?.icon && { icon: mine.icon })} />
                     {/* Line drawing: the ruler is part of the nib's own drawing (glued to its right edge, same line width, no top line), so it turns with it. */}
                     {pen.lineMode && <ToolIconShapes id="ruler" />}
                   </svg>

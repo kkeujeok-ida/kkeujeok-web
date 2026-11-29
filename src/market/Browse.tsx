@@ -47,6 +47,7 @@ export function MarketBrowse({ query, ...props }: Props) {
           </button>
         ))}
       </div>
+      <div className="market-main">
       {grid && (
         <select className="field-input market-sort" aria-label={t('market.sort')} value={view.sort} onChange={(e) => setView({ ...view, sort: e.target.value as Sort })}>
           <option value="new">{t('market.sort.new')}</option>
@@ -67,6 +68,7 @@ export function MarketBrowse({ query, ...props }: Props) {
           tabs.current?.querySelectorAll('button')[TABS.indexOf(kind)]?.focus()
         }}
       />
+      </div>
     </section>
   )
 }

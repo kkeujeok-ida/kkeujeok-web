@@ -3,6 +3,7 @@ import { fmt, useI18n } from '../../i18n'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { userAssets } from '../../storage/userAssets'
 import { receivedImages, useLibraryRecords } from './received'
+import { useArtShown } from './useArtShown'
 import { PAPERS, effectivePaper, isCustomBackground, type Page } from '../../model/note'
 import { dropIndex, stepIndex } from '../../model/pageMove'
 import { pageOutOfBounds } from '../../model/pageBounds'
@@ -32,9 +33,10 @@ function BackgroundItems({ value, onPick, paper, onPaper, onCustom }: { value: s
   const { t } = useI18n()
   const mine = useSyncExternalStore(userAssets.subscribe, () => userAssets.list('paper'), () => userAssets.list('paper'))
   const received = receivedImages(useLibraryRecords(), 'paper', mine)
+  const shown = useArtShown('paper')
   return (
     <>
-      {BACKGROUNDS.map((b) => (
+      {BACKGROUNDS.filter((b) => shown(b, value === b)).map((b) => (
         <button key={b} type="button" role="menuitemradio" aria-checked={value === b} className="editor-menu-item" onClick={() => onPick(b)}>
           {t(`library.background.${b}`)}
         </button>
@@ -44,12 +46,12 @@ function BackgroundItems({ value, onPick, paper, onPaper, onCustom }: { value: s
           {t('page.paper')}: {t(`library.paper.${p}`)}
         </button>
       ))}
-      {onCustom && mine.map((a, i) => (
+      {onCustom && mine.map((a, i) => shown(a.hash) && (
         <button key={a.hash} type="button" role="menuitem" className="editor-menu-item" onClick={() => onCustom(a.hash)}>
           {t('custom.paperNew')}: {fmt(t('custom.imageName'), { n: i + 1 })}
         </button>
       ))}
-      {onCustom && received.map((a) => (
+      {onCustom && received.filter((a) => shown(a.hash)).map((a) => (
         <button key={a.hash} type="button" role="menuitem" className="editor-menu-item" onClick={() => onCustom(a.hash)}>
           {t('custom.paperNew')}: {a.name}
         </button>

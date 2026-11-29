@@ -430,7 +430,7 @@ export function PenPresets({ pen, onChange, files }: Props & { files?: BrushFile
           p={p}
           onList={setPresets}
           {...(files && { onExport: (x: BrushPreset) => void exportOne(x) })}
-          onUse={() => onChange({ tool: p.tool, width: p.width, usePressure: p.usePressure, brush: p.brush ? structuredClone(p.brush) : undefined })}
+          onUse={() => onChange({ market: undefined, tool: p.tool, width: p.width, usePressure: p.usePressure, brush: p.brush ? structuredClone(p.brush) : undefined })}
         />
       ))}
     </div>

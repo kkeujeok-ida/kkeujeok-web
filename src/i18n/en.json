@@ -132,6 +132,8 @@
   "settings.visibleToolsMore": "Show more tools",
   "settings.palette": "Pen and highlighter palette",
   "settings.toolVisibility": "Show or hide tools",
+  "settings.paperVisibility": "Show or hide page backgrounds",
+  "settings.coverVisibility": "Show or hide covers",
   "settings.toolVisibility.lastPen": "At least one pen kind stays on",
   "settings.paletteAdd": "Add color",
   "settings.paletteReset": "Reset to default",
