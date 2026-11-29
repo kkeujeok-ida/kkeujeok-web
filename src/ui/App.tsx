@@ -13,6 +13,7 @@ import { SNACKBAR_MS } from './snackbar'
 import { TRASH_HREF, Trash } from './Trash'
 import { MARKET_HREF, MarketScreen } from '../market/MarketScreen'
 import { marketIdentity } from '../market/identity'
+import { Admin, isAdminPath } from '../market/Admin'
 import { useLibrarySync } from '../sync/libraryWiring'
 import { type TrashService, createTrashService } from '../library/trashService'
 import { createAuthedDrive } from '../drive/authedDrive'
@@ -62,13 +63,15 @@ export type SyncUiProps = Pick<ComponentProps<typeof SyncUiProvider>, 'status' |
 export function App({ auth = defaultAuth, root, uploads, receiver, gate, unsentIds, syncUi, folders, trash }: { auth?: Auth; root?: RootFolderStore; uploads?: UploadCoordinator; receiver?: NoteReceiver; gate?: GateDeps; unsentIds?: () => Promise<string[] | null>; syncUi?: SyncUiProps; folders?: FolderService; trash?: TrashService }) {
   const { token, notice, busy, expired, restoring } = useSyncExternalStore(auth.subscribe, auth.getState, auth.getState)
   // Story 11.8: a reload signs in again silently; test stand-ins of Auth may not have `restore`.
-  useEffect(() => void auth.restore?.(), [auth])
+  // Not on /admin: it needs no Drive token, only the market's identity.
+  useEffect(() => void (isAdminPath(globalThis.location?.pathname ?? '/') || auth.restore?.()), [auth])
   // Signed out (not merely expired): the market's ID token goes too.
   useEffect(() => {
     if (!token && !expired) marketIdentity.forget()
   }, [token, expired])
   if (isPrivacyPath(globalThis.location?.pathname ?? '/')) return <PrivacyPolicy />
   if (isPenTipsPath(globalThis.location?.pathname ?? '/')) return <PenTipsTest />
+  if (isAdminPath(globalThis.location?.pathname ?? '/')) return <Admin />
   if (restoring) return null
   // While the sign-in runs (busy) the account is not known yet: no shell, so nothing syncs before the gate decides.
   // No token but expired: the silent sign-in failed; the shell opens (local notes) with the [다시 로그인] banner.

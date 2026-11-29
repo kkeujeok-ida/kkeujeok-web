@@ -36,6 +36,62 @@ export interface MarketApi {
   /** The state after the request. */
   like(productId: string, on: boolean): Promise<{ liked: boolean; likes: number }>
   report(productId: string, report: { reason: ReportReason; description: string }): Promise<void>
+  /** The admin paths (spec/market.md Admin). `adminOverview` starts every admin load. */
+  adminOverview(): Promise<AdminOverview>
+  adminProducts(query: { q?: string; status?: AdminProduct['status']; cursor?: string }): Promise<Page<AdminProduct>>
+  adminProduct(productId: string, change: 'hide' | 'unhide' | 'restore' | 'delete'): Promise<void>
+  adminReports(cursor?: string): Promise<Page<AdminReport>>
+  dismissReport(reportId: string): Promise<void>
+  adminUsers(cursor?: string): Promise<Page<AdminUser>>
+  blockUser(userId: string, on: boolean): Promise<void>
+}
+
+export interface Page<T> {
+  items: T[]
+  nextCursor: string | null
+}
+
+export interface AdminOverview {
+  products: number
+  users: number
+  openReports: number
+  storedBytes: number
+  quotaBytes: number
+}
+
+export interface AdminProduct {
+  productId: string
+  kind: Card['kind']
+  title: string
+  uploader: string
+  status: 'public' | 'hidden' | 'deleted'
+  photoUrl: string | null
+  downloads: number
+  likes: number
+  reports: number
+  restoreDaysLeft: number | null
+}
+
+export interface AdminReport {
+  reportId: string
+  productId: string
+  title: string
+  kind: Card['kind']
+  productStatus: AdminProduct['status']
+  reason: ReportReason
+  description: string
+  reporter: string | null
+  state: 'open' | 'resolved' | 'dismissed'
+  createdAt: string
+}
+
+export interface AdminUser {
+  userId: string
+  nickname: string | null
+  email: string | null
+  products: number
+  storedBytes: number
+  blocked: boolean
 }
 
 export type ReportReason = 'copyright' | 'inappropriate' | 'spam' | 'other'
@@ -127,7 +183,8 @@ export function createMarketApi({ baseUrl, identity, timeoutMs = 90_000 }: Env):
 
   async function send(method: string, path: string, token: string, body?: object, wait = timeoutMs): Promise<Response> {
     const form = body instanceof FormData // the browser writes its Content-Type
-    if (path === '/v1/terms') account = identity.account()
+    // The admin paths have no terms gate: their loads start with the overview.
+    if (path === '/v1/terms' || path === '/v1/admin/overview') account = identity.account()
     else if (identity.account() !== account) throw new MarketError('accountChanged')
     if (globalThis.navigator?.onLine === false) throw new MarketError('offline')
     try {
@@ -165,6 +222,13 @@ export function createMarketApi({ baseUrl, identity, timeoutMs = 90_000 }: Env):
 
   const check = (ok: boolean) => {
     if (!ok) throw new MarketError('failed')
+  }
+
+  async function page<T>(path: string, query: Record<string, string | undefined>, id: keyof T): Promise<Page<T>> {
+    const search = new URLSearchParams(Object.entries(query).filter((e): e is [string, string] => !!e[1])).toString()
+    const { items, nextCursor } = await call('GET', search ? `${path}?${search}` : path)
+    check(Array.isArray(items) && items.every((i: T) => typeof i?.[id] === 'string') && (nextCursor === null || typeof nextCursor === 'string'))
+    return { items: items as T[], nextCursor: nextCursor as string | null }
   }
 
   return {
@@ -264,6 +328,24 @@ export function createMarketApi({ baseUrl, identity, timeoutMs = 90_000 }: Env):
     },
     async report(productId, report) {
       await call('POST', `/v1/products/${encodeURIComponent(productId)}/reports`, report)
+    },
+    async adminOverview() {
+      const o = await call('GET', '/v1/admin/overview')
+      check(['products', 'users', 'openReports', 'storedBytes', 'quotaBytes'].every((k) => typeof o[k] === 'number'))
+      return o as unknown as AdminOverview
+    },
+    adminProducts: (query) => page<AdminProduct>('/v1/admin/products', query, 'productId'),
+    async adminProduct(productId, change) {
+      const path = `/v1/admin/products/${encodeURIComponent(productId)}`
+      await (change === 'delete' ? call('DELETE', path) : call('POST', `${path}/${change}`))
+    },
+    adminReports: (cursor) => page<AdminReport>('/v1/admin/reports', { cursor }, 'reportId'),
+    async dismissReport(reportId) {
+      await call('POST', `/v1/admin/reports/${encodeURIComponent(reportId)}/dismiss`)
+    },
+    adminUsers: (cursor) => page<AdminUser>('/v1/admin/users', { cursor }, 'userId'),
+    async blockUser(userId, on) {
+      await call(on ? 'PUT' : 'DELETE', `/v1/admin/users/${encodeURIComponent(userId)}/block`)
     },
   }
 }

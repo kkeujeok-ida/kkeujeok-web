@@ -4810,3 +4810,78 @@ input[type='range'] {
   justify-content: flex-end;
   gap: var(--spacing-2);
 }
+
+/* Stories 66.5 and 66.6: the web admin (PC only). */
+.admin {
+  display: flex;
+  min-height: 100vh;
+}
+
+/* 200px from spacing tokens. */
+.admin-nav {
+  box-sizing: border-box;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--spacing-1);
+  width: calc(var(--spacing-cover-column-min) + var(--spacing-6));
+  padding: var(--spacing-4) var(--spacing-2);
+  background: var(--color-surface-sunken);
+}
+
+.admin-nav .btn[aria-current='page'] {
+  background: var(--color-surface-raised);
+}
+
+.admin-main {
+  flex: 1;
+  min-width: 0;
+  padding: var(--spacing-5);
+  overflow-x: auto;
+}
+
+.admin-filters,
+.admin-actions {
+  display: flex;
+  gap: var(--spacing-2);
+}
+
+.admin-table {
+  width: 100%;
+  margin: var(--spacing-3) 0;
+  border-collapse: collapse;
+  background: var(--color-surface-raised);
+  font-size: var(--typography-label-font-size);
+  font-weight: var(--typography-label-font-weight);
+  line-height: var(--typography-label-line-height);
+}
+
+.admin-table th,
+.admin-table td {
+  padding: var(--spacing-2) var(--spacing-3);
+  border-bottom: 1px solid var(--color-border-hairline);
+  font-weight: inherit;
+  text-align: start;
+}
+
+.admin-table th {
+  color: var(--color-ink-secondary);
+}
+
+.admin-numbers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-6);
+}
+
+.admin-numbers dt {
+  color: var(--color-ink-secondary);
+  font-size: var(--typography-label-font-size);
+}
+
+.admin-numbers dd {
+  margin: 0;
+  font-size: var(--typography-title-font-size);
+  font-weight: var(--typography-title-font-weight);
+  line-height: var(--typography-title-line-height);
+}
