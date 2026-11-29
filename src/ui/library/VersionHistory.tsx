@@ -5,6 +5,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyEvent
 import { useI18n, type Key } from '../../i18n'
 import type { Page } from '../../model/note'
 import { StrokePathCache, fitViewport, paintPage } from '../../render/pagePainter'
+import { customPaperHost } from '../../render/customPaper'
 import { inspectSidecarJson, type Inspection, type LocalSidecar, type RestoreFailure, type VersionData, type VersionSource } from '../../sync/versionHistory'
 import { isTimestamp, versionListLenient, type VersionEntry } from '../../sync/versionList'
 
@@ -62,7 +63,7 @@ function Preview({ page, label }: { page: Page; label: string }) {
         const ctx = c.getContext('2d')
         if (!ctx) return
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-        paintPage(ctx, page, fitViewport(r.width, r.height, page.width, page.height), new StrokePathCache())
+        paintPage(ctx, page, fitViewport(r.width, r.height, page.width, page.height), new StrokePathCache(), null, null, customPaperHost(page))
       } catch {
         // an empty preview
       }
@@ -70,7 +71,8 @@ function Preview({ page, label }: { page: Page; label: string }) {
     draw()
     const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(draw) : null
     ro?.observe(c)
-    return () => ro?.disconnect()
+    const un = customPaperHost(page)?.subscribe(draw)
+    return () => (ro?.disconnect(), un?.())
   }, [page])
   return (
     <div className="version-preview" style={{ aspectRatio: String(ratioOf(page.width, page.height)) }}>

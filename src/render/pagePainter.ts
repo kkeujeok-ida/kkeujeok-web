@@ -14,6 +14,7 @@ import { getSmooth } from '../storage/smooth'
 import { highlighterOutline, highlighterPath } from './highlighterOutline'
 import { drawableImage, paintImage, type ImageSource } from './imagePainter'
 import { dotHex, inkHex, invertLayers, lineHex, paperHex } from '../model/invert'
+import { customGround } from './customPaper'
 import { isAllDark } from '../storage/theme'
 import { drawableText, paintTextBox } from './textPainter'
 import { type PencilStampV2, PencilTextures, PencilWalk, pencilDensity, pencilStampsV2 } from './pencilTexture'
@@ -798,14 +799,19 @@ export function paintPage(
     const isCanvasGround = raw === 'transparent' || (typeof raw === 'object' && raw !== null && (raw as { type?: unknown }).type === 'color')
     const bgv: unknown = canvasWhite && isCanvasGround ? { type: 'color', value: '#ffffff' } : raw
     const canvasBg = bgv === 'transparent' || (typeof bgv === 'object' && bgv !== null && (bgv as { type?: unknown }).type === 'color')
-    let dark = !canvasBg && allDark && invertLayers({ page, layer: 'paper' }).invert
+    const custom = isCustomBackground(page.background) // no pattern: the image is over the paper
+    const found = custom && images && images.state((page.background as { asset: string }).asset) === 'ready' ? images.bitmap((page.background as { asset: string }).asset) : null
+    const customImg = found && found !== 'broken' ? found : null
+    // Null for an opaque or missing paper, which is drawn as before.
+    const ground = customImg ? customGround(customImg) : null
+    const shownPage = ground ? { ...page, transparent: true } : page
+    let dark = !canvasBg && allDark && invertLayers({ page: shownPage, layer: 'paper' }).invert
     const name = patternOf(page.background)
     // A highlighter multiplied onto black paper vanishes: it composites source-over there (spec invert.md).
-    let hlOver = !canvasBg && !isCustomBackground(page.background) && patternOf(page.background) === page.background && effectivePaper(page.paper) === 'black'
+    let hlOver = !canvasBg && (custom ? !!ground : patternOf(page.background) === page.background) && effectivePaper(page.paper) === 'black'
     // A huge page would make the pattern explode: paper only past this count.
     const count = name === 'dot' ? (w / 28) * (h / 28) : name === 'dot-s' ? (w / 14) * (h / 14) : name === 'grid' ? (w + h) / 28 : name === 'grid-s' ? (w + h) / 14 : h / 28
-    const custom = isCustomBackground(page.background) // no paper, no pattern: the image is the ground
-    const bg = custom || count > MAX_BACKGROUND_ITEMS ? pageBackground('plain', w, h, custom ? 'white' : page.paper) : pageBackground(name, w, h, page.paper)
+    const bg = custom || count > MAX_BACKGROUND_ITEMS ? pageBackground('plain', w, h, custom && !ground ? 'white' : page.paper) : pageBackground(name, w, h, page.paper)
     if (bgv !== 'transparent') {
       ctx.fillStyle = dark ? paperHex() : canvasBg ? ((bgv as { value: string }).value) : bg.paper
       ctx.fillRect(0, 0, w, h)
@@ -830,15 +836,11 @@ export function paintPage(
       ctx.fill()
     }
 
-    if (custom) {
-      const hash = (page.background as { asset: string }).asset
-      const img = images && images.state(hash) === 'ready' ? images.bitmap(hash) : null
-      if (img && img !== 'broken') {
-        // Cover fit, centered, overflow clipped by the page clip; never inverted (spec custom.md).
-        const iw = (img as { width: number }).width, ih = (img as { height: number }).height
-        const k = Math.max(w / iw, h / ih)
-        ctx.drawImage(img, (iw - w / k) / 2, (ih - h / k) / 2, w / k, h / k, 0, 0, w, h)
-      }
+    if (customImg) {
+      // Cover fit, centered, overflow clipped by the page clip; a transparent one is inverted on a dark ground (spec custom.md).
+      const iw = (customImg as { width: number }).width, ih = (customImg as { height: number }).height
+      const k = Math.max(w / iw, h / ih)
+      ctx.drawImage(ground && (dark || hlOver) ? ground.inverted() : customImg, (iw - w / k) / 2, (ih - h / k) / 2, w / k, h / k, 0, 0, w, h)
     }
     if (images?.pdf && isPdfBackground(page.background)) {
       // The part of the page on screen, for the sharp tile of a zoomed view.
@@ -892,7 +894,7 @@ export function paintPage(
           ctx.fill(p, 'evenodd')
           ctx.restore()
         }
-        else if (drawableImage(e)) paintImage(ctx, e, images, allDark ? invertLayers({ page, element: e as { type: string } }).underlay : undefined)
+        else if (drawableImage(e)) paintImage(ctx, e, images, allDark ? invertLayers({ page: shownPage, element: e as { type: string } }).underlay : undefined)
         if (!isValidStroke(e)) continue
         ids.add(e.id)
         const pcs = pieces.get(e.id)

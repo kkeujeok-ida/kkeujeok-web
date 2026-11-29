@@ -4,6 +4,7 @@ import type { Page } from '../../model/note'
 import { isPdfBackground } from '../../model/pdfRules'
 import { canvasThumbBox } from '../../model/canvasRules'
 import { StrokePathCache, fitViewport, paintPage } from '../../render/pagePainter'
+import { customPaperHost } from '../../render/customPaper'
 import { savesSettled, takeUnsaved } from '../../storage/saveQueue'
 import { fmt, useI18n } from '../../i18n'
 import { createNewNoteDefaults, type Background, type NewNoteDefaults, type Orientation } from '../../storage/newNoteDefaults'
@@ -1100,6 +1101,7 @@ function PageThumb({ page, images, canvas }: { page: Page | undefined; images?: 
     ro?.observe(c)
     const un = pdfHost ? pdfHost.subscribe(draw) : undefined
     if (pdfHost && page && isPdfBackground(page.background)) pdfHost.thumbPdf(page.background.asset)
+    customPaperHost(page) // a custom paper already on this device is marked, so it is drawn
     return () => (ro?.disconnect(), un?.(), cache.dispose())
   }, [page, pdfHost])
   // Story 50.3: a canvas keeps its own ratio inside the card box (like Android), not the note's 3:4.

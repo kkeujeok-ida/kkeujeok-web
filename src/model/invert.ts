@@ -96,19 +96,23 @@ export function invertBackground({ background }: { background: unknown }) {
   return out
 }
 
-type LayersIn = { page?: { background?: unknown; paper?: unknown }; element?: { type?: unknown; tool?: unknown }; layer?: 'paper' | 'pattern' | 'pdf' | 'cover' }
+type LayersIn = { page?: { background?: unknown; paper?: unknown; transparent?: unknown }; element?: { type?: unknown; tool?: unknown }; layer?: 'paper' | 'pattern' | 'pdf' | 'cover' }
 type LayersOut = { invert: boolean; how: 'ink' | 'highlighter' | 'paper' | 'pattern' | 'none'; underlay?: '#ffffff'; color?: string }
 const PAPER_HEX = { cream: '#fbf5df', black: '#16171a' } as const
 
 export function invertLayers({ page, element, layer }: LayersIn): LayersOut {
   const none: LayersOut = { invert: false, how: 'none' }
   if (layer === 'cover' || layer === 'pdf') return none
-  // invert.paperColor: only a white-paper pattern page inverts; cream and black keep their palette, custom is an image.
+  // invert.paperColor: only a white-paper page inverts; cream and black keep their palette, an opaque custom image is
+  // left alone. `transparent`: the custom image has pixels with alpha < 255.
   const paper = effectivePaper(page?.paper)
-  if (!isPdfBackground(page?.background) && !isCustomBackground(page?.background) && paper !== 'white') {
+  const custom = isCustomBackground(page?.background)
+  const pdf = isPdfBackground(page?.background) || (custom && page?.transparent !== true)
+  if (!pdf && paper !== 'white') {
+    // A custom image on black paper is inverted in every theme.
+    if (custom && paper === 'black' && layer === 'pattern') return { invert: true, how: 'pattern' }
     return layer === 'paper' ? { ...none, color: PAPER_HEX[paper] } : none
   }
-  const pdf = isPdfBackground(page?.background) || isCustomBackground(page?.background)
   if (layer === 'paper' || layer === 'pattern') return pdf ? none : { invert: true, how: layer }
   if (!element || pdf) return none
   if (element.type === 'stroke' && element.tool === 'tape') return none // a cover color, drawn as stored

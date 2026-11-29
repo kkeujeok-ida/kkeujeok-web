@@ -2,7 +2,7 @@
 import { isPlainLayers } from '../model/layers'
 import { brushAssetRefs, brushBlendName } from '../model/brushAdvanced'
 import { isAssetHash } from '../model/imageRules'
-import { isCustomBackground, isValidSticky, isValidStroke, type Sticky } from '../model/note'
+import { effectivePaper, isCustomBackground, isValidSticky, isValidStroke, type Sticky } from '../model/note'
 import { isPdfBackground, patternOf } from '../model/pdfRules'
 import { round2 } from '../model/number'
 import { trimTitle } from '../model/noteTitle'
@@ -115,7 +115,8 @@ export function exportPaper({ pages }: { pages: { background: unknown; paper?: u
     if (isCustomBackground(p.background)) {
       const asset = (p.background as { asset: string }).asset
       custom.add(asset)
-      return { background: 'custom', custom: { asset }, lines: 0, dots: 0 }
+      const paper = effectivePaper(p.paper)
+      return { background: 'custom', custom: { asset }, ...(paper !== 'white' && { paper: pageBackground('plain', 1, 1, paper).paper }), lines: 0, dots: 0 }
     }
     const name = patternOf(p.background)
     const bg = pageBackground(name, p.width, p.height, p.paper)
@@ -139,7 +140,8 @@ export function exportPlan({ note, range, localAssets }: PlanInput): PlanResult 
     const custom = isCustomBackground(p.background) ? (p.background as { asset: string }).asset : null
     if (custom) assets.add(custom)
     const bare = !!pdf || !!custom // no paper, no pattern: the ground is the original page or the image
-    let min = bare ? 0 : 1 + (bg.lines.length + bg.dots.length > 0 ? 1 : 0), max = bare ? 0 : 1 + bg.lines.length + bg.dots.length
+    const customPaper = !!custom && effectivePaper(p.paper) !== 'white' // a custom page has a paper fill only then
+    let min = customPaper ? 1 : bare ? 0 : 1 + (bg.lines.length + bg.dots.length > 0 ? 1 : 0), max = customPaper ? 1 : bare ? 0 : 1 + bg.lines.length + bg.dots.length
     let images = 0
     // One element of the page or of a sticky: counted and listed in `out`.
     const add = (e: El, out: PlanElement[]) => {
@@ -183,7 +185,7 @@ export function exportPlan({ note, range, localAssets }: PlanInput): PlanResult 
     }
     pages.push({
       number: n, id: p.id, width: p.width, height: p.height, orientation: p.width > p.height ? 'landscape' : 'portrait',
-      ...(pdf ? { background: 'pdf', ...(!raster && { pdf: { asset: pdf.asset, page: pdf.page } }) } : custom ? { background: 'custom', custom: { asset: custom } } : { paper: bg.paper, background: patternOf(p.background) }),
+      ...(pdf ? { background: 'pdf', ...(!raster && { pdf: { asset: pdf.asset, page: pdf.page } }) } : custom ? { background: 'custom', custom: { asset: custom }, ...(customPaper && { paper: bg.paper }) } : { paper: bg.paper, background: patternOf(p.background) }),
       lines: bare ? 0 : bg.lines.length, dots: bare ? 0 : bg.dots.length, shapes: { min, max }, images, omitted, elements,
     })
   }

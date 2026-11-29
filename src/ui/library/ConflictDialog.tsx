@@ -6,6 +6,7 @@ import { fmt, useI18n, type Key } from '../../i18n'
 import type { Page } from '../../model/note'
 import { changedRange } from '../../render/changedRange'
 import { StrokePathCache, fitViewport, paintPage } from '../../render/pagePainter'
+import { customPaperHost } from '../../render/customPaper'
 import type { Conflict, Sidecar } from '../../sync/merge'
 
 /** One unresolved conflict as the dialog shows it. */
@@ -65,7 +66,7 @@ function Preview({ page, other, label }: { page: Page; other: Page | null; label
         if (!ctx) return
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
         const vp = fitViewport(r.width, r.height, page.width, page.height)
-        paintPage(ctx, page, vp, cache)
+        paintPage(ctx, page, vp, cache, null, null, customPaperHost(page))
         const range = changedRange(page, other)
         if (!range) return
         ctx.save()
@@ -83,7 +84,8 @@ function Preview({ page, other, label }: { page: Page; other: Page | null; label
     draw()
     const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(draw) : null
     ro?.observe(c)
-    return () => (ro?.disconnect(), cache.dispose())
+    const un = customPaperHost(page)?.subscribe(draw)
+    return () => (ro?.disconnect(), un?.(), cache.dispose())
   }, [page, other])
   const k = ratioOf(page.width, page.height)
   return (

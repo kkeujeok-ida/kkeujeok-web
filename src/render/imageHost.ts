@@ -14,6 +14,7 @@ import type { AssetStore } from '../storage/assetStore'
 import type { AssetSync } from '../sync/assetSync'
 import type { ImageSource } from './imagePainter'
 import { createPdfPages } from './pdfPages'
+import { setCustomPaperHost } from './customPaper'
 import type { PdfJs } from '../model/pdfParse'
 
 /** The longest side a picture is kept at for drawing (pixels). */
@@ -106,7 +107,7 @@ export function createImageHost(d: { store: AssetStore; sync: AssetSync; io?: Im
     }
   }
 
-  return {
+  const host: ImageHost = {
     labels: { downloading: '', failed: '', broken: '' },
     pdf: pdfPages.layer,
     state: (asset) => d.sync.state(asset),
@@ -222,4 +223,6 @@ export function createImageHost(d: { store: AssetStore; sync: AssetSync; io?: Im
       return { ...p, stored: true }
     },
   }
+  setCustomPaperHost(host)
+  return host
 }

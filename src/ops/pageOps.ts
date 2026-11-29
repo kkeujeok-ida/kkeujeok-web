@@ -28,7 +28,7 @@ export function addPage(note: Note, op: Op, ctx: Ctx): OpResult {
     background: isCustomBackground(ref.background) ? { type: 'custom', asset: ref.background.asset } : patternOf(ref.background),
     rev: '', seq: 0, editedAt: '', editedBy: '', elements: [],
   }
-  if (typeof ref.background === 'string' && patternOf(ref.background) === ref.background && PAPERS.some((p) => p === ref.paper)) page.paper = ref.paper
+  if ((isCustomBackground(ref.background) || (typeof ref.background === 'string' && patternOf(ref.background) === ref.background)) && PAPERS.some((p) => p === ref.paper)) page.paper = ref.paper
   stamp(page, ctx, ctx.revs![0]!)
   next.pages.splice(index, 0, page)
   renewOrder(next, ctx)
@@ -164,7 +164,7 @@ export function setPaper(note: Note, op: Op, ctx: Ctx): OpResult {
   if (items.some((it) => !have.has(it.pageId))) return { error: 'pageNotFound' }
   if (hasDup(items.map((it) => it.pageId))) return { error: 'duplicateId' }
   if (items.some((it) => !(PAPERS as readonly string[]).includes(it.paper))) return { error: 'invalidPaper' }
-  if (note.pages.some((p) => named.has(p.id) && (isPdfBackground(p.background) || isCustomBackground(p.background)))) return { error: 'paperlessBackground' }
+  if (note.pages.some((p) => named.has(p.id) && isPdfBackground(p.background))) return { error: 'paperlessBackground' }
   const want = new Map(items.map((it) => [it.pageId, it.paper]))
   const next = structuredClone(note)
   const back: { pageId: string; paper: string }[] = []

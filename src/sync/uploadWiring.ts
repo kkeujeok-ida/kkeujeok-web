@@ -71,7 +71,7 @@ export function defaultUploadCoordinator(auth: Auth, root: RootFolderStore): Upl
       // A backoff wait lets go of the sync lock (the coordinator, made below, does that).
       sleep: (ms, noteId) => (c ? c.pause(ms, noteId) : new Promise((r) => setTimeout(r, ms))),
       jitter: Math.random,
-      thumbnail: renderThumbnail,
+      thumbnail: (page, w, h) => renderThumbnail(page, w, h, (hash) => sharedAssetStore().get(hash)),
       // The image assets a note references go before it (Story 4.13); a confirmed one clears its "저장 대기" mark.
       assets: sharedAssetStore(),
       onAssetConfirmed: (hash) => defaultImageHost(auth, root).markConfirmed(hash),

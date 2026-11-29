@@ -13,6 +13,7 @@ import { fontAdvances } from '../model/textMetrics'
 import { highlighterOutline, windAlike } from '../render/highlighterOutline'
 import { pageBackground } from '../render/pageBackground'
 import { pencilDensity } from '../render/pencilTexture'
+import { invertedPaperPng } from '../render/customPaper'
 import { meanPressure, strokeOutlineFor } from '../render/strokeOutline'
 import { shapeRings } from '../model/shape'
 import { STICKY_BAND } from '../model/sticky'
@@ -30,6 +31,8 @@ export type PdfJob = {
   fonts: () => Promise<PdfFonts>
   /** WebP is not a PDF image type: the client turns it into PNG bytes. */
   webpToPng?: (bytes: Uint8Array) => Promise<Uint8Array>
+  /** The lightness-inverted PNG of a transparent custom paper (black paper), null when it is opaque. */
+  invertPaper?: (bytes: Uint8Array) => Promise<Uint8Array | null>
   /** PNG bytes of a tape page at w x h px (spec "Answer tape"); none makes a tape page fail. */
   rasterPage?: (page: El, w: number, h: number, assets: AssetSource) => Promise<Uint8Array | null>
   onProgress?: (done: number, total: number) => void
@@ -177,6 +180,16 @@ export async function buildPdf(job: PdfJob): Promise<PdfResult> {
   let nextGround = 0
   const multiply = doc.context.register(doc.context.obj({ Type: 'ExtGState', CA: 0.4, ca: 0.4, BM: 'Multiply' }))
 
+  const inverted = new Map<string, PDFImage>() // custom papers as black paper shows them
+  const onBlack = async (hash: string) => {
+    let img = inverted.get(hash)
+    if (!img) {
+      const png = await (job.invertPaper ?? invertedPaperPng)(bytes.get(hash)!.bytes)
+      inverted.set(hash, (img = png ? await doc.embedPng(png) : images.get(hash)!))
+    }
+    return img
+  }
+
   let done = 0
   job.onProgress?.(0, plan.pages.length)
   for (const pp of plan.pages) {
@@ -212,8 +225,10 @@ export async function buildPdf(job: PdfJob): Promise<PdfResult> {
     const customAsset = (pp as { custom?: { asset: string } }).custom?.asset
     const bg = ref || customAsset ? { paper: '', lines: [], dots: [], lineColor: '', lineWidth: 0, dotColor: '', dotRadius: 0 } : pageBackground(patternOf(np.background), pp.width, pp.height, np.paper)
     if (customAsset) {
-      // The image fills the page, cover fit, never inverted (spec custom.md); the clip above cuts the overflow.
-      const img = images.get(customAsset)!
+      // The paper (cream or black only), then the image, cover fit; inverted on black paper (spec custom.md). The clip
+      // above cuts the overflow.
+      if (pp.paper) ops.push(fillRgb(pp.paper), rectangle(0, 0, pp.width, pp.height), fill())
+      const img = np.paper === 'black' ? await onBlack(customAsset) : images.get(customAsset)!
       const k = Math.max(pp.width / img.width, pp.height / img.height)
       const iw = img.width * k, ih = img.height * k
       ops.push(pushGraphicsState(), concatTransformationMatrix(iw, 0, 0, -ih, (pp.width - iw) / 2, (pp.height - ih) / 2 + ih), drawObject(page.node.newXObject('Img', img.ref)), popGraphicsState())

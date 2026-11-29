@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 're
 import { useI18n } from '../i18n'
 import type { Note } from '../model/note'
 import { StrokePathCache, paintPage } from '../render/pagePainter'
+import { customPaperHost } from '../render/customPaper'
 import type { TrashEntry, TrashOutcome, TrashService } from '../library/trashService'
 import { SNACKBAR_MS } from './snackbar'
 import { LIBRARY_LAYOUTS, LIBRARY_SIZES, sharedLibraryView, type LibraryView } from '../storage/libraryView'
@@ -53,6 +54,7 @@ function PageCanvas({ page, label }: { page: Note['pages'][number]; label: strin
   useEffect(() => {
     const c = ref.current
     if (!c) return
+    const draw = () => {
     try {
       const dpr = globalThis.devicePixelRatio > 0 ? globalThis.devicePixelRatio : 1
       c.width = Math.max(1, Math.round(page.width * dpr))
@@ -60,10 +62,13 @@ function PageCanvas({ page, label }: { page: Note['pages'][number]; label: strin
       const ctx = c.getContext('2d')
       if (!ctx) return
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-      paintPage(ctx, page, { scale: 1, offsetX: 0, offsetY: 0 }, new StrokePathCache())
+      paintPage(ctx, page, { scale: 1, offsetX: 0, offsetY: 0 }, new StrokePathCache(), null, null, customPaperHost(page))
     } catch {
       // an empty page; images are not fetched here
     }
+    }
+    draw()
+    return customPaperHost(page)?.subscribe(draw)
   }, [page])
   return <canvas ref={ref} role="img" aria-label={label} className="trash-page" style={{ aspectRatio: `${page.width} / ${page.height}` }} />
 }

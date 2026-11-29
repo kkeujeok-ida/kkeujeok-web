@@ -3,6 +3,7 @@ import { fmt, useI18n, type Key } from '../../i18n'
 import { BLENDS, MAX_LAYERS, NAME_MAX, onlyLayer, type Layer } from '../../model/layers'
 import type { Page } from '../../model/note'
 import { StrokePathCache, fitViewport, paintPage } from '../../render/pagePainter'
+import { customPaperHost } from '../../render/customPaper'
 
 const THUMB_W = 44
 const ICON = {
@@ -25,6 +26,8 @@ const Thumb = memo(
   function Thumb({ page, layer }: { page: Page; layer: Layer }) {
     const cv = useRef<HTMLCanvasElement>(null)
     const h = Math.max(8, Math.round((THUMB_W * page.height) / page.width) || 60)
+    const [arrived, setArrived] = useState(0) // a custom paper was read
+    useEffect(() => customPaperHost(page)?.subscribe(() => setArrived((n) => n + 1)), [page])
     useEffect(() => {
       const id = window.setTimeout(() => {
         const c = cv.current
@@ -38,7 +41,7 @@ const Thumb = memo(
         ctx.clearRect(0, 0, c.width, c.height)
         const cache = new StrokePathCache()
         try {
-          paintPage(ctx, onlyLayer(page, layer.id), fitViewport(c.width, c.height, page.width, page.height), cache)
+          paintPage(ctx, onlyLayer(page, layer.id), fitViewport(c.width, c.height, page.width, page.height), cache, null, null, customPaperHost(page))
         } catch {
           /* a thumbnail that cannot be drawn stays empty */
         }
@@ -46,7 +49,7 @@ const Thumb = memo(
       }, 250)
       return () => clearTimeout(id)
       // eslint-disable-next-line react-hooks/exhaustive-deps -- the page is read through its elements, layers and size
-    }, [page.elements, page.layers, page.width, page.height, layer.id, h])
+    }, [page.elements, page.layers, page.width, page.height, layer.id, h, arrived])
     return <canvas ref={cv} className="layer-thumb" width={THUMB_W} height={h} aria-hidden="true" />
   },
   (a, b) => a.page.elements === b.page.elements && a.page.layers === b.page.layers && a.page.width === b.page.width && a.page.height === b.page.height && a.layer.id === b.layer.id,
