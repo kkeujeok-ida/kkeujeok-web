@@ -1,5 +1,5 @@
 // Settings layout rules from spec/settings.md (sections and scroll highlight).
-export type SectionId = 'general' | 'input' | 'gestures' | 'tools' | 'support' | 'account'
+export type SectionId = 'general' | 'input' | 'gestures' | 'tools' | 'support' | 'account' | 'devInfo'
 export type Section = { id: SectionId; items: string[] }
 
 const SECTIONS: Section[] = [
@@ -9,6 +9,7 @@ const SECTIONS: Section[] = [
   { id: 'tools', items: ['visibleTools', 'penPalette', 'toolVisibility', 'noteDock', 'canvasDock', 'puckDwell', 'puckReset'] },
   { id: 'support', items: ['help', 'privacy', 'exportLog', 'penDiag'] },
   { id: 'account', items: ['logOut', 'disconnect'] },
+  { id: 'devInfo', items: ['devInfo'] },
 ]
 
 export function settingsSections({ signedIn, platform }: { signedIn: boolean; platform: 'android' | 'web' }): Section[] {

@@ -24,6 +24,9 @@ import { settingsActiveSection, settingsSearch, settingsSections } from '../mode
 import { GESTURE_IDS, actionsFor, gesturesAssign, gesturesResolve, type GestureId } from '../model/gestures'
 import { getGestures, setGestures, subscribeGestures } from '../storage/gestures'
 
+const GITHUB_URL = 'https://github.com/kkeujeok-ida'
+const FEEDBACK_EMAIL = 'hgchang1@naver.com'
+
 const CHOICES: { value: Choice; label: Key }[] = [
   { value: 'system', label: 'settings.language.system' },
   { value: 'ko', label: 'settings.language.ko' },
@@ -219,6 +222,7 @@ export function Settings({
     exportLog: t('settings.syncLogExport'),
     logOut: t('settings.logout'),
     disconnect: t('settings.disconnect'),
+    devInfo: `${t('settings.cat.devInfo')} ${t('settings.devInfo.text')} GitHub ${GITHUB_URL} ${t('settings.devInfo.email')} ${FEEDBACK_EMAIL}`,
   }
   const found = settingsSearch({
     query,
@@ -385,6 +389,17 @@ export function Settings({
           {t('settings.syncLogExport')}
         </button>
         {exportFailed && <p role="alert">{t('settings.syncLogExportFailed')}</p>}
+      </div>
+    ),
+    devInfo: (
+      <div className="settings-group">
+        <p>{t('settings.devInfo.text')}</p>
+        <a className="btn" href={GITHUB_URL} target="_blank" rel="noopener noreferrer">
+          GitHub: {GITHUB_URL}
+        </a>
+        <a className="btn" href={`mailto:${FEEDBACK_EMAIL}`}>
+          {t('settings.devInfo.email')}: {FEEDBACK_EMAIL}
+        </a>
       </div>
     ),
     // Logout and disconnect stay in one group, as before.

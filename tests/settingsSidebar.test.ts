@@ -26,8 +26,8 @@ afterEach(() => {
 const entries = () => [...host.querySelectorAll<HTMLButtonElement>('nav[aria-label] button')]
 
 describe('settings category sidebar', () => {
-  test('nav has 6 buttons, each with an h2 section', () => {
-    expect(entries().map((b) => b.textContent)).toEqual(['일반', '입력·필기', '제스처 설정', '도구', '도움말·진단', '계정'])
+  test('nav has 7 buttons, each with an h2 section', () => {
+    expect(entries().map((b) => b.textContent)).toEqual(['일반', '입력·필기', '제스처 설정', '도구', '도움말·진단', '계정', '개발 정보'])
     expect([...host.querySelectorAll('h2')].map((h) => h.textContent)).toEqual(entries().map((b) => b.textContent))
     expect(entries().filter((b) => b.getAttribute('aria-current') === 'true')).toHaveLength(1) // jsdom: all tops 0
   })
@@ -37,7 +37,7 @@ describe('settings category sidebar', () => {
     const h = host.querySelectorAll('h2')[3]!
     expect(Element.prototype.scrollIntoView).toHaveBeenCalled()
     expect(document.activeElement).toBe(h)
-    expect(entries().map((b) => b.getAttribute('aria-current'))).toEqual([null, null, null, 'true', null, null])
+    expect(entries().map((b) => b.getAttribute('aria-current'))).toEqual([null, null, null, 'true', null, null, null])
   })
 
   test('items sit under their category', () => {

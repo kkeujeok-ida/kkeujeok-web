@@ -48,8 +48,8 @@ describe('settings search', () => {
 
   test('filters items, hides empty sections and shows counts', () => {
     type('theme')
-    expect(sections().map((s) => s.hidden)).toEqual([false, true, true, true, true, true])
-    expect(navs().map((b) => b.hidden)).toEqual([false, true, true, true, true, true])
+    expect(sections().map((s) => s.hidden)).toEqual([false, true, true, true, true, true, true])
+    expect(navs().map((b) => b.hidden)).toEqual([false, true, true, true, true, true, true])
     expect(navs()[0]!.textContent).toBe('General1')
     expect(status().textContent).toBe('Results: 1')
     expect(host.querySelector('input[name="language"]')!.closest('.settings-item')!.hasAttribute('hidden')).toBe(true)
