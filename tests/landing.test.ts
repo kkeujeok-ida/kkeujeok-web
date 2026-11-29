@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, test } from 'vitest'
 import { privacyUrl } from '../src/ui/PrivacyPolicy'
+import config from '../vite.config'
 
 const ko = readFileSync('index.html', 'utf8')
 const en = readFileSync('public/en/index.html', 'utf8')
@@ -29,6 +30,10 @@ describe('landing pages', () => {
     const script = /<script>([\s\S]*?)<\/script>/.exec(ko)![1]!
     new Function('location', script)({ search, hash, replace: (u: string) => replaced.push(u) })
     expect(replaced).toEqual(target ? [target] : [])
+  })
+
+  test('the build has both HTML entries', () => {
+    expect(config.build?.rolldownOptions?.input).toEqual(['index.html', 'app.html'])
   })
 
   test('the app links to the policy page of its language', () => {
