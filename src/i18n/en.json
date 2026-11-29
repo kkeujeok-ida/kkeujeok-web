@@ -981,5 +981,14 @@
   "market.receive.invalid": "The file did not pass the check, so nothing was saved.",
   "market.like": "Like",
   "market.license": "Personal use, and free use of what you make with it. Do not redistribute the file.",
-  "market.likeBlocked": "You are blocked from liking."
+  "market.likeBlocked": "You are blocked from liking.",
+  "market.report": "Report",
+  "market.report.title": "Report",
+  "market.report.reason.copyright": "Copyright",
+  "market.report.reason.inappropriate": "Inappropriate",
+  "market.report.reason.spam": "Spam",
+  "market.report.reason.other": "Other",
+  "market.report.description": "Description (optional)",
+  "market.report.send": "Send",
+  "market.report.received": "Report received"
 }

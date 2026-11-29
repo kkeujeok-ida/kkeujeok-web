@@ -35,7 +35,10 @@ export interface MarketApi {
   download(url: string, max: number): Promise<Uint8Array>
   /** The state after the request. */
   like(productId: string, on: boolean): Promise<{ liked: boolean; likes: number }>
+  report(productId: string, report: { reason: ReportReason; description: string }): Promise<void>
 }
+
+export type ReportReason = 'copyright' | 'inappropriate' | 'spam' | 'other'
 
 export type Sort = 'new' | 'popular'
 
@@ -258,6 +261,9 @@ export function createMarketApi({ baseUrl, identity, timeoutMs = 90_000 }: Env):
       const { liked, likes } = await call(on ? 'PUT' : 'DELETE', `/v1/products/${encodeURIComponent(productId)}/like`)
       check(typeof liked === 'boolean' && typeof likes === 'number')
       return { liked: liked as boolean, likes: likes as number }
+    },
+    async report(productId, report) {
+      await call('POST', `/v1/products/${encodeURIComponent(productId)}/reports`, report)
     },
   }
 }

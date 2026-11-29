@@ -981,5 +981,14 @@
   "market.receive.invalid": "파일을 확인하지 못해 받지 않았어요.",
   "market.like": "좋아요",
   "market.license": "개인 사용과 결과물의 자유 사용 가능. 파일 재배포 금지.",
-  "market.likeBlocked": "차단되어 좋아요를 누를 수 없어요."
+  "market.likeBlocked": "차단되어 좋아요를 누를 수 없어요.",
+  "market.report": "신고",
+  "market.report.title": "신고하기",
+  "market.report.reason.copyright": "저작권 침해",
+  "market.report.reason.inappropriate": "부적절한 내용",
+  "market.report.reason.spam": "스팸",
+  "market.report.reason.other": "기타",
+  "market.report.description": "설명 (선택)",
+  "market.report.send": "보내기",
+  "market.report.received": "신고를 접수했어요"
 }

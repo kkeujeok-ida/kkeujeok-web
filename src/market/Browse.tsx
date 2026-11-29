@@ -6,6 +6,7 @@ import { Counts } from './Counts'
 import { MarketError, type Card, type Detail, type MarketApi, type MarketMain, type Sort } from './api'
 import { Gallery } from './MyProducts'
 import { receiveOnce, receiving, type ReceiveDeps } from './receive'
+import { ReportDialog } from './ReportDialog'
 
 const QUERY_MAX = 100 // code points (spec/market.md `q`)
 const TABS = [null, 'brush', 'paper', 'cover'] as const
@@ -287,15 +288,21 @@ function DetailPopup({ card, api, blocked: wasBlocked, receive, notify, onClose,
   const [broken, setBroken] = useState(false)
   /** The last failed request's code. */
   const [error, setError] = useState('')
+  const [reporting, setReporting] = useState(false)
+  const reportButton = useRef<HTMLButtonElement>(null)
+  const sending = useRef(false)
+  /** An error is closing the popup: the back it causes is not the user's. */
+  const closing = useRef(false)
   const box = useRef<HTMLDivElement>(null)
   const x = useRef<HTMLButtonElement>(null)
   const alive = useRef(true)
 
   /** True: the popup closes for this error. */
   const closes = (code: string) => {
+    if (code !== 'notFound' && !leaves(code)) return false
+    closing.current = true
     if (code === 'notFound') onGone()
-    else if (leaves(code)) onLeave(code)
-    else return false
+    else onLeave(code)
     return true
   }
   async function load() {
@@ -372,8 +379,14 @@ function DetailPopup({ card, api, blocked: wasBlocked, receive, notify, onClose,
     return () => void (alive.current = false)
   }, [])
   useEffect(() => {
-    window.addEventListener('popstate', onClose)
-    return () => window.removeEventListener('popstate', onClose)
+    // With the report dialog open, back closes only that (nothing while it sends): the popup's entry goes back.
+    const onPop = () => {
+      if (!reporting || closing.current) return onClose()
+      window.history.pushState(DETAIL_HISTORY, '')
+      if (!sending.current) closeReport()
+    }
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
   })
 
   const onKeyDown = (e: KeyboardEvent) => {
@@ -389,8 +402,13 @@ function DetailPopup({ card, api, blocked: wasBlocked, receive, notify, onClose,
       to?.focus()
     }
   }
+  const closeReport = () => {
+    setReporting(false)
+    reportButton.current?.focus()
+  }
   const shown = detail ?? card
   const canLike = !!detail && !loading && !liking && !blocked
+  const canReport = !!detail && !loading
   const reload = () => {
     if (loading || liking) return
     x.current?.focus() // the pressed retry button goes away
@@ -398,85 +416,92 @@ function DetailPopup({ card, api, blocked: wasBlocked, receive, notify, onClose,
   }
 
   return (
-    <div
-      className="dialog-scrim market-popup-scrim"
-      onKeyDown={onKeyDown}
-      onMouseDown={(e) => {
-        if (e.target !== e.currentTarget) return
-        e.preventDefault()
-        onClose()
-      }}
-    >
-      <div ref={box} tabIndex={-1} className="market-popup" role="dialog" aria-modal="true" aria-labelledby="market-detail-title">
-        <div className="market-popup-head">
-          <h2 id="market-detail-title" className="dialog-title">
-            {shown.title}
-          </h2>
-          <button ref={x} type="button" className="btn btn-icon" aria-label={t('market.upload.close')} onClick={onClose}>
-            <span aria-hidden="true">×</span>
-          </button>
-        </div>
-        {broken && (
-          <p role="alert">
-            {t('market.mine.photoFailed')}{' '}
-            <button type="button" className="btn market-reload" aria-disabled={loading || liking} onClick={reload}>
-              {t('market.retry')}
+    <>
+      <div
+        className="dialog-scrim market-popup-scrim"
+        onKeyDown={onKeyDown}
+        onMouseDown={(e) => {
+          if (e.target !== e.currentTarget) return
+          e.preventDefault()
+          onClose()
+        }}
+      >
+        <div ref={box} tabIndex={-1} className="market-popup" role="dialog" aria-modal="true" aria-labelledby="market-detail-title">
+          <div className="market-popup-head">
+            <h2 id="market-detail-title" className="dialog-title">
+              {shown.title}
+            </h2>
+            <button ref={x} type="button" className="btn btn-icon" aria-label={t('market.upload.close')} onClick={onClose}>
+              <span aria-hidden="true">×</span>
             </button>
-          </p>
-        )}
-        <div className="market-detail">
-          {detail ? (
-            <Gallery photos={detail.photos} alt={(n) => fmt(t('market.upload.photoAlt'), { title: detail.title, n: n + 1, m: detail.photos.length })} onBroken={() => setBroken(true)} />
-          ) : (
-            <div className="market-gallery">
-              <div className="market-card-image" />
-              {loading && (
-                <p role="status" className="sr-only">
-                  {t('market.loading')}
-                </p>
-              )}
-            </div>
-          )}
-          <div className="market-info">
-            <p>{t(`market.upload.kind.${shown.kind}`)}</p>
-            <p>{shown.uploader}</p>
-            {detail && (
-              <p className="market-counts">
-                <Counts downloads={detail.downloads} likes={like.likes} />
-              </p>
-            )}
-            {detail?.description && <p>{detail.description}</p>}
-            <p className="market-card-meta">{t('market.license')}</p>
-            {blocked && <p id="market-like-blocked">{t('market.likeBlocked')}</p>}
-            {error && (
-              <p role="alert" className="dialog-error">
-                {t(errorKey(error))}
-              </p>
-            )}
-            {error && !detail && (
-              <button type="button" className="btn" onClick={reload}>
+          </div>
+          {broken && (
+            <p role="alert">
+              {t('market.mine.photoFailed')}{' '}
+              <button type="button" className="btn market-reload" aria-disabled={loading || liking} onClick={reload}>
                 {t('market.retry')}
               </button>
+            </p>
+          )}
+          <div className="market-detail">
+            {detail ? (
+              <Gallery photos={detail.photos} alt={(n) => fmt(t('market.upload.photoAlt'), { title: detail.title, n: n + 1, m: detail.photos.length })} onBroken={() => setBroken(true)} />
+            ) : (
+              <div className="market-gallery">
+                <div className="market-card-image" />
+                {loading && (
+                  <p role="status" className="sr-only">
+                    {t('market.loading')}
+                  </p>
+                )}
+              </div>
             )}
-            <div className="market-choices">
-              <button type="button" className="btn btn-primary" aria-disabled={!receive || got !== 'no'} onClick={get}>
-                {t(got === 'no' ? 'market.receive' : got === 'busy' ? 'market.receiving' : 'market.received')}
-              </button>
-              <button
-                type="button"
-                className="btn btn-outlined market-like"
-                aria-pressed={like.liked}
-                aria-disabled={!canLike}
-                aria-describedby={blocked ? 'market-like-blocked' : undefined}
-                onClick={() => canLike && void toggle()}
-              >
-                <span aria-hidden="true">{like.liked ? '♥' : '♡'}</span>
-                {t('market.like')}
-              </button>
+            <div className="market-info">
+              <p>{t(`market.upload.kind.${shown.kind}`)}</p>
+              <p>{shown.uploader}</p>
+              {detail && (
+                <p className="market-counts">
+                  <Counts downloads={detail.downloads} likes={like.likes} />
+                </p>
+              )}
+              {detail?.description && <p>{detail.description}</p>}
+              <p className="market-card-meta">{t('market.license')}</p>
+              {blocked && <p id="market-like-blocked">{t('market.likeBlocked')}</p>}
+              {error && (
+                <p role="alert" className="dialog-error">
+                  {t(errorKey(error))}
+                </p>
+              )}
+              {error && !detail && (
+                <button type="button" className="btn" onClick={reload}>
+                  {t('market.retry')}
+                </button>
+              )}
+              <div className="market-choices">
+                <button type="button" className="btn btn-primary" aria-disabled={!receive || got !== 'no'} onClick={get}>
+                  {t(got === 'no' ? 'market.receive' : got === 'busy' ? 'market.receiving' : 'market.received')}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-outlined market-like"
+                  aria-pressed={like.liked}
+                  aria-disabled={!canLike}
+                  aria-describedby={blocked ? 'market-like-blocked' : undefined}
+                  onClick={() => canLike && void toggle()}
+                >
+                  <span aria-hidden="true">{like.liked ? '♥' : '♡'}</span>
+                  {t('market.like')}
+                </button>
+                <button ref={reportButton} type="button" className="btn" aria-haspopup="dialog" aria-disabled={!canReport} onClick={() => canReport && setReporting(true)}>
+                  {t('market.report')}
+                </button>
+              </div>
             </div>
           </div>
         </div>
       </div>
-    </div>
+      {/* Beside the popup, not inside: its Esc, Tab and outside click are not the popup's. */}
+      {reporting && <ReportDialog api={api} productId={card.productId} notify={notify} onRefused={closes} onClose={closeReport} sending={sending} />}
+    </>
   )
 }

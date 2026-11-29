@@ -139,5 +139,5 @@ test('a retry in the popup keeps the focus inside; Shift+Tab from the box wraps'
   expect(document.activeElement).toBe(labelled('닫기'))
   $('.market-popup').focus()
   await act(async () => void $('.market-popup').dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true })))
-  expect(document.activeElement).toBe($('.market-like'))
+  expect(document.activeElement).toBe($('.market-info .market-choices > button:last-child'))
 })
