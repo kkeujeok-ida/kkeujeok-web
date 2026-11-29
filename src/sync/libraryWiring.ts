@@ -3,6 +3,7 @@
 import { useEffect, useMemo } from 'react'
 import type { Auth } from '../drive/auth'
 import { createAuthedDrive } from '../drive/authedDrive'
+import { kkeujeokIdQuery } from '../drive/driveClient'
 import { type RootFolderStore, uploadsAllowed } from '../drive/rootFolderStore'
 import { createLibrarySync } from '../library/librarySync'
 import type { ReceiveDeps } from '../market/receive'
@@ -18,9 +19,10 @@ export function useLibrarySync(auth: Auth, root: RootFolderStore, enabled: boole
   const wired = useMemo(() => {
     if (!enabled) return undefined
     const device = createSyncDeviceStore(openNoteDb())
+    const drive = createAuthedDrive(auth)
     const sync = createLibrarySync({
       store: sharedLibrary(),
-      drive: createAuthedDrive(auth),
+      drive,
       device,
       assets: sharedAssetStore(),
       folderId: (kid) => defaultFolderService(auth, root).systemFolderId(kid),
@@ -41,6 +43,14 @@ export function useLibrarySync(auth: Auth, root: RootFolderStore, enabled: boole
       },
       remove: sync.remove,
       images: defaultImageHost(auth, root),
+      asset: async (hash) => {
+        const here = await sharedAssetStore().get(hash)
+        if (here) return here.bytes
+        if (!uploadsAllowed(root)) return null
+        const f = (await drive.list(kkeujeokIdQuery(`asset:${hash}`), { fields: 'files(id)' })).files[0]
+        const bytes = f && (await drive.downloadFile(f.id))
+        return bytes && (await sharedAssetStore().putVerified(hash, 'pdf', bytes)) ? bytes : null
+      },
     }
     return { sync, receive }
   }, [auth, root, enabled])

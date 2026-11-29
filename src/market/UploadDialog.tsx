@@ -8,13 +8,14 @@ import { sharedBrushPresets } from '../storage/brushPresets'
 import { userAssets } from '../storage/userAssets'
 import { sharedAssetStore } from '../sync/imageWiring'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
+import { DiaryPages } from './DiaryPages'
 import { deleteDraft, readDraft, writeDraft } from './draft'
 import { MarketError, type MarketApi, type Product, type ProductPatch } from './api'
 import type { MarketIdentity } from './identity'
 import { shrinkPhoto } from './photos'
 import { SignInButton } from './SignInButton'
 import { pickedItem, presetItem, userItem, type Item, type ItemError, type Kind } from './sources'
-import { marketText } from './validation'
+import { marketText, type DiaryMarks } from './validation'
 
 /** The history entry of the open popup. */
 export const UPLOAD_HISTORY = { marketUpload: true }
@@ -30,7 +31,9 @@ export interface Edit {
   onRejected: () => void
 }
 
-const KINDS: Kind[] = ['brush', 'paper', 'cover']
+const KINDS: Kind[] = ['brush', 'paper', 'cover', 'diary']
+const NO_MARKS: DiaryMarks = { cover: null, papers: [] }
+const DIARY_CODES = ['notPdf', 'encrypted', 'corrupt', 'tooManyPages', 'pageOutOfRange', 'pageDuplicate', 'pageOrder']
 const MAX_PHOTOS = 5
 const MAX_DESCRIPTION = 1000
 
@@ -44,7 +47,7 @@ const STALE = ['termsRequired', 'nicknameRequired', 'accountChanged', 'blocked']
 
 export function uploadErrorKey(code: string): Key {
   if (BRUSH_CODES.includes(code)) return `editor.brush.file.err.${code}` as Key
-  if (OWN_CODES.includes(code)) return `market.error.${code}` as Key
+  if (OWN_CODES.includes(code) || DIARY_CODES.includes(code)) return `market.error.${code}` as Key
   if (code === 'rateLimited') return 'market.error.uploadRateLimited'
   if (code === 'offline') return 'market.offline'
   if (code === 'signedOut') return 'market.signInAgain'
@@ -89,6 +92,7 @@ export function UploadDialog({ api, identity, edit, onDone, onClose }: Props) {
   const [choice, setChoice] = useState('')
   const [item, setItem] = useState<Item | null>(null)
   const [itemError, setItemError] = useState<ItemError | null>(null)
+  const [marks, setMarks] = useState(NO_MARKS)
   /** What an edit started from. */
   const [before] = useState(() => edit?.product)
   const [title, setTitle] = useState(before?.title ?? '')
@@ -129,7 +133,7 @@ export function UploadDialog({ api, identity, edit, onDone, onClose }: Props) {
 
   const photosChanged = !!before && (photos.length !== before.photos.length || photos.some((p, i) => p.id !== before.photos[i]!.photoId))
   const entered = choice !== '' || title !== '' || description !== '' || photos.length > 0
-  const snapshot = [kind, choice, item, title, description, photos]
+  const snapshot = [kind, choice, item, title, description, photos, marks]
   const kept = !!saved && !rights && shrinking === 0 && saved.every((v, i) => v === snapshot[i])
   const dirty = before
     ? title !== before.title || description !== before.description || photosChanged || shrinking > 0
@@ -146,10 +150,12 @@ export function UploadDialog({ api, identity, edit, onDone, onClose }: Props) {
         setKind(d.kind)
         setChoice(d.choice)
         setItem(d.item)
+        const restored = d.marks ?? NO_MARKS
+        setMarks(restored)
         setTitle(d.title)
         setDescription(d.description)
         setPhotos(d.photos)
-        setSaved([d.kind, d.choice, d.item, d.title, d.description, d.photos])
+        setSaved([d.kind, d.choice, d.item, d.title, d.description, d.photos, restored])
         setDraftNote('draftRestored')
       },
       () => {},
@@ -161,7 +167,7 @@ export function UploadDialog({ api, identity, edit, onDone, onClose }: Props) {
     touched.current = true
     const now = snapshot
     try {
-      await writeDraft(account.current, { productId: productId.current, kind, choice, item, title, description, photos: photos.flatMap((p) => (p.blob ? [{ id: p.id, blob: p.blob }] : [])) })
+      await writeDraft(account.current, { productId: productId.current, kind, choice, item, marks, title, description, photos: photos.flatMap((p) => (p.blob ? [{ id: p.id, blob: p.blob }] : [])) })
       if (!alive.current) return
       setSaved(now)
       setDraftNote('draftSaved')
@@ -177,6 +183,7 @@ export function UploadDialog({ api, identity, edit, onDone, onClose }: Props) {
     setChoice('')
     setItem(null)
     setItemError(null)
+    setMarks(NO_MARKS)
     setTitle('')
     setDescription('')
     setPhotos([])
@@ -221,6 +228,7 @@ export function UploadDialog({ api, identity, edit, onDone, onClose }: Props) {
     setChoice('')
     setItem(null)
     setItemError(null)
+    setMarks(NO_MARKS)
     setError(null)
   }
   async function choose(next: string, make: () => Promise<Item | ItemError>) {
@@ -228,6 +236,7 @@ export function UploadDialog({ api, identity, edit, onDone, onClose }: Props) {
     setChoice(next)
     setItem(null)
     setItemError(null)
+    setMarks(NO_MARKS) // the marks belong to the pages of one file
     setError(null)
     const r = await make().catch(() => ({ error: 'failed' }))
     if (mine !== pick.current || !alive.current) return
@@ -264,7 +273,7 @@ export function UploadDialog({ api, identity, edit, onDone, onClose }: Props) {
       ...(photosChanged && { photos: photos.map((p) => p.blob ?? p.id) }),
     }
     if (before && Object.keys(patch).length === 0) return close() // only spaces around the title
-    const sending = [kind, item?.file, name.value, text.value, ...photos.map((p) => p.blob)]
+    const sending = [kind, item?.file, marks, name.value, text.value, ...photos.map((p) => p.blob)]
     const first = (firstSent.current ??= sending)
     const changed = first.length !== sending.length || first.some((v, i) => v !== sending[i])
     submitButton.current?.focus() // the fields are disabled next: focus inside them would fall out of the popup
@@ -276,7 +285,7 @@ export function UploadDialog({ api, identity, edit, onDone, onClose }: Props) {
         if (alive.current) edit.onSaved(saved)
         return
       }
-      const { existing } = await api.upload({ productId: productId.current, kind, title: name.value, description: text.value, rightsConfirmed: rights, ...item!, photos: photos.map((p) => p.blob!) })
+      const { existing } = await api.upload({ productId: productId.current, kind, title: name.value, description: text.value, rightsConfirmed: rights, file: item!.file, fileName: item!.fileName, ...(kind === 'diary' && { pages: marks }), photos: photos.map((p) => p.blob!) })
       void deleteDraft(account.current).catch(() => {})
       if (alive.current) onDone?.(existing && changed)
     } catch (e) {
@@ -313,7 +322,9 @@ export function UploadDialog({ api, identity, edit, onDone, onClose }: Props) {
 
   const words = (r: ItemError) => t(uploadErrorKey(r.error)) + (r.error === 'assetRejected' && r.reason ? ` (${t(`editor.brush.import.${r.reason}` as Key)})` : '')
   const appItems =
-    kind === 'brush'
+    kind === 'diary'
+      ? []
+      : kind === 'brush'
       ? presets.map((p) => ({ id: p.id, label: p.name, hash: '', make: () => presetItem(p, sharedAssetStore()) }))
       : userAssets.list(kind).map((a, i) => ({ id: a.hash, label: fmt(t('custom.imageName'), { n: i + 1 }), hash: a.hash, make: () => userItem(kind, a, sharedAssetStore()) }))
 
@@ -361,12 +372,12 @@ export function UploadDialog({ api, identity, edit, onDone, onClose }: Props) {
                         {a.label}
                       </label>
                     ))}
-                    {appItems.length === 0 && <span>{t('market.upload.noItems')}</span>}
+                    {appItems.length === 0 && kind !== 'diary' && <span>{t('market.upload.noItems')}</span>}
                     <input
                       ref={fileInput}
                       type="file"
                       className="market-file"
-                      accept={kind === 'brush' ? '.kkjbrush' : 'image/png,image/jpeg'}
+                      accept={kind === 'brush' ? '.kkjbrush' : kind === 'diary' ? '.pdf,application/pdf' : 'image/png,image/jpeg'}
                       hidden
                       onChange={(e) => {
                         const f = e.target.files?.[0]
@@ -382,7 +393,9 @@ export function UploadDialog({ api, identity, edit, onDone, onClose }: Props) {
                   <div aria-live="polite" className="dialog-error">
                     {itemError && words(itemError)}
                   </div>
+                  {kind === 'diary' && choice !== '' && !item && !itemError && <p role="status">{t('market.upload.preparing')}</p>}
                 </fieldset>
+                {kind === 'diary' && item?.pageCount && <DiaryPages file={item.file} pageCount={item.pageCount} marks={marks} onChange={(next) => (setMarks(next), setError(null))} />}
               </>
             )}
             <label className="field">

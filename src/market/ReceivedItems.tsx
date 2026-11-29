@@ -3,14 +3,37 @@
 import { useEffect, useReducer, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { useI18n } from '../i18n'
 import type { LibraryRecord } from '../model/marketRecord'
+import { browserPdfjs } from '../model/pdfParse'
+import { openNoteStore } from '../storage/noteStore'
 import { turnTool } from '../storage/toolsOff'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { ReceivedBrushIcon, receivedBrushes, useLibraryRecords } from '../ui/library/received'
+import { noteHref } from '../ui/library/NoteEditor'
+import { detectEditedBy } from '../ui/library/useLibrary'
+import { noteFromDiary, renderCover } from './diaryNote'
 import { POPUP_HISTORY } from './MyProducts'
 import type { ReceiveDeps } from './receive'
 
-/** The paper or cover image; a brush's icon (none for a tool this client does not know). */
-function Picture({ record, images, alt }: { record: LibraryRecord; images: ReceiveDeps['images']; alt: string }) {
+/** The cover page (else the first) of a received diary, read from this browser. */
+function DiaryPicture({ record, asset, alt }: { record: LibraryRecord; asset: ReceiveDeps['asset']; alt: string }) {
+  const [url, setUrl] = useState('')
+  useEffect(() => {
+    let live = true
+    void (async () => {
+      const bytes = await asset?.(record.assets[0]!)
+      if (!bytes) return
+      const jpeg = await renderCover(bytes, record.cover ?? 0, browserPdfjs)
+      if (live && jpeg) setUrl(URL.createObjectURL(new Blob([jpeg as BlobPart], { type: 'image/jpeg' })))
+    })().catch(() => {})
+    return () => void (live = false)
+  }, [record.productId, record.version, asset])
+  useEffect(() => () => void (url && URL.revokeObjectURL(url)), [url])
+  return url ? <img className="market-card-image" src={url} alt={alt} /> : <span className="market-card-image" />
+}
+
+/** The paper or cover image; a brush's icon (none for a tool this client does not know); a diary's page. */
+function Picture({ record, images, asset, alt }: { record: LibraryRecord; images: ReceiveDeps['images']; asset: ReceiveDeps['asset']; alt: string }) {
+  if (record.kind === 'diary') return <DiaryPicture record={record} asset={asset} alt={alt} />
   if (record.kind === 'brush') {
     const brush = receivedBrushes([record])[0]
     return <span className="market-card-image market-card-icon">{brush && <ReceivedBrushIcon brush={brush} />}</span>
@@ -29,12 +52,13 @@ interface Props {
 export function ReceivedItems({ receive, heading, notify }: Props) {
   const { t } = useI18n()
   const records = useLibraryRecords()
-  const { images } = receive
+  const { images, asset } = receive
   // A picture that was being fetched is here now.
   const [, repaint] = useReducer((n: number) => n + 1, 0)
   useEffect(() => images?.subscribe(repaint), [images])
   const [open, setOpen] = useState<string | null>(null)
   const cards = useRef(new Map<string, HTMLButtonElement>())
+  const creating = useRef(false)
   const record = records.find((r) => r.productId === open)
 
   const close = () => {
@@ -47,6 +71,27 @@ export function ReceivedItems({ receive, heading, notify }: Props) {
   useEffect(() => {
     if (open && !record) close()
   })
+
+  async function newNote(r: LibraryRecord) {
+    if (creating.current || !receive.asset) return
+    creating.current = true
+    try {
+      const made = await noteFromDiary(r, {
+        asset: receive.asset,
+        assets: receive.assets,
+        write: (note) => openNoteStore(undefined, { getAccount: receive.account }).writeNote(note),
+        editedBy: detectEditedBy(),
+        ...(receive.pdfjs && { load: receive.pdfjs }),
+      })
+      if ('error' in made) return notify(t('market.diary.noFile'))
+      // The popup's history entry becomes the note's.
+      window.location.replace(noteHref(made.noteId))
+    } catch {
+      notify(t('market.failed'))
+    } finally {
+      creating.current = false
+    }
+  }
 
   async function remove({ productId, kind }: LibraryRecord) {
     // The card goes with the record: the focus must not go with it.
@@ -79,7 +124,7 @@ export function ReceivedItems({ receive, heading, notify }: Props) {
                   setOpen(r.productId)
                 }}
               >
-                <Picture record={r} images={images} alt="" />
+                <Picture record={r} images={images} asset={asset} alt="" />
                 <span className="market-card-title">{r.name}</span>
                 <span className="market-card-meta">{t(`market.upload.kind.${r.kind}`)}</span>
               </button>
@@ -87,15 +132,16 @@ export function ReceivedItems({ receive, heading, notify }: Props) {
           ))}
         </ul>
       )}
-      {record && <Popup key={record.productId} record={record} images={images} onClose={close} onRemove={() => void remove(record)} />}
+      {record && <Popup key={record.productId} record={record} images={images} asset={asset} onNewNote={() => newNote(record)} onClose={close} onRemove={() => void remove(record)} />}
     </section>
   )
 }
 
 // Modal, focus trapped; ×, outside click, Esc and back close it.
-function Popup({ record, images, onClose, onRemove }: { record: LibraryRecord; images: ReceiveDeps['images']; onClose: () => void; onRemove: () => void }) {
+function Popup({ record, images, asset, onNewNote, onClose, onRemove }: { record: LibraryRecord; images: ReceiveDeps['images']; asset: ReceiveDeps['asset']; onNewNote: () => Promise<void>; onClose: () => void; onRemove: () => void }) {
   const { t } = useI18n()
   const [asking, setAsking] = useState(false)
+  const [busy, setBusy] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   const x = useRef<HTMLButtonElement>(null)
   const remove = useRef<HTMLButtonElement>(null)
@@ -138,11 +184,16 @@ function Popup({ record, images, onClose, onRemove }: { record: LibraryRecord; i
           </div>
           <div className="market-detail">
             <div className="market-gallery">
-              <Picture record={record} images={images} alt={record.name} />
+              <Picture record={record} images={images} asset={asset} alt={record.name} />
             </div>
             <div className="market-info">
               <p>{t(`market.upload.kind.${record.kind}`)}</p>
               <div className="market-choices">
+                {record.kind === 'diary' && (
+                  <button type="button" className="btn btn-primary" aria-disabled={busy} aria-busy={busy} onClick={() => !busy && (setBusy(true), void onNewNote().finally(() => setBusy(false)))}>
+                    {t(busy ? 'market.diary.creating' : 'market.diary.newNote')}
+                  </button>
+                )}
                 <button ref={remove} type="button" className="btn btn-outlined" onClick={() => setAsking(true)}>
                   {t('market.remove')}
                 </button>

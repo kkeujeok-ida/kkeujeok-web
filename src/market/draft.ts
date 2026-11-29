@@ -1,5 +1,6 @@
 // The upload popup's temporary save: one draft per account, on this device only (IndexedDB), never sent.
 import type { Item, Kind } from './sources'
+import type { DiaryMarks } from './validation'
 
 export interface UploadDraft {
   /** Kept so that publishing the draft cannot make a second product after an unanswered send. */
@@ -7,6 +8,8 @@ export interface UploadDraft {
   kind: Kind
   choice: string
   item: Item | null
+  /** The page marks of a `diary`; absent in older drafts. */
+  marks?: DiaryMarks
   title: string
   description: string
   photos: { id: string; blob: Blob }[]

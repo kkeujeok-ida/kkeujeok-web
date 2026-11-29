@@ -23,7 +23,7 @@ export function useLibraryRecords(): LibraryRecord[] {
   return records
 }
 
-function chosen(records: readonly LibraryRecord[], kind: LibraryRecord['kind'], local: readonly string[] = []): LibraryRecord[] {
+function chosen(records: readonly LibraryRecord[], kind: 'brush' | 'paper' | 'cover', local: readonly string[] = []): LibraryRecord[] {
   const byId = new Map(records.map((r) => [r.productId, r]))
   return marketChoices({ kind, local, records }).items.flatMap((i) => (i.productId === null ? [] : [byId.get(i.productId)!]))
 }
@@ -49,6 +49,15 @@ export const receivedBrushes = (records: readonly LibraryRecord[]): ReceivedBrus
 /** The received papers or covers a picker adds after the device's `local`. */
 export const receivedImages = (records: readonly LibraryRecord[], kind: 'paper' | 'cover', local: readonly { hash: string }[]) =>
   chosen(records, kind, local.map((a) => a.hash)).map((r) => ({ hash: r.assets[0]!, name: r.name }))
+
+/** The paper pages of the received diaries (spec/market.md "Paper pages in add page"): by `productId`, then page. */
+export const diaryPapers = (records: readonly LibraryRecord[]) =>
+  records
+    .filter((r) => r.kind === 'diary')
+    .sort((a, b) => (a.productId < b.productId ? -1 : 1))
+    .flatMap((r) => (r.papers ?? []).map((paper) => ({ productId: r.productId, asset: r.assets[0]!, name: r.name, paper })))
+
+export type DiaryPaperItem = ReturnType<typeof diaryPapers>[number]
 
 /** The received brush a pen slot holds; null for a built-in kind or a removed record. */
 export const slotBrush = (received: readonly ReceivedBrush[], pen: { tool: PenTool; market?: string }): ReceivedBrush | null =>

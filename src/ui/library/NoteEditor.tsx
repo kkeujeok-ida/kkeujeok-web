@@ -57,6 +57,7 @@ import { sharedPenDetected, type PenDetectedStore } from '../../storage/penDetec
 import { revealShift } from './toolbarDock'
 import { useToolbarDock } from './useToolbarDock'
 import { DEFAULT_PANEL_SIDE, OVERLAY_BELOW_PX, PageOverview, type PanelSide } from './PageOverview'
+import type { DiaryPaperItem } from './received'
 import { SelectionMenu } from './SelectionMenu'
 import { LayerPanel } from './LayerPanel'
 import { ConfirmDialog } from '../ConfirmDialog'
@@ -1621,15 +1622,20 @@ export function NoteEditor({
   }
   // A user paper chosen in the page background menu: a new page with it goes after `afterId` (the ops have no op that
   // swaps a page's background for an image: setPageBackground names patterns only).
-  const addCustomPageAfter = (afterId: string, hash: string) => {
+  const addCustomPageAfter = (afterId: string, paper: string | DiaryPaperItem) => {
     const w = loaded?.writer
     const i = pages.findIndex((p) => p.id === afterId)
     const ref = pages[i]
     if (!w || !ref) return
-    const page = { id: newId(), width: ref.width, height: ref.height, background: { type: 'custom', asset: hash }, rev: '', seq: 0, editedAt: '', editedBy: '', elements: [] }
+    // A diary's paper page keeps its own size and is a PDF page.
+    const ground =
+      typeof paper === 'string'
+        ? { width: ref.width, height: ref.height, background: { type: 'custom', asset: paper } }
+        : { width: paper.paper.width, height: paper.paper.height, background: { type: 'pdf', asset: paper.asset, page: paper.paper.page, box: paper.paper.box, rotate: paper.paper.rotate, userUnit: paper.paper.userUnit } }
+    const page = { id: newId(), ...ground, rev: '', seq: 0, editedAt: '', editedBy: '', elements: [] }
     if (w.pageEdit({ op: 'insertPages', items: [{ index: i + 1, page }] })) return
     w.goToPage(i + 1)
-    sayPage(fmt(t('custom.paperPage'), { name: t('custom.mine') }))
+    sayPage(fmt(t('custom.paperPage'), { name: typeof paper === 'string' ? t('custom.mine') : paper.name }))
   }
   const setPaperOf = (ids: string[], paper: string) => {
     const w = loaded?.writer

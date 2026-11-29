@@ -1,11 +1,12 @@
 // Puts the received items Drive does not have yet there (spec/market.md "Library record", drive-layout.md "Idempotent
 // creation"): the assets, then the record. Reads the records back and trashes the removed ones. Port of `LibrarySync` of
 // kkeujeok-client.
-import { childrenQuery, DriveError, type DriveClient, kkeujeokIdQuery } from '../drive/driveClient'
+import { childrenQuery, DriveError, type DriveClient, kkeujeokIdQuery, RESUMABLE_CHUNK } from '../drive/driveClient'
 import { isLibraryRecord, marketRecordDuplicates, type LibraryRecord } from '../model/marketRecord'
 import type { AssetStore } from '../storage/assetStore'
 import type { LibraryStore } from '../storage/libraryStore'
 import type { SyncDeviceStore } from '../storage/syncDevice'
+import { SIMPLE_MAX } from '../sync/syncRules'
 import { md5Hex } from '../util/md5'
 
 export type LibrarySyncDeps = {
@@ -53,6 +54,18 @@ export function createLibrarySync(d: LibrarySyncDeps) {
     return out
   }
 
+  /** A diary's PDF can pass the simple upload's limit. */
+  async function upload(metadata: Record<string, unknown>, bytes: Uint8Array) {
+    if (bytes.length + JSON.stringify(metadata).length <= SIMPLE_MAX) return void (await drive.uploadSimple({ metadata, bytes }))
+    const uri = await drive.startResumable({ metadata, size: bytes.length })
+    for (let offset = 0; ; ) {
+      const r = await drive.putResumable(uri, bytes.length, offset, bytes.subarray(offset, offset + RESUMABLE_CHUNK))
+      if (r.file) return
+      if (r.received <= offset) throw new DriveError('network') // stalled: the next flush starts again
+      offset = r.received
+    }
+  }
+
   /** The record of `id` in file `fileId`; null for a file that is not one. */
   async function recordIn(fileId: string, id: string): Promise<LibraryRecord | null> {
     const bytes = await drive.downloadFile(fileId)
@@ -88,9 +101,8 @@ export function createLibrarySync(d: LibrarySyncDeps) {
       const found = await all(kkeujeokIdQuery(`asset:${h}`), 'id,size,md5Checksum')
       if (!found.some((f) => f.size === rec.bytes.length && f.md5Checksum === md5)) {
         if (!(await may(sub))) return false
-        // A market asset is at most 2 MB: one simple upload.
-        const mimeType = rec.ext === 'jpg' ? 'image/jpeg' : `image/${rec.ext}`
-        await drive.uploadSimple({ metadata: { name: `${h}.${rec.ext}`, mimeType, parents: [folder], appProperties: { kkeujeokId: `asset:${h}` } }, bytes: rec.bytes })
+        const mimeType = rec.ext === 'jpg' ? 'image/jpeg' : rec.ext === 'pdf' ? 'application/pdf' : `image/${rec.ext}`
+        await upload({ name: `${h}.${rec.ext}`, mimeType, parents: [folder], appProperties: { kkeujeokId: `asset:${h}` } }, rec.bytes)
       }
       d.onAssetConfirmed?.(h)
     }

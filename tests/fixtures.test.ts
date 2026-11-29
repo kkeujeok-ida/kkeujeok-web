@@ -64,7 +64,7 @@ import { restoreNote, restorePage } from '../src/ops/restore'
 import { keepForeverRule, versionListRule } from '../src/sync/versionList'
 import { libraryCreateFolder, libraryFolderName, libraryMoveFolder, libraryMoveNote, libraryNormalize, librarySearch, librarySort, libraryRenameFolder, libraryRenameNote, librarySetCover, libraryCoverResolve, libraryTree, trashFolderRule, trashNoteRule, trashRestoreRule, trashPurgeRule, trashEmptyRule, trashListRule, trashAccessRule, trashRemoteRule } from '../src/library/libraryRules'
 
-import { marketBrush, marketImage, marketText } from '../src/market/validation'
+import { marketBrush, marketDiary, marketImage, marketText } from '../src/market/validation'
 import { marketChoices, marketRecord, marketRecordDuplicates } from '../src/model/marketRecord'
 
 // `tolerance` is the fixture file's top-level value, copied onto each case.
@@ -461,6 +461,7 @@ const runners: Record<string, (c: Case) => void | Promise<void>> = {
   'note.brushAdvanced': noteFormatVersion,
   'market.brush': ({ input, expected }) => void expect(marketBrush(input as Parameters<typeof marketBrush>[0])).toEqual(expected),
   'market.image': ({ input, expected }) => void expect(marketImage(input as Parameters<typeof marketImage>[0])).toEqual(expected),
+  'market.diary': ({ input, expected }) => void expect(marketDiary(input as Parameters<typeof marketDiary>[0])).toEqual(expected),
   'market.text': ({ input, expected }) => void expect(marketText(input as Parameters<typeof marketText>[0])).toEqual(expected),
   'market.record': ({ input, expected }) => void expect(marketRecord(input as Parameters<typeof marketRecord>[0])).toEqual(expected),
   'market.recordDuplicates': ({ input, expected }) => void expect(marketRecordDuplicates(input as Parameters<typeof marketRecordDuplicates>[0])).toEqual(expected),

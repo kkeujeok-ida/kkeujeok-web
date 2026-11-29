@@ -1,16 +1,24 @@
 // Rules of the library record (spec/market.md market.record, market.recordDuplicates, market.choices). Pure.
 import { brushAssetRefs } from './brushAdvanced'
+import { isPdfBackground, type PageBox } from './pdfRules'
+
+/** A paper page of a diary (market.diary output). */
+export type DiaryPaper = PageBox & { page: number }
 
 export type LibraryRecord = {
   productId: string
   version: number
-  kind: 'brush' | 'paper' | 'cover'
+  kind: 'brush' | 'paper' | 'cover' | 'diary'
   name: string
   assets: string[]
   /** `brush` only. */
   tool?: string
   brush?: Record<string, unknown>
   icon?: string
+  /** `diary` only; `cover` is a page number. */
+  pageCount?: number
+  cover?: number | null
+  papers?: DiaryPaper[]
 }
 
 const PRODUCT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
@@ -24,11 +32,30 @@ export function isLibraryRecord(json: unknown): json is LibraryRecord {
   if (!Number.isInteger(version) || (version as number) < 1) return false
   if (typeof name !== 'string' || !name || [...name].length > 60) return false
   if (!Array.isArray(assets) || !assets.every((a) => typeof a === 'string' && HASH.test(a))) return false
-  if (kind === 'paper' || kind === 'cover') return assets.length === 1 && !['tool', 'brush', 'icon'].some((k) => Object.hasOwn(json, k))
+  if (kind === 'paper' || kind === 'cover' || kind === 'diary') {
+    if (assets.length !== 1 || ['tool', 'brush', 'icon'].some((k) => Object.hasOwn(json, k))) return false
+    return kind !== 'diary' || isDiaryMarks(json, assets[0] as string)
+  }
   if (kind !== 'brush' || typeof tool !== 'string' || !tool || !isObj(brush)) return false
   if (Object.hasOwn(json, 'icon') && typeof json.icon !== 'string') return false
   const named = new Set(brushAssetRefs(brush))
   return assets.length === named.size && new Set(assets).size === named.size && assets.every((a) => named.has(a as string))
+}
+
+function isDiaryMarks({ pageCount, cover, papers }: Record<string, unknown>, asset: string): boolean {
+  const page = (v: unknown, below: number) => Number.isInteger(v) && (v as number) >= 0 && (v as number) < below
+  const positive = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v > 0
+  if (!Number.isInteger(pageCount) || (pageCount as number) < 1 || (pageCount as number) > 500) return false
+  if (cover !== null && !page(cover, pageCount as number)) return false
+  let last = -1
+  return (
+    Array.isArray(papers) &&
+    papers.every((p) => {
+      if (!isObj(p) || !page(p.page, pageCount as number) || (p.page as number) <= last) return false
+      last = p.page as number
+      return isPdfBackground({ ...p, type: 'pdf', asset }) && positive(p.width) && positive(p.height)
+    })
+  )
 }
 
 /** `market.record`. */
@@ -43,7 +70,7 @@ export function marketRecordDuplicates(i: { items: { id: string; version: number
 }
 
 /** `market.choices`: `records` are valid, with distinct `productId`. */
-export function marketChoices(i: { kind: LibraryRecord['kind']; local: readonly string[]; records: readonly LibraryRecord[] }) {
+export function marketChoices(i: { kind: Exclude<LibraryRecord['kind'], 'diary'>; local: readonly string[]; records: readonly LibraryRecord[] }) {
   const mine = i.records.filter((r) => r.kind === i.kind).sort((a, b) => cmp(a.productId, b.productId))
   const listed = new Set(i.local)
   const items: { asset?: string; productId: string | null }[] =

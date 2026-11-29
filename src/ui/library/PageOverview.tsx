@@ -2,7 +2,7 @@ import { forwardRef, useEffect, useLayoutEffect, useMemo, useRef, useState, useS
 import { fmt, useI18n } from '../../i18n'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { userAssets } from '../../storage/userAssets'
-import { receivedImages, useLibraryRecords } from './received'
+import { diaryPapers, receivedImages, useLibraryRecords, type DiaryPaperItem } from './received'
 import { useArtShown } from './useArtShown'
 import { PAPERS, effectivePaper, isCustomBackground, type Page } from '../../model/note'
 import { dropIndex, stepIndex } from '../../model/pageMove'
@@ -29,10 +29,11 @@ function menuKey(e: ReactKeyEvent, root: HTMLElement | null): boolean {
 }
 
 /** The four backgrounds as radio items, the current one checked. */
-function BackgroundItems({ value, onPick, paper, onPaper, onCustom }: { value: string | null; onPick: (b: string) => void; paper?: string | null; onPaper?: (p: string) => void; onCustom?: (hash: string) => void }) {
+function BackgroundItems({ value, onPick, paper, onPaper, onCustom }: { value: string | null; onPick: (b: string) => void; paper?: string | null; onPaper?: (p: string) => void; onCustom?: (paper: string | DiaryPaperItem) => void }) {
   const { t } = useI18n()
   const mine = useSyncExternalStore(userAssets.subscribe, () => userAssets.list('paper'), () => userAssets.list('paper'))
-  const received = receivedImages(useLibraryRecords(), 'paper', mine)
+  const records = useLibraryRecords()
+  const received = receivedImages(records, 'paper', mine)
   const shown = useArtShown('paper')
   return (
     <>
@@ -54,6 +55,11 @@ function BackgroundItems({ value, onPick, paper, onPaper, onCustom }: { value: s
       {onCustom && received.filter((a) => shown(a.hash)).map((a) => (
         <button key={a.hash} type="button" role="menuitem" className="editor-menu-item" onClick={() => onCustom(a.hash)}>
           {t('custom.paperNew')}: {a.name}
+        </button>
+      ))}
+      {onCustom && diaryPapers(records).map((d) => (
+        <button key={`${d.productId}:${d.paper.page}`} type="button" role="menuitem" className="editor-menu-item" onClick={() => onCustom(d)}>
+          {t('custom.paperNew')}: {fmt(t('market.diary.paperPage'), { name: d.name, n: d.paper.page + 1 })}
         </button>
       ))}
     </>
@@ -107,7 +113,7 @@ function Thumb({ page, images }: { page: Page; images?: ImageHost | undefined })
   return <canvas ref={ref} className="po-canvas" aria-hidden="true" />
 }
 
-type ItemProps = { images?: ImageHost | undefined; page: Page; index: number; total: number; current: boolean; picked: boolean; drop: 'before' | 'after' | null; conflict: boolean; focusable: boolean; readOnly: boolean; onGo: (e: ReactMouseEvent) => void; onDragStart: (e: ReactDragEvent) => void; onDragEnd: () => void; onDuplicate: () => void; onDelete: () => void; onBackground: (b: string) => void; onPaper: (p: string) => void; onCustom: (hash: string) => void; onOrientation: (o: 'portrait' | 'landscape') => void; onOutOfBounds: () => void }
+type ItemProps = { images?: ImageHost | undefined; page: Page; index: number; total: number; current: boolean; picked: boolean; drop: 'before' | 'after' | null; conflict: boolean; focusable: boolean; readOnly: boolean; onGo: (e: ReactMouseEvent) => void; onDragStart: (e: ReactDragEvent) => void; onDragEnd: () => void; onDuplicate: () => void; onDelete: () => void; onBackground: (b: string) => void; onPaper: (p: string) => void; onCustom: (paper: string | DiaryPaperItem) => void; onOrientation: (o: 'portrait' | 'landscape') => void; onOutOfBounds: () => void }
 
 function Item({ images, page, index, total, current, picked, drop, conflict, focusable, readOnly, onGo, onDragStart, onDragEnd, onDuplicate, onDelete, onBackground, onPaper, onCustom, onOrientation, onOutOfBounds }: ItemProps) {
   const { t } = useI18n()
@@ -268,7 +274,7 @@ type Props = {
   onBackground?: (pageIds: string[], background: string) => void
   onPaper?: (pageIds: string[], paper: string) => void
   /** A user paper was chosen: a new page with it goes after the page `afterPageId`. */
-  onAddCustomPage?: (afterPageId: string, hash: string) => void
+  onAddCustomPage?: (afterPageId: string, paper: string | DiaryPaperItem) => void
   onOrientation?: (pageId: string, orientation: 'portrait' | 'landscape') => void
   /** The elements outside the page are selected (the badge). */
   onSelectOutOfBounds?: (pageId: string) => void

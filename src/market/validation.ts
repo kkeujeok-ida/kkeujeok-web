@@ -3,10 +3,17 @@
 import { libraryKey } from '../library/libraryRules'
 import { brushPackageCheck } from '../model/brushAdvanced'
 import { customAccept } from '../model/customRules'
+import type { DiaryPaper } from '../model/marketRecord'
+import { PDF_HEAD_HEX, type PdfParse, pdfImport } from '../model/pdfRules'
 import { validateToolIcon } from '../model/toolIcon'
 
 export const MARKET_BRUSH_BYTES = 5_242_880
 export const MARKET_BRUSH_UNPACKED_BYTES = 16_777_216
+
+export const MARKET_DIARY_BYTES = 20_971_520
+
+/** The page marks of a diary: page numbers from 0. */
+export type DiaryMarks = { cover: number | null; papers: number[] }
 
 const fail = <E extends string>(error: E) => ({ ok: false as const, error })
 
@@ -49,4 +56,23 @@ export function marketText(i: { fn: 'title' | 'description' | 'nickname'; value:
   }
   const value = i.value.normalize('NFC')
   return NICKNAME.test(value) && !FILLER.test(value) ? { ok: true as const, value, key: libraryKey(value) } : fail(error)
+}
+
+/** `market.diary`: the PDF and the page marks. */
+export function marketDiary(i: { size: number; head: string; parse: PdfParse; pages: DiaryMarks }) {
+  if (i.head !== PDF_HEAD_HEX) return fail('notPdf')
+  if (i.size > MARKET_DIARY_BYTES) return fail('tooLarge')
+  const pdf = pdfImport({ fileName: '', size: i.size, head: i.head, sha256: '', parse: i.parse })
+  if ('error' in pdf) return fail(pdf.error)
+  const n = pdf.pages.length
+  const { cover, papers } = i.pages
+  if ([...(cover === null ? [] : [cover]), ...papers].some((p) => p < 0 || p >= n)) return fail('pageOutOfRange')
+  if (new Set(papers).size !== papers.length) return fail('pageDuplicate')
+  if (papers.some((p, at) => at > 0 && p < papers[at - 1]!)) return fail('pageOrder')
+  const entries: DiaryPaper[] = papers.map((page) => {
+    const { width, height, background } = pdf.pages[page]!
+    const { box, rotate, userUnit } = background as unknown as DiaryPaper
+    return { page, box, rotate, userUnit, width, height }
+  })
+  return { ok: true as const, pageCount: n, cover, papers: entries }
 }

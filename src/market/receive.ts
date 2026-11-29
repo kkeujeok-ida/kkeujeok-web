@@ -4,6 +4,7 @@ import { brushAssetAccept } from '../model/brushAdvanced'
 import { CUSTOM_MAX_BYTES } from '../model/customRules'
 import { isLibraryRecord, type LibraryRecord } from '../model/marketRecord'
 import { readBrushFile } from '../render/brushFile'
+import type { PdfJs } from '../model/pdfParse'
 import type { ImageHost } from '../render/imageHost'
 import type { AssetStore } from '../storage/assetStore'
 import type { LibraryStore } from '../storage/libraryStore'
@@ -11,8 +12,8 @@ import type { SyncDeviceStore } from '../storage/syncDevice'
 import { turnTool } from '../storage/toolsOff'
 import { sha256Hex } from '../util/sha256'
 import { MarketError, type Card, type MarketApi } from './api'
-import { checkFile } from './sources'
-import { MARKET_BRUSH_BYTES, MARKET_BRUSH_UNPACKED_BYTES, marketBrush } from './validation'
+import { checkDiary, checkFile } from './sources'
+import { MARKET_BRUSH_BYTES, MARKET_BRUSH_UNPACKED_BYTES, MARKET_DIARY_BYTES, marketBrush, type DiaryMarks } from './validation'
 
 export type ReceiveDeps = {
   assets: Pick<AssetStore, 'put'>
@@ -26,6 +27,17 @@ export type ReceiveDeps = {
   remove: (productId: string) => Promise<void>
   /** The pictures of the received papers and covers. */
   images?: Pick<ImageHost, 'userUrl' | 'subscribe'>
+  /** The bytes of a received asset, from this browser or from Drive; null when neither has them. */
+  asset?: (hash: string) => Promise<Uint8Array | null>
+  /** pdf.js; tests pass the Node build. */
+  pdfjs?: () => Promise<PdfJs>
+}
+
+/** The page marks of a file response, typed; anything else is an invalid file. */
+function marksOf(v: unknown): DiaryMarks {
+  const { cover, papers } = (v ?? {}) as { cover?: unknown; papers?: unknown }
+  if ((cover !== null && !Number.isInteger(cover)) || !Array.isArray(papers) || !papers.every(Number.isInteger)) throw new MarketError('invalidFile')
+  return { cover: cover as number | null, papers: papers as number[] }
 }
 
 /** Saves nothing unless the file passes the SHA-256 and the upload check. Rejects with a [MarketError]. */
@@ -40,7 +52,7 @@ export async function receiveProduct(api: MarketApi, card: Card, d: ReceiveDeps)
 
   const brush = card.kind === 'brush'
   const file = await api.file(card.productId)
-  const bytes = await api.download(file.url, brush ? MARKET_BRUSH_BYTES : CUSTOM_MAX_BYTES)
+  const bytes = await api.download(file.url, brush ? MARKET_BRUSH_BYTES : card.kind === 'diary' ? MARKET_DIARY_BYTES : CUSTOM_MAX_BYTES)
   if ((await sha256Hex(bytes)) !== file.sha256) throw new MarketError('invalidFile')
 
   const head = { productId: card.productId, version: file.version, kind: card.kind, name: card.title }
@@ -57,6 +69,11 @@ export async function receiveProduct(api: MarketApi, card: Card, d: ReceiveDeps)
     }
     const json = read.json as { icon?: unknown }
     record = { ...head, assets: refs, tool: r.tool, brush: r.brush, ...(Object.hasOwn(json, 'icon') && { icon: json.icon }) }
+  } else if (card.kind === 'diary') {
+    const r = await checkDiary(new Blob([bytes as BlobPart]), marksOf(file.pages), d.pdfjs)
+    if (!r.ok) throw new MarketError('invalidFile')
+    files.push([file.sha256, 'pdf', bytes])
+    record = { ...head, assets: [file.sha256], pageCount: r.pageCount, cover: r.cover, papers: r.papers }
   } else {
     if (await checkFile(card.kind, new Blob([bytes as BlobPart]))) throw new MarketError('invalidFile')
     files.push([file.sha256, bytes[0] === 0xff ? 'jpg' : 'png', bytes])

@@ -62,14 +62,14 @@ async function mount(routes: Record<string, Reply[]>, blocked = false) {
   return fetch
 }
 
-test('main: four rows; tab, [더 보기] with pages, search and the no-result notice', async () => {
+test('main: five rows; tab, [더 보기] with pages, search and the no-result notice', async () => {
   const fetch = await mount({
     'GET /v1/products?sort=popular': [page([card('a')], 'n')],
     'GET /v1/products?sort=popular&cursor=n': [page([card('a'), card('b')])],
     'GET /v1/products?kind=paper&sort=new': [page([])],
     'GET /v1/products?kind=paper&q=zz&sort=new': [page([])],
   })
-  expect([...host.querySelectorAll('h2')].map((h) => h.textContent)).toEqual(['최신 인기', '최신 업로드', '최신 브러시', '최신 속지'])
+  expect([...host.querySelectorAll('h2')].map((h) => h.textContent)).toEqual(['최신 인기', '최신 업로드', '최신 브러시', '최신 속지', '최신 다이어리'])
   expect(cards()[0]!.getAttribute('aria-label')).toBe('Ta, 브러시, chalk')
   expect(cards()[0]!.querySelector('img')!.hasAttribute('crossorigin')).toBe(false)
   expect(labelled('최신 인기, 다음')).not.toBeNull()

@@ -1,7 +1,10 @@
 // The market API client (spec/market.md). Only src/market/ calls the server.
 import { marketIdentity, type MarketIdentity } from './identity'
+import type { DiaryMarks } from './validation'
 
 /** `code` is the server's error code, or `offline`, `unreachable`, `signedOut`, `accountChanged`, `failed`. */
+export type ProductKind = 'brush' | 'paper' | 'cover' | 'diary'
+
 export class MarketError extends Error {
   readonly code: string
   /** The upload part a validation code is about. */
@@ -30,7 +33,7 @@ export interface MarketApi {
   products(query: { kind?: Card['kind']; q?: string; sort: Sort; cursor?: string }): Promise<{ items: Card[]; nextCursor: string | null }>
   detail(productId: string): Promise<Detail>
   /** The stored file of a product; asking records the download. */
-  file(productId: string): Promise<{ url: string; sha256: string; version: number }>
+  file(productId: string): Promise<{ url: string; sha256: string; version: number; pages?: unknown }>
   /** The bytes behind a signed URL; `invalidFile` past `max` bytes. */
   download(url: string, max: number): Promise<Uint8Array>
   /** The state after the request. */
@@ -101,7 +104,7 @@ export type Sort = 'new' | 'popular'
 /** A product in a list (spec/market.md Browse). `photoUrl` is signed: never stored or logged. */
 export interface Card {
   productId: string
-  kind: 'brush' | 'paper' | 'cover'
+  kind: ProductKind
   title: string
   uploader: string
   photoUrl: string
@@ -120,12 +123,13 @@ export interface MarketMain {
   latest: Card[]
   brushes: Card[]
   papers: Card[]
+  diaries: Card[]
 }
 
 /** The owner's view of a product (spec/market.md). Photo URLs are signed: never stored or logged. */
 export interface Product {
   productId: string
-  kind: 'brush' | 'paper' | 'cover'
+  kind: ProductKind
   title: string
   description: string
   status: 'public' | 'hidden'
@@ -144,10 +148,12 @@ export interface ProductPatch {
 export interface NewProduct {
   /** Client-made UUIDv7: the idempotency key of retries. */
   productId: string
-  kind: 'brush' | 'paper' | 'cover'
+  kind: ProductKind
   title: string
   description: string
   rightsConfirmed: boolean
+  /** `diary` only. */
+  pages?: DiaryMarks
   file: Blob
   fileName: string
   photos: Blob[]
@@ -276,9 +282,10 @@ export function createMarketApi({ baseUrl, identity, timeoutMs = 90_000 }: Env):
       await call('DELETE', `/v1/products/${encodeURIComponent(productId)}`)
     },
     async market() {
-      const { popular, latest, brushes, papers } = await call('GET', '/v1/market')
-      check([popular, latest, brushes, papers].every(areCards))
-      return { popular, latest, brushes, papers } as MarketMain
+      // A server from before the diary has no `diaries`.
+      const { popular, latest, brushes, papers, diaries = [] } = await call('GET', '/v1/market')
+      check([popular, latest, brushes, papers, diaries].every(areCards))
+      return { popular, latest, brushes, papers, diaries } as MarketMain
     },
     async products(query) {
       const { items, nextCursor } = await call('GET', `/v1/products?${new URLSearchParams(query)}`)
@@ -291,9 +298,9 @@ export function createMarketApi({ baseUrl, identity, timeoutMs = 90_000 }: Env):
       return d as unknown as Detail
     },
     async file(productId) {
-      const { url, sha256, version } = await call('GET', `/v1/products/${encodeURIComponent(productId)}/file`)
+      const { url, sha256, version, pages } = await call('GET', `/v1/products/${encodeURIComponent(productId)}/file`)
       check(typeof url === 'string' && typeof sha256 === 'string' && typeof version === 'number')
-      return { url: url as string, sha256: sha256 as string, version: version as number }
+      return { url: url as string, sha256: sha256 as string, version: version as number, pages }
     },
     // R2, not the API: no ID token and no credentials.
     async download(url, max) {

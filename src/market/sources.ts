@@ -1,20 +1,34 @@
 // What can be uploaded: the user's own brush presets, papers and covers, or a picked file. Both are checked
 // with the market.* rules; nothing here changes the user's data.
 import { CUSTOM_MAX_BYTES } from '../model/customRules'
+import { browserPdfjs, probePdf, type PdfJs } from '../model/pdfParse'
+import { PDF_HEAD_HEX } from '../model/pdfRules'
 import { exportBrushFile, readBrushFile } from '../render/brushFile'
 import type { AssetStore } from '../storage/assetStore'
 import type { BrushPreset } from '../storage/brushPresets'
 import type { UserAsset } from '../storage/userAssets'
 import type { NewProduct } from './api'
 import { headHex } from './photos'
-import { MARKET_BRUSH_BYTES, MARKET_BRUSH_UNPACKED_BYTES, marketBrush, marketImage } from './validation'
+import { MARKET_BRUSH_BYTES, MARKET_BRUSH_UNPACKED_BYTES, MARKET_DIARY_BYTES, marketBrush, marketDiary, marketImage, type DiaryMarks } from './validation'
 
 export type Kind = NewProduct['kind']
-export type Item = { file: Blob; fileName: string }
+/** `pageCount`: a `diary` only. */
+export type Item = { file: Blob; fileName: string; pageCount?: number }
 export type ItemError = { error: string; reason?: string | undefined }
 
+const NO_MARKS: DiaryMarks = { cover: null, papers: [] }
+
+/** `market.diary` of a file, with this browser's PDF reader. */
+export async function checkDiary(file: Blob, pages: DiaryMarks = NO_MARKS, load: () => Promise<PdfJs> = browserPdfjs) {
+  // A file the rule refuses by its head or size is not parsed.
+  const head = [...new Uint8Array(await file.slice(0, 5).arrayBuffer())].map((b) => b.toString(16).padStart(2, '0')).join('')
+  if (head !== PDF_HEAD_HEX || file.size > MARKET_DIARY_BYTES) return marketDiary({ size: file.size, head, parse: { status: 'corrupt' }, pages })
+  const p = await probePdf(file, load, new AbortController().signal, () => {})
+  return marketDiary({ size: p.size, head: p.head, parse: p.parse, pages })
+}
+
 /** The error the server would give for this file, or null. */
-export async function checkFile(kind: Kind, file: Blob): Promise<ItemError | null> {
+export async function checkFile(kind: Exclude<Kind, 'diary'>, file: Blob): Promise<ItemError | null> {
   if (kind === 'brush') {
     if (file.size > MARKET_BRUSH_BYTES) return { error: 'tooLarge' } // not worth reading
     const r = marketBrush(await readBrushFile(new Uint8Array(await file.arrayBuffer()), MARKET_BRUSH_UNPACKED_BYTES))
@@ -36,9 +50,13 @@ export async function checkFile(kind: Kind, file: Blob): Promise<ItemError | nul
   return r.ok ? null : { error: r.error }
 }
 
-const checked = async (kind: Kind, item: Item): Promise<Item | ItemError> => (await checkFile(kind, item.file)) ?? item
+const checked = async (kind: Exclude<Kind, 'diary'>, item: Item): Promise<Item | ItemError> => (await checkFile(kind, item.file)) ?? item
 
-export const pickedItem = (kind: Kind, file: File) => checked(kind, { file, fileName: file.name })
+export async function pickedItem(kind: Kind, file: File): Promise<Item | ItemError> {
+  if (kind !== 'diary') return checked(kind, { file, fileName: file.name })
+  const r = await checkDiary(file)
+  return r.ok ? { file, fileName: file.name, pageCount: r.pageCount } : { error: r.error }
+}
 
 export async function presetItem(preset: BrushPreset, store: AssetStore): Promise<Item | ItemError> {
   // A preset without brush settings still has to make a valid file.
