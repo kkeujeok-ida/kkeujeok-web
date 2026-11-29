@@ -15,6 +15,7 @@ import { THEMES, getTheme, setTheme, subscribeTheme } from '../storage/theme'
 import { Help } from './Help'
 import { PenPaletteEditor } from './PenPaletteEditor'
 import { ToolVisibilityEditor } from './ToolVisibilityEditor'
+import { UserIconsEditor } from './UserIconsEditor'
 import { ArtVisibilityEditor } from './ArtVisibilityEditor'
 import { SMOOTH_MAX } from '../model/smooth'
 import { getSmooth, setSmooth, subscribeSmooth } from '../storage/smooth'
@@ -120,6 +121,7 @@ export function Settings({
     }
   }
   const [dwell, setDwell] = useState(getPuckDwell)
+  const [iconsOpen, setIconsOpen] = useState(false) // the icons are read only when asked for
   const [visible, setVisible] = useState(() => sharedVisibleTools().read())
   const [exportFailed, setExportFailed] = useState(false)
   const exporting = useRef(false) // a second press while one runs is ignored
@@ -217,7 +219,7 @@ export function Settings({
     gesturesReset: t('gesture.reset'),
     visibleTools: t('settings.visibleTools'),
     penPalette: t('settings.palette'),
-    toolVisibility: t('settings.toolVisibility'),
+    toolVisibility: `${t('settings.toolVisibility')} ${t('icons.title')}`,
     paperVisibility: t('settings.paperVisibility'),
     coverVisibility: t('settings.coverVisibility'),
     puckDwell: t('puck.dwell'),
@@ -379,10 +381,17 @@ export function Settings({
     ),
     penPalette: <PenPaletteEditor />,
     toolVisibility: (
-      <details className="tool-visibility-details">
-        <summary>{t('settings.toolVisibility')}</summary>
-        <ToolVisibilityEditor />
-      </details>
+      <>
+        <details className="tool-visibility-details">
+          <summary>{t('settings.toolVisibility')}</summary>
+          <ToolVisibilityEditor />
+        </details>
+        {/* Inside this item: spec/settings.md has no item of its own for tool icons. */}
+        <details className="tool-visibility-details" onToggle={(e) => setIconsOpen(e.currentTarget.open)}>
+          <summary>{t('icons.title')}</summary>
+          {iconsOpen && <UserIconsEditor auth={auth} />}
+        </details>
+      </>
     ),
     paperVisibility: (
       <details className="tool-visibility-details">

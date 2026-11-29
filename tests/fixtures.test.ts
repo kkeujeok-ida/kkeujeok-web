@@ -4,6 +4,7 @@ import { penIcon } from '../src/model/penGlyph'
 import { canDisable, enabledPens, readOffList, setToolOff, toolSlots } from '../src/model/toolVisibility'
 import { JSDOM } from 'jsdom'
 import { parseToolIcon, validateToolIcon } from '../src/model/toolIcon'
+import { marketIconpack, userIconAdd, userIconAssign, userIconChoices } from '../src/model/userIcon'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -644,6 +645,11 @@ const runners: Record<string, (c: Case) => void | Promise<void>> = {
   'pen.icon': penIconRunner,
   'tools.offList': toolsOffListRunner,
   'tools.slots': toolsSlotsRunner,
+  'usericon.add': async ({ input, expected }) => void expect(await userIconAdd(input as Parameters<typeof userIconAdd>[0])).toEqual(expected),
+  'usericon.assign': ({ input, expected }) => void expect(userIconAssign(input as Parameters<typeof userIconAssign>[0])).toEqual(expected),
+  'usericon.choices': async ({ input, expected }) => void expect(await userIconChoices(input as Parameters<typeof userIconChoices>[0])).toEqual(expected),
+  'market.iconpack': ({ input, expected }) => void expect(marketIconpack(input as Parameters<typeof marketIconpack>[0])).toEqual(expected),
+  'market.iconRecord': ({ input, expected }) => void expect(marketRecord(input as Parameters<typeof marketRecord>[0])).toEqual(expected),
   'toolicon.validate': ({ input, expected }) => void expect(validateToolIcon(withDom((input as { svg: string }).svg))).toEqual(expected),
   'toolicon.parse': ({ input, expected }) => void expect(parseToolIcon(withDom((input as { svg: string }).svg))).toEqual(expected),
   'pen.switchKind': ({ input, expected }) => {

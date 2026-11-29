@@ -104,7 +104,9 @@ function parseXml(svg: string): Document {
   return doc
 }
 
-function read(svg: string): ToolIcon {
+function read(text: string): ToolIcon {
+  // One leading U+FEFF is removed first (spec/tool-icon-svg.md "File format").
+  const svg = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text
   if (new TextEncoder().encode(svg).length > MAX_BYTES) throw new Fail('tooBig')
   if (/<!doctype|<!entity/i.test(svg)) throw new Fail('forbiddenDoctype')
   const root = parseXml(svg).documentElement

@@ -1,6 +1,7 @@
 import type { ToolIcon } from '../../model/toolIcon'
 import { toolIcon } from '../../model/toolIcons'
 import { ICON } from './puckIcons'
+import { useAssignedIcon } from './userIcons'
 
 /** The glyph of a tool id (spec/tool-visibility.md), the same drawing as its toolbar button: 24 x 24, a pen kind 24 x 36. */
 export function ToolGlyph({ id }: { id: string }) {
@@ -17,6 +18,15 @@ export function ToolGlyph({ id }: { id: string }) {
   return <ToolIconShapes id={id === 'shape' ? 'shapes' : id} />
 }
 
+/** One icon by itself, in its own frame. */
+export function IconPreview({ icon }: { icon: ToolIcon }) {
+  return (
+    <svg viewBox={icon.viewBox.join(' ')} width="24" height={icon.viewBox[3]} aria-hidden="true">
+      <ToolIconShapes id="pen" icon={icon} grain />
+    </svg>
+  )
+}
+
 /**
  * The shapes of a tool icon file (spec/tool-icon-svg.md "Drawing"), to place inside the caller's
  * `<svg viewBox>`. Built from the parsed numbers only; the file text is never inserted.
@@ -24,7 +34,9 @@ export function ToolGlyph({ id }: { id: string }) {
  * without it); `grain`: the texture dots; `face`: the toolbar face color for `face` shapes.
  */
 export function ToolIconShapes({ id, body, grain, face, icon: own }: { id: string; body?: string; grain?: boolean; face?: string; icon?: ToolIcon }) {
-  const icon = own ?? toolIcon(id)
+  const assigned = useAssignedIcon(id)
+  // `own` (a brush's icon) wins over the assignment (spec/usericon.md "Assignments").
+  const icon = own ?? assigned ?? toolIcon(id)
   return (
     <g fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round" strokeLinecap="round">
       {icon.shapes.map((s, i) => {

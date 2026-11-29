@@ -3,16 +3,21 @@ import { marketIdentity, type MarketIdentity } from './identity'
 import type { DiaryMarks } from './validation'
 
 /** `code` is the server's error code, or `offline`, `unreachable`, `signedOut`, `accountChanged`, `failed`. */
-export type ProductKind = 'brush' | 'paper' | 'cover' | 'diary'
+export type ProductKind = 'brush' | 'paper' | 'cover' | 'diary' | 'iconpack'
 
 export class MarketError extends Error {
   readonly code: string
   /** The upload part a validation code is about. */
   readonly field: string | undefined
-  constructor(code: string, field?: string) {
+  /** The icon (from 0) and its reason of a refused icon pack. */
+  readonly index: number | undefined
+  readonly reason: string | undefined
+  constructor(code: string, field?: string, index?: number, reason?: string) {
     super(code)
     this.code = code
     this.field = field
+    this.index = index
+    this.reason = reason
   }
 }
 
@@ -124,6 +129,7 @@ export interface MarketMain {
   brushes: Card[]
   papers: Card[]
   diaries: Card[]
+  iconpacks: Card[]
 }
 
 /** The owner's view of a product (spec/market.md). Photo URLs are signed: never stored or logged. */
@@ -219,11 +225,13 @@ export function createMarketApi({ baseUrl, identity, timeoutMs = 90_000 }: Env):
       }
     }
     if (res.status === 204) return {}
-    const json = (await res.json().catch(() => null)) as (Record<string, unknown> & { error?: { code?: unknown; field?: unknown } }) | null
+    const json = (await res.json().catch(() => null)) as (Record<string, unknown> & { error?: { code?: unknown; field?: unknown; index?: unknown; reason?: unknown } }) | null
     if (res.ok && json) return { ...json, httpStatus: res.status }
     const code = json?.error?.code
     const field = json?.error?.field
-    throw new MarketError(!res.ok && typeof code === 'string' ? code : 'failed', typeof field === 'string' ? field : undefined)
+    const index = json?.error?.index
+    const reason = json?.error?.reason
+    throw new MarketError(!res.ok && typeof code === 'string' ? code : 'failed', typeof field === 'string' ? field : undefined, typeof index === 'number' ? index : undefined, typeof reason === 'string' ? reason : undefined)
   }
 
   const check = (ok: boolean) => {
@@ -282,10 +290,10 @@ export function createMarketApi({ baseUrl, identity, timeoutMs = 90_000 }: Env):
       await call('DELETE', `/v1/products/${encodeURIComponent(productId)}`)
     },
     async market() {
-      // A server from before the diary has no `diaries`.
-      const { popular, latest, brushes, papers, diaries = [] } = await call('GET', '/v1/market')
-      check([popular, latest, brushes, papers, diaries].every(areCards))
-      return { popular, latest, brushes, papers, diaries } as MarketMain
+      // A server from before the diary or icon packs has no `diaries` or `iconpacks`.
+      const { popular, latest, brushes, papers, diaries = [], iconpacks = [] } = await call('GET', '/v1/market')
+      check([popular, latest, brushes, papers, diaries, iconpacks].every(areCards))
+      return { popular, latest, brushes, papers, diaries, iconpacks } as MarketMain
     },
     async products(query) {
       const { items, nextCursor } = await call('GET', `/v1/products?${new URLSearchParams(query)}`)

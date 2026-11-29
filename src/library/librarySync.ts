@@ -116,7 +116,7 @@ export function createLibrarySync(d: LibrarySyncDeps) {
     if (!found.some((f) => f.version >= record.version)) {
       if (!(await may(sub)) || !(await store.read()).pending.includes(id)) return false
       const metadata = { name: `${id}.json`, mimeType: 'application/json', parents: [folder], appProperties: { kkeujeokId: kid } }
-      await drive.uploadSimple({ metadata, bytes: new TextEncoder().encode(JSON.stringify(record)) })
+      await upload(metadata, new TextEncoder().encode(JSON.stringify(record)))
       found = await records(kid, id)
     }
     if (found.length > 1) {

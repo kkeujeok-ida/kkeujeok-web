@@ -5,12 +5,14 @@ import type { Auth } from '../drive/auth'
 import { createAuthedDrive } from '../drive/authedDrive'
 import { kkeujeokIdQuery } from '../drive/driveClient'
 import { type RootFolderStore, uploadsAllowed } from '../drive/rootFolderStore'
+import { createIconSync } from '../library/iconSync'
 import { createLibrarySync } from '../library/librarySync'
 import type { ReceiveDeps } from '../market/receive'
 import { brushAssets } from '../render/brushAssets'
 import { sharedLibrary } from '../storage/libraryStore'
 import { openNoteDb } from '../storage/noteDb'
 import { createSyncDeviceStore } from '../storage/syncDevice'
+import { sharedUserIcons } from '../storage/userIconStore'
 import { defaultImageHost, sharedAssetStore } from './imageWiring'
 import { defaultFolderService } from './uploadWiring'
 
@@ -32,6 +34,15 @@ export function useLibrarySync(auth: Auth, root: RootFolderStore, enabled: boole
       onAssetConfirmed: (hash) => defaultImageHost(auth, root).markConfirmed(hash),
       wantAssets: (hashes) => defaultImageHost(auth, root).want(hashes),
     })
+    const icons = createIconSync({
+      store: sharedUserIcons(),
+      drive,
+      device,
+      folderId: (kid) => defaultFolderService(auth, root).systemFolderId(kid),
+      allowed: () => uploadsAllowed(root) && !auth.getState().expired,
+      online: () => globalThis.navigator?.onLine !== false,
+      account: () => auth.getState().account?.sub,
+    })
     const receive: ReceiveDeps = {
       assets: sharedAssetStore(),
       library: sharedLibrary(),
@@ -52,12 +63,15 @@ export function useLibrarySync(auth: Auth, root: RootFolderStore, enabled: boole
         return bytes && (await sharedAssetStore().putVerified(hash, 'pdf', bytes)) ? bytes : null
       },
     }
-    return { sync, receive }
+    return { sync, icons, receive }
   }, [auth, root, enabled])
 
   useEffect(() => {
     if (!wired) return
-    const pull = () => void wired.sync.pull()
+    const pull = () => {
+      void wired.sync.pull()
+      void wired.icons.pull()
+    }
     const onVisibility = () => {
       if (document.visibilityState === 'visible') pull()
     }
@@ -68,10 +82,17 @@ export function useLibrarySync(auth: Auth, root: RootFolderStore, enabled: boole
     // The root becoming ready reads; its later changes only send what waits.
     const unsub = root.subscribe(() => {
       const now = uploadsAllowed(root)
-      if (now) void (ready ? wired.sync.flush() : wired.sync.pull())
+      if (now && !ready) pull()
+      else if (now) {
+        void wired.sync.flush()
+        void wired.icons.flush()
+      }
       ready = now
     })
+    // An icon added, removed or assigned goes to Drive at once.
+    const offIcons = sharedUserIcons().subscribe(() => void wired.icons.flush())
     return () => {
+      offIcons()
       unsub()
       window.removeEventListener('online', pull)
       document.removeEventListener('visibilitychange', onVisibility)

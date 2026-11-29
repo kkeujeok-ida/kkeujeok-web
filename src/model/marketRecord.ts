@@ -1,6 +1,7 @@
 // Rules of the library record (spec/market.md market.record, market.recordDuplicates, market.choices). Pure.
 import { brushAssetRefs } from './brushAdvanced'
 import { isPdfBackground, type PageBox } from './pdfRules'
+import { isPackName, type PackIcon } from './userIcon'
 
 /** A paper page of a diary (market.diary output). */
 export type DiaryPaper = PageBox & { page: number }
@@ -8,7 +9,7 @@ export type DiaryPaper = PageBox & { page: number }
 export type LibraryRecord = {
   productId: string
   version: number
-  kind: 'brush' | 'paper' | 'cover' | 'diary'
+  kind: 'brush' | 'paper' | 'cover' | 'diary' | 'iconpack'
   name: string
   assets: string[]
   /** `brush` only. */
@@ -19,6 +20,8 @@ export type LibraryRecord = {
   pageCount?: number
   cover?: number | null
   papers?: DiaryPaper[]
+  /** `iconpack` only. */
+  icons?: PackIcon[]
 }
 
 const PRODUCT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
@@ -35,6 +38,11 @@ export function isLibraryRecord(json: unknown): json is LibraryRecord {
   if (kind === 'paper' || kind === 'cover' || kind === 'diary') {
     if (assets.length !== 1 || ['tool', 'brush', 'icon'].some((k) => Object.hasOwn(json, k))) return false
     return kind !== 'diary' || isDiaryMarks(json, assets[0] as string)
+  }
+  if (kind === 'iconpack') {
+    if (assets.length !== 0 || ['tool', 'brush', 'icon'].some((k) => Object.hasOwn(json, k))) return false
+    const { icons } = json
+    return Array.isArray(icons) && icons.length >= 1 && icons.length <= 100 && icons.every((e) => isObj(e) && isPackName(e.name) && typeof e.svg === 'string')
   }
   if (kind !== 'brush' || typeof tool !== 'string' || !tool || !isObj(brush)) return false
   if (Object.hasOwn(json, 'icon') && typeof json.icon !== 'string') return false
@@ -70,7 +78,7 @@ export function marketRecordDuplicates(i: { items: { id: string; version: number
 }
 
 /** `market.choices`: `records` are valid, with distinct `productId`. */
-export function marketChoices(i: { kind: Exclude<LibraryRecord['kind'], 'diary'>; local: readonly string[]; records: readonly LibraryRecord[] }) {
+export function marketChoices(i: { kind: Exclude<LibraryRecord['kind'], 'diary' | 'iconpack'>; local: readonly string[]; records: readonly LibraryRecord[] }) {
   const mine = i.records.filter((r) => r.kind === i.kind).sort((a, b) => cmp(a.productId, b.productId))
   const listed = new Set(i.local)
   const items: { asset?: string; productId: string | null }[] =

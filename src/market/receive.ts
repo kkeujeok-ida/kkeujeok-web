@@ -3,6 +3,7 @@
 import { brushAssetAccept } from '../model/brushAdvanced'
 import { CUSTOM_MAX_BYTES } from '../model/customRules'
 import { isLibraryRecord, type LibraryRecord } from '../model/marketRecord'
+import { MARKET_ICONPACK_BYTES, readIconpack } from '../model/userIcon'
 import { readBrushFile } from '../render/brushFile'
 import type { PdfJs } from '../model/pdfParse'
 import type { ImageHost } from '../render/imageHost'
@@ -52,7 +53,7 @@ export async function receiveProduct(api: MarketApi, card: Card, d: ReceiveDeps)
 
   const brush = card.kind === 'brush'
   const file = await api.file(card.productId)
-  const bytes = await api.download(file.url, brush ? MARKET_BRUSH_BYTES : card.kind === 'diary' ? MARKET_DIARY_BYTES : CUSTOM_MAX_BYTES)
+  const bytes = await api.download(file.url, brush ? MARKET_BRUSH_BYTES : card.kind === 'diary' ? MARKET_DIARY_BYTES : card.kind === 'iconpack' ? MARKET_ICONPACK_BYTES : CUSTOM_MAX_BYTES)
   if ((await sha256Hex(bytes)) !== file.sha256) throw new MarketError('invalidFile')
 
   const head = { productId: card.productId, version: file.version, kind: card.kind, name: card.title }
@@ -69,6 +70,10 @@ export async function receiveProduct(api: MarketApi, card: Card, d: ReceiveDeps)
     }
     const json = read.json as { icon?: unknown }
     record = { ...head, assets: refs, tool: r.tool, brush: r.brush, ...(Object.hasOwn(json, 'icon') && { icon: json.icon }) }
+  } else if (card.kind === 'iconpack') {
+    const r = readIconpack(bytes)
+    if (!r.ok) throw new MarketError('invalidFile')
+    record = { ...head, assets: [], icons: r.icons }
   } else if (card.kind === 'diary') {
     const r = await checkDiary(new Blob([bytes as BlobPart]), marksOf(file.pages), d.pdfjs)
     if (!r.ok) throw new MarketError('invalidFile')

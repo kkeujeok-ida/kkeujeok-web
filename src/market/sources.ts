@@ -3,6 +3,7 @@
 import { CUSTOM_MAX_BYTES } from '../model/customRules'
 import { browserPdfjs, probePdf, type PdfJs } from '../model/pdfParse'
 import { PDF_HEAD_HEX } from '../model/pdfRules'
+import { iconpackBytes, isPackName, MARKET_ICONPACK_BYTES, readIconpack, type CatalogIcon } from '../model/userIcon'
 import { exportBrushFile, readBrushFile } from '../render/brushFile'
 import type { AssetStore } from '../storage/assetStore'
 import type { BrushPreset } from '../storage/brushPresets'
@@ -14,7 +15,8 @@ import { MARKET_BRUSH_BYTES, MARKET_BRUSH_UNPACKED_BYTES, MARKET_DIARY_BYTES, ma
 export type Kind = NewProduct['kind']
 /** `pageCount`: a `diary` only. */
 export type Item = { file: Blob; fileName: string; pageCount?: number }
-export type ItemError = { error: string; reason?: string | undefined }
+/** `index`: the icon of a refused pack, from 0. */
+export type ItemError = { error: string; reason?: string | undefined; index?: number | undefined }
 
 const NO_MARKS: DiaryMarks = { cover: null, papers: [] }
 
@@ -29,6 +31,11 @@ export async function checkDiary(file: Blob, pages: DiaryMarks = NO_MARKS, load:
 
 /** The error the server would give for this file, or null. */
 export async function checkFile(kind: Exclude<Kind, 'diary'>, file: Blob): Promise<ItemError | null> {
+  if (kind === 'iconpack') {
+    if (file.size > MARKET_ICONPACK_BYTES) return { error: 'tooLarge' }
+    const r = readIconpack(new Uint8Array(await file.arrayBuffer()))
+    return r.ok ? null : { error: r.error, index: r.index, reason: r.reason }
+  }
   if (kind === 'brush') {
     if (file.size > MARKET_BRUSH_BYTES) return { error: 'tooLarge' } // not worth reading
     const r = marketBrush(await readBrushFile(new Uint8Array(await file.arrayBuffer()), MARKET_BRUSH_UNPACKED_BYTES))
@@ -56,6 +63,12 @@ export async function pickedItem(kind: Kind, file: File): Promise<Item | ItemErr
   if (kind !== 'diary') return checked(kind, { file, fileName: file.name })
   const r = await checkDiary(file)
   return r.ok ? { file, fileName: file.name, pageCount: r.pageCount } : { error: r.error }
+}
+
+/** One pack of the chosen icons; an icon without a name gets `fallback`. */
+export function iconsItem(icons: readonly CatalogIcon[], fallback: (n: number) => string): Promise<Item | ItemError> {
+  const bytes = iconpackBytes(icons.map((c, i) => ({ name: isPackName(c.name) ? c.name : fallback(i + 1), svg: c.svg })))
+  return checked('iconpack', { file: new Blob([bytes as BlobPart]), fileName: 'icons.kkjicons' })
 }
 
 export async function presetItem(preset: BrushPreset, store: AssetStore): Promise<Item | ItemError> {

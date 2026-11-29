@@ -11,6 +11,9 @@ import { ReceivedBrushIcon, receivedBrushes, useLibraryRecords } from '../ui/lib
 import { noteHref } from '../ui/library/NoteEditor'
 import { detectEditedBy } from '../ui/library/useLibrary'
 import { noteFromDiary, renderCover } from './diaryNote'
+import { parseToolIcon } from '../model/toolIcon'
+import { iconText } from '../model/userIcon'
+import { IconPreview } from '../ui/library/ToolIconShapes'
 import { POPUP_HISTORY } from './MyProducts'
 import type { ReceiveDeps } from './receive'
 
@@ -37,6 +40,11 @@ function Picture({ record, images, asset, alt }: { record: LibraryRecord; images
   if (record.kind === 'brush') {
     const brush = receivedBrushes([record])[0]
     return <span className="market-card-image market-card-icon">{brush && <ReceivedBrushIcon brush={brush} />}</span>
+  }
+  if (record.kind === 'iconpack') {
+    // The first icon that may be drawn stands for the pack.
+    const icon = (record.icons ?? []).map((e) => parseToolIcon(iconText(e.svg))).find((x) => x !== null)
+    return <span className="market-card-image market-card-icon">{icon && <IconPreview icon={icon} />}</span>
   }
   const url = images?.userUrl(record.assets[0]!)
   return url ? <img className="market-card-image" src={url} alt={alt} /> : <span className="market-card-image" />

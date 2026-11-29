@@ -8,13 +8,15 @@ import { sharedBrushPresets } from '../storage/brushPresets'
 import { userAssets } from '../storage/userAssets'
 import { sharedAssetStore } from '../sync/imageWiring'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
+import { IconPreview } from '../ui/library/ToolIconShapes'
 import { DiaryPages } from './DiaryPages'
 import { deleteDraft, readDraft, writeDraft } from './draft'
 import { MarketError, type MarketApi, type Product, type ProductPatch } from './api'
 import type { MarketIdentity } from './identity'
 import { shrinkPhoto } from './photos'
 import { SignInButton } from './SignInButton'
-import { pickedItem, presetItem, userItem, type Item, type ItemError, type Kind } from './sources'
+import { useIconState } from '../ui/library/userIcons'
+import { iconsItem, pickedItem, presetItem, userItem, type Item, type ItemError, type Kind } from './sources'
 import { marketText, type DiaryMarks } from './validation'
 
 /** The history entry of the open popup. */
@@ -31,7 +33,7 @@ export interface Edit {
   onRejected: () => void
 }
 
-const KINDS: Kind[] = ['brush', 'paper', 'cover', 'diary']
+const KINDS: Kind[] = ['brush', 'paper', 'cover', 'diary', 'iconpack']
 const NO_MARKS: DiaryMarks = { cover: null, papers: [] }
 const DIARY_CODES = ['notPdf', 'encrypted', 'corrupt', 'tooManyPages', 'pageOutOfRange', 'pageDuplicate', 'pageOrder']
 const MAX_PHOTOS = 5
@@ -45,7 +47,11 @@ const UNKNOWN_OUTCOME = ['offline', 'unreachable', 'failed']
 /** The screen behind the popup is out of date after these. */
 const STALE = ['termsRequired', 'nicknameRequired', 'accountChanged', 'blocked']
 
-export function uploadErrorKey(code: string): Key {
+const ICONPACK_CODES = ['tooLarge', 'notJson', 'wrongFormat', 'unsupportedVersion', 'badIconCount', 'badName', 'badIcon']
+
+export function uploadErrorKey(code: string, kind?: string): Key {
+  // Icon packs share code names with brushes, with other words.
+  if (code === 'badIconCount' || (kind === 'iconpack' && ICONPACK_CODES.includes(code))) return `market.error.iconpack.${code}` as Key
   if (BRUSH_CODES.includes(code)) return `editor.brush.file.err.${code}` as Key
   if (OWN_CODES.includes(code) || DIARY_CODES.includes(code)) return `market.error.${code}` as Key
   if (code === 'rateLimited') return 'market.error.uploadRateLimited'
@@ -103,7 +109,7 @@ export function UploadDialog({ api, identity, edit, onDone, onClose }: Props) {
   const [shrinking, setShrinking] = useState(0)
   const [rights, setRights] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<{ code: string; field?: string | undefined } | null>(null)
+  const [error, setError] = useState<{ code: string; field?: string | undefined; index?: number | undefined; reason?: string | undefined } | null>(null)
   const [asking, setAsking] = useState(false)
   const productId = useRef(newId())
   /** What the first send under this id that may have created the product carried. */
@@ -301,7 +307,7 @@ export function UploadDialog({ api, identity, edit, onDone, onClose }: Props) {
       unknownOutcome.current ||= UNKNOWN_OUTCOME.includes(code)
       if (!unknownOutcome.current) firstSent.current = null
       if (STALE.includes(code)) stale.current = true
-      setError({ code, field: e instanceof MarketError ? e.field : undefined })
+      setError({ code, ...(e instanceof MarketError && { field: e.field, index: e.index, reason: e.reason }) })
       setBusy(false)
     }
   }
@@ -320,9 +326,19 @@ export function UploadDialog({ api, identity, edit, onDone, onClose }: Props) {
     }
   }
 
-  const words = (r: ItemError) => t(uploadErrorKey(r.error)) + (r.error === 'assetRejected' && r.reason ? ` (${t(`editor.brush.import.${r.reason}` as Key)})` : '')
+  const words = (r: ItemError) =>
+    fmt(t(uploadErrorKey(r.error, kind)), { n: (r.index ?? 0) + 1 }) +
+    (r.error === 'assetRejected' && r.reason ? ` (${t(`editor.brush.import.${r.reason}` as Key)})` : kind === 'iconpack' && r.reason ? ` (${t(`icons.error.${r.reason}` as Key)})` : '')
+  const myIcons = useIconState().catalog.filter((c) => c.productId === null)
+  /** An icon pack's `choice` is the chosen hashes. */
+  const picked = choice === 'file' ? [] : choice.split(',')
+  function toggleIcon(hash: string, on: boolean) {
+    const next = myIcons.filter((c) => (c.sha256 === hash ? on : picked.includes(c.sha256)))
+    if (next.length) void choose(next.map((c) => c.sha256).join(','), () => iconsItem(next, (n) => fmt(t('icons.unnamed'), { n })))
+    else changeKind('iconpack')
+  }
   const appItems =
-    kind === 'diary'
+    kind === 'diary' || kind === 'iconpack'
       ? []
       : kind === 'brush'
       ? presets.map((p) => ({ id: p.id, label: p.name, hash: '', make: () => presetItem(p, sharedAssetStore()) }))
@@ -372,12 +388,20 @@ export function UploadDialog({ api, identity, edit, onDone, onClose }: Props) {
                         {a.label}
                       </label>
                     ))}
-                    {appItems.length === 0 && kind !== 'diary' && <span>{t('market.upload.noItems')}</span>}
+                    {kind === 'iconpack' &&
+                      myIcons.map((c, i) => (
+                        <label key={c.sha256} className="market-choice">
+                          <input type="checkbox" checked={picked.includes(c.sha256)} onChange={(e) => toggleIcon(c.sha256, e.target.checked)} />
+                          <IconPreview icon={c.icon} />
+                          {c.name || fmt(t('icons.unnamed'), { n: i + 1 })}
+                        </label>
+                      ))}
+                    {appItems.length === 0 && kind !== 'diary' && (kind !== 'iconpack' || myIcons.length === 0) && <span>{t('market.upload.noItems')}</span>}
                     <input
                       ref={fileInput}
                       type="file"
                       className="market-file"
-                      accept={kind === 'brush' ? '.kkjbrush' : kind === 'diary' ? '.pdf,application/pdf' : 'image/png,image/jpeg'}
+                      accept={kind === 'brush' ? '.kkjbrush' : kind === 'diary' ? '.pdf,application/pdf' : kind === 'iconpack' ? '.kkjicons,application/json' : 'image/png,image/jpeg'}
                       hidden
                       onChange={(e) => {
                         const f = e.target.files?.[0]
@@ -463,7 +487,7 @@ export function UploadDialog({ api, identity, edit, onDone, onClose }: Props) {
           <div role="alert" className="dialog-error">
             {error &&
               (error.code !== 'signedOut' || needsSignIn) &&
-              (error.field === 'photos' ? fmt(t('market.upload.photoError'), { message: t(uploadErrorKey(error.code)) }) : t(edit && error.code === 'rateLimited' ? 'market.error.rateLimited' : uploadErrorKey(error.code)))}
+              (error.field === 'photos' ? fmt(t('market.upload.photoError'), { message: t(uploadErrorKey(error.code)) }) : (edit && error.code === 'rateLimited' ? t('market.error.rateLimited') : words({ error: error.code, index: error.index, reason: error.reason })))}
           </div>
           {needsSignIn && <SignInButton identity={identity} />}
           <div role="status">

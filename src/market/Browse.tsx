@@ -9,7 +9,7 @@ import { receiveOnce, receiving, type ReceiveDeps } from './receive'
 import { ReportDialog } from './ReportDialog'
 
 const QUERY_MAX = 100 // code points (spec/market.md `q`)
-const TABS = [null, 'brush', 'paper', 'cover', 'diary'] as const
+const TABS = [null, 'brush', 'paper', 'cover', 'diary', 'iconpack'] as const
 type Kind = (typeof TABS)[number]
 /** The history entry of the open popup. */
 const DETAIL_HISTORY = { marketDetail: true }
@@ -200,6 +200,7 @@ function Results({ api, blocked, heading, notify, onLeave, receive, grid, kind, 
             ['brushes', main.brushes, 'brush', 'new'],
             ['papers', main.papers, 'paper', 'new'],
             ['diaries', main.diaries, 'diary', 'new'],
+            ['iconpacks', main.iconpacks, 'iconpack', 'new'],
           ] as const
         ).map(([name, cards, rowKind, rowSort]) => (
           <Row key={name} title={t(`market.row.${name}`)} empty={cards.length === 0} onMore={() => onMore(rowKind, rowSort)}>

@@ -29,7 +29,7 @@ import {
 const FOLDER_MIME = 'application/vnd.google-apps.folder'
 const FOLDERS_QUERY = `trashed=false and mimeType='${FOLDER_MIME}'`
 // Not library folders: the system ones, and `cf:<noteId>` (a conflict folder named by a noteId, which showed as a hash-named folder: Story 18.1).
-const SYSTEM_IDS = new Set(['root', 'assets', 'conflicts', 'trashbin', 'library'])
+const SYSTEM_IDS = new Set(['root', 'assets', 'conflicts', 'trashbin', 'library', 'icons'])
 const isLibraryFolderKey = (k: string) => !SYSTEM_IDS.has(k) && !k.includes(':')
 
 type DriveFileLike = { id: string; parents: string[]; appProperties: Record<string, string> }
@@ -468,8 +468,8 @@ export function createFolderService(deps: FolderServiceDeps) {
       const root = (await device.read()).rootFolderId
       return root ? ensureItem('trashbin', '.trashbin', root) : null
     },
-    /** The Drive id of `.assets` or `.library`, created when missing; null while the root is not known. */
-    async systemFolderId(kid: 'assets' | 'library'): Promise<string | null> {
+    /** The Drive id of `.assets`, `.library` or `.icons`, created when missing; null while the root is not known. */
+    async systemFolderId(kid: 'assets' | 'library' | 'icons'): Promise<string | null> {
       const root = (await device.read()).rootFolderId
       return root ? ensureItem(kid, `.${kid}`, root) : null
     },
