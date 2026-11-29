@@ -29,7 +29,7 @@ function menuKey(e: ReactKeyEvent, root: HTMLElement | null): boolean {
 }
 
 /** The four backgrounds as radio items, the current one checked. */
-function BackgroundItems({ value, onPick, paper, onPaper, onCustom }: { value: string | null; onPick: (b: string) => void; paper?: string | null; onPaper?: (p: string) => void; onCustom?: (paper: string | DiaryPaperItem) => void }) {
+function BackgroundItems({ pdf = false, value, onPick, paper, onPaper, onCustom }: { pdf?: boolean; value: string | null; onPick: (b: string) => void; paper?: string | null; onPaper?: (p: string) => void; onCustom?: (paper: string | DiaryPaperItem) => void }) {
   const { t } = useI18n()
   const mine = useSyncExternalStore(userAssets.subscribe, () => userAssets.list('paper'), () => userAssets.list('paper'))
   const records = useLibraryRecords()
@@ -37,7 +37,7 @@ function BackgroundItems({ value, onPick, paper, onPaper, onCustom }: { value: s
   const shown = useArtShown('paper')
   return (
     <>
-      {BACKGROUNDS.filter((b) => shown(b, value === b)).map((b) => (
+      {!pdf && BACKGROUNDS.filter((b) => shown(b, value === b)).map((b) => (
         <button key={b} type="button" role="menuitemradio" aria-checked={value === b} className="editor-menu-item" onClick={() => onPick(b)}>
           {t(`library.background.${b}`)}
         </button>
@@ -120,6 +120,8 @@ function Item({ images, page, index, total, current, picked, drop, conflict, foc
   const box = useRef<HTMLDivElement>(null)
   const visible = useVisible(box)
   const pdf = isPdfBackground(page.background) // a PDF page keeps its background and orientation (spec pdf.md)
+  // A diary's paper pages are added from here, so a PDF page (every page of a diary's note) opens it too.
+  const papers = diaryPapers(useLibraryRecords()).length > 0
   const [open, setOpen] = useState(false)
   const [sub, setSub] = useState(false) // the background choices instead of the main items
   const menu = useRef<HTMLDivElement>(null)
@@ -231,7 +233,7 @@ function Item({ images, page, index, total, current, picked, drop, conflict, foc
       {open && (
         <div ref={menu} role="menu" aria-label={t('page.menu')} className="editor-menu po-menu" onKeyDown={onMenuKey}>
           {sub ? (
-            <BackgroundItems value={typeof page.background === 'string' && BACKGROUNDS.includes(page.background as never) ? page.background : null} onPick={(b) => pick(() => onBackground(b))()} paper={effectivePaper(page.paper)} onPaper={pdf ? undefined : (p) => pick(() => onPaper(p))()} onCustom={(h) => pick(() => onCustom(h))()} />
+            <BackgroundItems pdf={pdf} value={typeof page.background === 'string' && BACKGROUNDS.includes(page.background as never) ? page.background : null} onPick={(b) => pick(() => onBackground(b))()} paper={effectivePaper(page.paper)} onPaper={pdf ? undefined : (p) => pick(() => onPaper(p))()} onCustom={(h) => pick(() => onCustom(h))()} />
           ) : (
             <>
               <button type="button" role="menuitem" className="editor-menu-item" onClick={pick(onDuplicate)}>
@@ -240,7 +242,7 @@ function Item({ images, page, index, total, current, picked, drop, conflict, foc
               <button type="button" role="menuitem" className="editor-menu-item" aria-disabled={total < 2} onClick={pick(() => total > 1 && onDelete())}>
                 {t('page.delete')}
               </button>
-              <button type="button" role="menuitem" className="editor-menu-item" aria-haspopup="menu" aria-disabled={pdf} onClick={() => !pdf && setSub(true)}>
+              <button type="button" role="menuitem" className="editor-menu-item" aria-haspopup="menu" aria-disabled={pdf && !papers} onClick={() => (!pdf || papers) && setSub(true)}>
                 {t('page.changeBackground')}
               </button>
               <button type="button" role="menuitem" className="editor-menu-item" aria-disabled={w === h || pdf} onClick={pick(() => w !== h && !pdf && onOrientation(portrait ? 'landscape' : 'portrait'))}>
