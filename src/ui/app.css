@@ -4917,3 +4917,23 @@ input[type='range'] {
   font-weight: var(--typography-title-font-weight);
   line-height: var(--typography-title-line-height);
 }
+
+/* Epic 68: new-version mark and comments. */
+.market-new {
+  font-weight: 700;
+}
+
+.market-comments ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.market-comments ul ul {
+  padding-inline-start: 24px;
+}
+
+.market-comment-body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

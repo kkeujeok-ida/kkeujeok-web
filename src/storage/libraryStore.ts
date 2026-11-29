@@ -65,6 +65,13 @@ export function createLibraryStore(ndb: Db) {
         pending: [...l.pending.filter((p) => p !== record.productId), record.productId],
         removed: l.removed.filter((p) => p !== record.productId),
       })),
+    /** Like `add`, but only while the product is still here: a removal wins over an update. */
+    update: (record: LibraryRecord, sub: string) =>
+      modify(sub, (l) =>
+        l.records.some((r) => r.productId === record.productId)
+          ? { ...l, records: l.records.map((r) => (r.productId === record.productId ? record : r)), pending: [...l.pending.filter((p) => p !== record.productId), record.productId] }
+          : null,
+      ),
     /** Drops the record at once and queues its removal from Drive. */
     remove: (productId: string, sub: string) =>
       modify(sub, (l) => ({

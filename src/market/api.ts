@@ -32,6 +32,15 @@ export interface MarketApi {
   myProducts(cursor?: string): Promise<{ items: Product[]; nextCursor: string | null }>
   update(productId: string, patch: ProductPatch): Promise<Product>
   remove(productId: string): Promise<void>
+  /** `existing`: the product already had this `uploadId` (200) and nothing changed. */
+  newVersion(productId: string, version: NewVersion): Promise<{ product: Product; existing: boolean }>
+  /** The latest version of each visible product of `ids` (1..100). */
+  versions(ids: string[]): Promise<{ productId: string; version: number }[]>
+  comments(productId: string, cursor?: string): Promise<Page<Comment> & { role: CommentRole }>
+  /** A reply with `parentId`. */
+  addComment(productId: string, body: string, parentId?: string): Promise<void>
+  deleteComment(commentId: string): Promise<void>
+  reportComment(commentId: string, report: { reason: ReportReason; description: string }): Promise<void>
   /** The four rows of the main screen. */
   market(): Promise<MarketMain>
   /** A page of visible products; a cursor belongs to its `kind`, `q` and `sort`. */
@@ -50,6 +59,8 @@ export interface MarketApi {
   adminProduct(productId: string, change: 'hide' | 'unhide' | 'restore' | 'delete'): Promise<void>
   adminReports(cursor?: string): Promise<Page<AdminReport>>
   dismissReport(reportId: string): Promise<void>
+  adminComments(cursor?: string): Promise<Page<AdminComment>>
+  adminDeleteComment(commentId: string): Promise<void>
   adminUsers(cursor?: string): Promise<Page<AdminUser>>
   blockUser(userId: string, on: boolean): Promise<void>
 }
@@ -91,6 +102,46 @@ export interface AdminReport {
   reporter: string | null
   state: 'open' | 'resolved' | 'dismissed'
   createdAt: string
+  /** The last three are null for a product report; `commentBody` is "" once removed. */
+  commentId?: string | null
+  commentBody?: string | null
+  commentAuthor?: string | null
+}
+
+export interface AdminComment {
+  commentId: string
+  parentId: string | null
+  productId: string
+  title: string
+  kind: Card['kind']
+  productStatus: AdminProduct['status']
+  author: string
+  body: string
+  createdAt: string
+}
+
+export type CommentRole = 'uploader' | 'receiver' | 'none'
+
+/** `body` and `author` are null for a deleted comment that still has replies. */
+export interface Comment {
+  commentId: string
+  author: string | null
+  body: string | null
+  createdAt: string
+  mine: boolean
+  byUploader: boolean
+  /** Top-level comments only. */
+  replies?: Comment[]
+}
+
+export interface NewVersion {
+  /** Client-made UUIDv7: the idempotency key of retries. */
+  uploadId: string
+  rightsConfirmed: boolean
+  /** `diary` only. */
+  pages?: DiaryMarks
+  file: Blob
+  fileName: string
 }
 
 export interface AdminUser {
@@ -289,6 +340,34 @@ export function createMarketApi({ baseUrl, identity, timeoutMs = 90_000 }: Env):
     async remove(productId) {
       await call('DELETE', `/v1/products/${encodeURIComponent(productId)}`)
     },
+    async newVersion(productId, { file, fileName, ...meta }) {
+      const form = new FormData()
+      form.append('meta', JSON.stringify(meta))
+      form.append('file', file, fileName)
+      const product = await call('POST', `/v1/products/${encodeURIComponent(productId)}/versions`, form, UPLOAD_TIMEOUT_MS)
+      check(isProduct(product))
+      return { product: product as unknown as Product, existing: product.httpStatus === 200 }
+    },
+    async versions(ids) {
+      const { items } = await call('GET', `/v1/versions?ids=${ids.map(encodeURIComponent).join(',')}`)
+      check(Array.isArray(items) && items.every((i) => typeof i?.productId === 'string' && typeof i.version === 'number'))
+      return items as { productId: string; version: number }[]
+    },
+    async comments(productId, cursor) {
+      const { items, nextCursor, role } = await call('GET', `/v1/products/${encodeURIComponent(productId)}/comments${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`)
+      const is = (c: Comment) => typeof c?.commentId === 'string'
+      check(Array.isArray(items) && items.every((c: Comment) => is(c) && Array.isArray(c.replies) && c.replies.every(is)) && (nextCursor === null || typeof nextCursor === 'string') && ['uploader', 'receiver', 'none'].includes(role as string))
+      return { items: items as Comment[], nextCursor: nextCursor as string | null, role: role as CommentRole }
+    },
+    async addComment(productId, body, parentId) {
+      await call('POST', `/v1/products/${encodeURIComponent(productId)}/comments`, { body, ...(parentId && { parentId }) })
+    },
+    async deleteComment(commentId) {
+      await call('DELETE', `/v1/comments/${encodeURIComponent(commentId)}`)
+    },
+    async reportComment(commentId, report) {
+      await call('POST', `/v1/comments/${encodeURIComponent(commentId)}/reports`, report)
+    },
     async market() {
       // A server from before the diary or icon packs has no `diaries` or `iconpacks`.
       const { popular, latest, brushes, papers, diaries = [], iconpacks = [] } = await call('GET', '/v1/market')
@@ -357,6 +436,10 @@ export function createMarketApi({ baseUrl, identity, timeoutMs = 90_000 }: Env):
     adminReports: (cursor) => page<AdminReport>('/v1/admin/reports', { cursor }, 'reportId'),
     async dismissReport(reportId) {
       await call('POST', `/v1/admin/reports/${encodeURIComponent(reportId)}/dismiss`)
+    },
+    adminComments: (cursor) => page<AdminComment>('/v1/admin/comments', { cursor }, 'commentId'),
+    async adminDeleteComment(commentId) {
+      await call('DELETE', `/v1/admin/comments/${encodeURIComponent(commentId)}`)
     },
     adminUsers: (cursor) => page<AdminUser>('/v1/admin/users', { cursor }, 'userId'),
     async blockUser(userId, on) {

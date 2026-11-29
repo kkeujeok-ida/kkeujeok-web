@@ -9,7 +9,7 @@ import { createLibrarySync } from '../src/library/librarySync'
 import { createMarketApi, type Card } from '../src/market/api'
 import type { MarketIdentity } from '../src/market/identity'
 import { MarketScreen } from '../src/market/MarketScreen'
-import { receiveProduct, type ReceiveDeps } from '../src/market/receive'
+import { latestVersions, receiveProduct, updateOnce, type ReceiveDeps } from '../src/market/receive'
 import { exportBrushFile } from '../src/render/brushFile'
 import { createAssetStore } from '../src/storage/assetStore'
 import { sharedLibrary } from '../src/storage/libraryStore'
@@ -60,7 +60,7 @@ const card = (productId: string, kind: Card['kind']): Card => ({ productId, kind
 const identity: MarketIdentity = { getToken: () => 'h.e30.s', subscribe: () => () => {}, account: () => 'a', signIn: async () => {}, refresh: async () => null, forget: () => {} }
 
 /** A server that has the two products; `sha` overrides the answered hash. */
-async function server(files: Record<string, Uint8Array>, sha?: string) {
+async function server(files: Record<string, Uint8Array>, sha?: string, version = 1) {
   const cards = [card(BRUSH, 'brush'), card(PAPER, 'paper')].map((c) => ({ ...c, version: 1 }))
   const fetch = vi.fn(async (url: string, init: RequestInit) => {
     if (url.startsWith('https://r2/file/')) return new Response(files[url.slice('https://r2/file/'.length)] as BodyInit)
@@ -70,7 +70,7 @@ async function server(files: Record<string, Uint8Array>, sha?: string) {
       path === '/v1/terms' ? { version: 'v', accepted: true }
       : path === '/v1/me' ? { nickname: 'me', blocked: false }
       : path === '/v1/market' ? { popular: [], latest: cards, brushes: [], papers: [] }
-      : path.endsWith('/file') ? { url: `https://r2/file/${id}`, sha256: sha ?? (await sha256Hex(files[id]!)), size: files[id]!.length, version: 1 }
+      : path.endsWith('/file') ? { url: `https://r2/file/${id}`, sha256: sha ?? (await sha256Hex(files[id]!)), size: files[id]!.length, version }
       : { ...cards.find((c) => c.productId === id), description: '', liked: false, photos: [] }
     void init
     return new Response(JSON.stringify(body))
@@ -157,4 +157,45 @@ test('[받기]: a wrong hash saves nothing; then 받는 중, 받음 and the snac
   expect(button().textContent).toBe('받음')
   expect(host.querySelector('.market-notice')!.textContent).toBe('속지 목록에 추가했어요')
   expect(received).toHaveBeenCalled()
+})
+
+test('update: only on a good file; rewrites the same Drive file and keeps unknown keys; a removed item stays removed', async () => {
+  const old = png(4)
+  const next = png(5)
+  await device.adoptAccount('s1', 'a@b.c')
+  const library = sharedLibrary()
+  const record = { productId: PAPER, version: 1, kind: 'paper' as const, name: 'Old', assets: [await sha256Hex(old)], extra: 7 }
+  await assets.put(record.assets[0]!, 'png', old)
+  await library.add(record, 's1')
+  const fake = createFakeDrive()
+  const sync = createLibrarySync({ store: library, drive: fake, device, assets, folderId: async (kid) => `folder-${kid}`, allowed: () => true, online: () => true, account: () => 's1' })
+  await sync.flush()
+  const files = () => [...fake.items.values()].filter((i) => i.appProperties.kkeujeokId === `item:${PAPER}`)
+  const first = files()[0]!.id
+
+  const bad = await server({ [PAPER]: next }, 'f'.repeat(64))
+  await expect(updateOnce(bad.api, record, deps)).rejects.toThrow('invalidFile')
+  expect((await library.read()).records).toEqual([record])
+
+  const { api } = await server({ [PAPER]: next }, undefined, 2)
+  await updateOnce(api, record, deps)
+  const updated = { ...record, version: 2, name: 'T-paper', assets: [await sha256Hex(next)] }
+  expect(await library.read()).toEqual({ records: [updated], pending: [PAPER], removed: [] })
+  await sync.flush()
+  expect(files().map((f) => f.id)).toEqual([first])
+  expect(JSON.parse(new TextDecoder().decode(await fake.downloadFile(first)))).toEqual(updated)
+
+  await library.remove(PAPER, 's1')
+  await updateOnce(api, record, deps)
+  expect((await library.read()).records).toEqual([])
+})
+
+test('new versions: asked in chunks of 100; a failed chunk offers nothing', async () => {
+  const ids = Array.from({ length: 150 }, (_, i) => `p${i}`)
+  const versions = vi.fn(async (chunk: string[]) => {
+    if (chunk.length < 100) throw new Error('asleep')
+    return [{ productId: chunk[0]!, version: 3 }]
+  })
+  expect(await latestVersions({ versions }, ids)).toEqual({ p0: 3 })
+  expect(versions.mock.calls.map(([c]) => c.length)).toEqual([100, 50])
 })

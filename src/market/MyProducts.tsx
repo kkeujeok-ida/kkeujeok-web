@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type Reac
 import { fmt, useI18n } from '../i18n'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { MarketError, type MarketApi, type Product } from './api'
+import { Comments } from './Comments'
 import { Counts } from './Counts'
 import type { MarketIdentity } from './identity'
 import { uploadErrorKey, UploadDialog } from './UploadDialog'
@@ -34,7 +35,7 @@ export function MyProducts({ api, identity, heading, notify, onSignedOut, onStal
   /** `more`: the failure was a next page, so the shown ones stay as they are. */
   const [failed, setFailed] = useState<{ code: string; more: boolean } | null>(null)
   const [broken, setBroken] = useState(false)
-  const [open, setOpen] = useState<{ id: string; editing: boolean } | null>(null)
+  const [open, setOpen] = useState<{ id: string; editing: false | 'info' | 'file' } | null>(null)
   const count = useRef(0)
   count.current = list?.items.length ?? 0
   const cards = useRef(new Map<string, HTMLButtonElement>())
@@ -190,7 +191,10 @@ export function MyProducts({ api, identity, heading, notify, onSignedOut, onStal
           alt={(n) => alt(product, n)}
           retryPhotos={retryPhotos}
           onBroken={() => setBroken(true)}
-          onEdit={() => setOpen({ id: product.productId, editing: true })}
+          identity={identity}
+          notify={notify}
+          comments={!!me && !me.blocked && product.status === 'public'}
+          onEdit={(editing) => setOpen({ id: product.productId, editing })}
           onClose={close}
           onDeleted={() => drop(product.productId, t('market.mine.deleted'))}
           onGone={() => gone(product.productId)}
@@ -204,12 +208,13 @@ export function MyProducts({ api, identity, heading, notify, onSignedOut, onStal
           edit={{
             product,
             history: POPUP_HISTORY,
-            onSaved: (saved) => {
+            file: open!.editing === 'file',
+            onSaved: (saved, unapplied) => {
               seq.current++ // a list asked for before the save would bring the old one back
               setBusy(false)
               setList((l) => l && { ...l, items: l.items.map((p) => (p.productId === saved.productId ? saved : p)) })
               close()
-              notify(t('market.mine.saved'))
+              notify(t(open!.editing !== 'file' ? 'market.mine.saved' : unapplied ? 'market.upload.unapplied' : 'market.mine.replaced'))
               void api.me().then((m) => alive.current && setMe(m), () => {})
             },
             onGone: () => gone(product.productId),
@@ -253,7 +258,11 @@ interface DetailProps {
   alt: (n: number) => string
   retryPhotos: ReactNode
   onBroken: () => void
-  onEdit: () => void
+  identity: MarketIdentity
+  notify: (text: string) => void
+  /** The product is visible, so it has a comment section. */
+  comments: boolean
+  onEdit: (what: 'info' | 'file') => void
   onClose: () => void
   onDeleted: () => void
   onGone: () => void
@@ -262,7 +271,7 @@ interface DetailProps {
 }
 
 // Modal, focus trapped; ×, outside click, Esc and back close it.
-function Detail({ product, api, blocked, alt, retryPhotos, onBroken, onEdit, onClose, onDeleted, onGone, onFail }: DetailProps) {
+function Detail({ product, api, identity, notify, comments, blocked, alt, retryPhotos, onBroken, onEdit, onClose, onDeleted, onGone, onFail }: DetailProps) {
   const { t } = useI18n()
   const [asking, setAsking] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -271,6 +280,8 @@ function Detail({ product, api, blocked, alt, retryPhotos, onBroken, onEdit, onC
   const x = useRef<HTMLButtonElement>(null)
   const remove = useRef<HTMLButtonElement>(null)
   const alive = useRef(true)
+  /** Closes the dialog the comments have open. */
+  const sub = useRef<(() => void) | null>(null)
   useEffect(() => {
     alive.current = true
     x.current?.focus()
@@ -278,7 +289,11 @@ function Detail({ product, api, blocked, alt, retryPhotos, onBroken, onEdit, onC
   }, [])
   useEffect(() => {
     // A delete on the way keeps the popup, so that its answer is not lost.
-    const onPop = () => (busy ? window.history.pushState(POPUP_HISTORY, '') : onClose())
+    const onPop = () => {
+      if (!busy && !sub.current) return onClose()
+      window.history.pushState(POPUP_HISTORY, '')
+      sub.current?.()
+    }
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
   })
@@ -308,7 +323,7 @@ function Detail({ product, api, blocked, alt, retryPhotos, onBroken, onEdit, onC
       e.preventDefault()
       onClose()
     } else if (e.key === 'Tab') {
-      const items = [...box.current!.querySelectorAll<HTMLElement>('button')]
+      const items = [...box.current!.querySelectorAll<HTMLElement>('button, textarea:not(:disabled)')]
       const [from, to] = e.shiftKey ? [items[0], items.at(-1)] : [items.at(-1), items[0]]
       if (document.activeElement !== from) return
       e.preventDefault()
@@ -348,13 +363,17 @@ function Detail({ product, api, blocked, alt, retryPhotos, onBroken, onEdit, onC
               {product.description && <p>{product.description}</p>}
               {blocked && <p id="market-edit-blocked">{t('market.mine.blocked')}</p>}
               <div className="market-choices">
-                <button type="button" className="btn btn-outlined market-edit" aria-disabled={blocked} aria-describedby={blocked ? 'market-edit-blocked' : undefined} onClick={() => !blocked && onEdit()}>
+                <button type="button" className="btn btn-outlined market-edit" aria-disabled={blocked} aria-describedby={blocked ? 'market-edit-blocked' : undefined} onClick={() => !blocked && onEdit('info')}>
                   {t('market.mine.edit')}
+                </button>
+                <button type="button" className="btn btn-outlined market-replace" aria-disabled={blocked} aria-describedby={blocked ? 'market-edit-blocked' : undefined} onClick={() => !blocked && onEdit('file')}>
+                  {t('market.mine.replace')}
                 </button>
                 <button ref={remove} type="button" className="btn btn-outlined market-delete" onClick={() => setAsking(true)}>
                   {t('market.mine.delete')}
                 </button>
               </div>
+              {comments && <Comments api={api} identity={identity} productId={product.productId} blocked={blocked} notify={notify} onGone={onGone} onLeave={(code) => void onFail(code)} back={sub} />}
             </div>
           </div>
         </div>

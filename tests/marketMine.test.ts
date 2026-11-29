@@ -216,3 +216,28 @@ test('an edit refused with badRequest keeps the input and reads the list again',
   expect($<HTMLInputElement>('.market-title-input').value).toBe('New')
   expect(fetch.mock.calls.filter((c) => c[0].endsWith('/v1/me/products'))).toHaveLength(2)
 })
+
+test('replace file: the picked file and one uploadId go out again after a failure', async () => {
+  const fetch = server({
+    'GET /v1/me': [me()],
+    'GET /v1/me/products': [page([product('a', { kind: 'paper', status: 'hidden' })])],
+    'POST /v1/products/a/versions': [refused(507, 'serviceFull'), [201, product('a', { kind: 'paper', status: 'hidden' })]],
+  })
+  await mount()
+  await click(cards()[0]!)
+  await click($('.market-replace'))
+  expect($('.market-title-input')).toBeNull()
+  const file = $<HTMLInputElement>('.market-file')
+  Object.defineProperty(file, 'files', { configurable: true, value: [new File([PNG], 'n.png', { type: 'image/png' })] })
+  await act(async () => void file.dispatchEvent(new Event('change', { bubbles: true })))
+  await wait()
+  await click($('.market-popup input[type="checkbox"]'))
+  const submit = () => $<HTMLButtonElement>('.market-popup [type="submit"]')
+  await click(submit())
+  await click(submit())
+  const metas = fetch.mock.calls.filter(([, i]) => i.method === 'POST').map(([, i]) => JSON.parse((i.body as FormData).get('meta') as string))
+  expect(metas).toHaveLength(2)
+  expect(metas[1]).toEqual(metas[0])
+  expect(metas[0]).toEqual({ uploadId: expect.any(String), rightsConfirmed: true })
+  expect(host.textContent).toContain('새 버전을 올렸어요')
+})

@@ -41,9 +41,9 @@ const TRIM = new RegExp(`^${EDGE}|${EDGE}$`, 'g')
 const NICKNAME = /^[\p{L}\p{Nd}_-]{2,20}$/u
 const FILLER = /[\u115f\u1160\u3164\uffa0]/
 
-/** `market.text`: title, description and nickname; `value` is the stored form. */
-export function marketText(i: { fn: 'title' | 'description' | 'nickname'; value: unknown }) {
-  const error = i.fn === 'title' ? ('badTitle' as const) : i.fn === 'description' ? ('badDescription' as const) : ('badNickname' as const)
+/** `market.text`: title, description, nickname and comment; `value` is the stored form. */
+export function marketText(i: { fn: 'title' | 'description' | 'nickname' | 'comment'; value: unknown }) {
+  const error = ({ title: 'badTitle', description: 'badDescription', nickname: 'badNickname', comment: 'badComment' } as const)[i.fn]
   if (typeof i.value !== 'string') return fail(error)
   if (i.fn === 'title') {
     const value = i.value.replace(TRIM, '')
@@ -53,6 +53,11 @@ export function marketText(i: { fn: 'title' | 'description' | 'nickname'; value:
   if (i.fn === 'description') {
     const value = i.value
     return [...value].length <= 1000 && !CONTROL.test(value.replace(/[\t\n\r]/g, '')) ? { ok: true as const, value } : fail(error)
+  }
+  if (i.fn === 'comment') {
+    const value = i.value.replace(TRIM, '')
+    const n = [...value].length
+    return n >= 1 && n <= 500 && !CONTROL.test(value.replace(/[\t\n\r]/g, '')) ? { ok: true as const, value } : fail(error)
   }
   const value = i.value.normalize('NFC')
   return NICKNAME.test(value) && !FILLER.test(value) ? { ok: true as const, value, key: libraryKey(value) } : fail(error)

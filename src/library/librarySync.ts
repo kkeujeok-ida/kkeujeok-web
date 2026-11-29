@@ -55,9 +55,10 @@ export function createLibrarySync(d: LibrarySyncDeps) {
   }
 
   /** A diary's PDF can pass the simple upload's limit. */
-  async function upload(metadata: Record<string, unknown>, bytes: Uint8Array) {
-    if (bytes.length + JSON.stringify(metadata).length <= SIMPLE_MAX) return void (await drive.uploadSimple({ metadata, bytes }))
-    const uri = await drive.startResumable({ metadata, size: bytes.length })
+  async function upload(metadata: Record<string, unknown>, bytes: Uint8Array, fileId?: string) {
+    const target = { metadata, ...(fileId && { fileId }) }
+    if (bytes.length + JSON.stringify(metadata).length <= SIMPLE_MAX) return void (await drive.uploadSimple({ ...target, bytes }))
+    const uri = await drive.startResumable({ ...target, size: bytes.length })
     for (let offset = 0; ; ) {
       const r = await drive.putResumable(uri, bytes.length, offset, bytes.subarray(offset, offset + RESUMABLE_CHUNK))
       if (r.file) return
@@ -115,8 +116,10 @@ export function createLibrarySync(d: LibrarySyncDeps) {
     // An older record on Drive does not stand for a newer one here.
     if (!found.some((f) => f.version >= record.version)) {
       if (!(await may(sub)) || !(await store.read()).pending.includes(id)) return false
-      const metadata = { name: `${id}.json`, mimeType: 'application/json', parents: [folder], appProperties: { kkeujeokId: kid } }
-      await upload(metadata, new TextEncoder().encode(JSON.stringify(record)))
+      // An updated record rewrites its file; an update of a file never carries `parents`.
+      const old = found.length ? marketRecordDuplicates({ items: found }).keep : undefined
+      const metadata = { name: `${id}.json`, mimeType: 'application/json', ...(!old && { parents: [folder] }), appProperties: { kkeujeokId: kid } }
+      await upload(metadata, new TextEncoder().encode(JSON.stringify(record)), old)
       found = await records(kid, id)
     }
     if (found.length > 1) {

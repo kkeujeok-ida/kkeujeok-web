@@ -26,7 +26,10 @@ export interface Edit {
   product: Product
   /** The history entry to restore when back is refused. */
   history: object
-  onSaved: (product: Product) => void
+  /** `unapplied`: an earlier send of a new file had been published, so the later changes are not in it. */
+  onSaved: (product: Product, unapplied?: boolean) => void
+  /** Replaces the product's file (a new version) instead of editing title, description and photos. */
+  file?: boolean
   /** The product is no longer there. */
   onGone: () => void
   /** `badRequest`: the product may have changed since the list was read (a stale `photoId`). */
@@ -92,7 +95,8 @@ interface Props {
 
 export function UploadDialog({ api, identity, edit, onDone, onClose }: Props) {
   const { t } = useI18n()
-  const [kind, setKind] = useState<Kind>('brush')
+  const replacing = !!edit?.file
+  const [kind, setKind] = useState<Kind>(() => (edit?.file ? edit.product.kind : 'brush'))
   const [presets] = useState(() => sharedBrushPresets().read())
   /** The chosen preset id, image hash or `file`; `item` is its checked bytes. */
   const [choice, setChoice] = useState('')
@@ -126,7 +130,7 @@ export function UploadDialog({ api, identity, edit, onDone, onClose }: Props) {
   const alive = useRef(true)
   useEffect(() => {
     alive.current = true
-    box.current?.querySelector<HTMLInputElement>('input:checked, .market-title-input')?.focus()
+    box.current?.querySelector<HTMLElement>('input:checked, .market-title-input, input[name="market-item"], .market-pick-file')?.focus()
     return () => void (alive.current = false)
   }, [])
   const token = useSyncExternalStore(identity.subscribe, identity.getToken)
@@ -141,7 +145,9 @@ export function UploadDialog({ api, identity, edit, onDone, onClose }: Props) {
   const entered = choice !== '' || title !== '' || description !== '' || photos.length > 0
   const snapshot = [kind, choice, item, title, description, photos, marks]
   const kept = !!saved && !rights && shrinking === 0 && saved.every((v, i) => v === snapshot[i])
-  const dirty = before
+  const dirty = replacing
+    ? choice !== '' || rights
+    : before
     ? title !== before.title || description !== before.description || photosChanged || shrinking > 0
     : !kept && (entered || shrinking > 0 || rights)
 
@@ -266,10 +272,11 @@ export function UploadDialog({ api, identity, edit, onDone, onClose }: Props) {
     }
   }
 
-  const ready = title.trim() !== '' && photos.length > 0 && shrinking === 0 && (before ? dirty : item !== null && rights)
+  const ready = replacing ? item !== null && rights : title.trim() !== '' && photos.length > 0 && shrinking === 0 && (before ? dirty : item !== null && rights)
   async function publish() {
     if (!ready || busy) return
-    const name = marketText({ fn: 'title', value: title })
+    // A new file sends no title: any stored one passes.
+    const name = marketText({ fn: 'title', value: replacing ? before!.title : title })
     if (!name.ok) return setError({ code: name.error })
     const text = marketText({ fn: 'description', value: description })
     if (!text.ok) return setError({ code: text.error })
@@ -278,7 +285,7 @@ export function UploadDialog({ api, identity, edit, onDone, onClose }: Props) {
       ...(text.value !== before?.description && { description: text.value }),
       ...(photosChanged && { photos: photos.map((p) => p.blob ?? p.id) }),
     }
-    if (before && Object.keys(patch).length === 0) return close() // only spaces around the title
+    if (!replacing && before && Object.keys(patch).length === 0) return close() // only spaces around the title
     const sending = [kind, item?.file, marks, name.value, text.value, ...photos.map((p) => p.blob)]
     const first = (firstSent.current ??= sending)
     const changed = first.length !== sending.length || first.some((v, i) => v !== sending[i])
@@ -286,6 +293,11 @@ export function UploadDialog({ api, identity, edit, onDone, onClose }: Props) {
     setBusy(true)
     setError(null)
     try {
+      if (edit?.file) {
+        const { product, existing } = await api.newVersion(edit.product.productId, { uploadId: productId.current, rightsConfirmed: rights, file: item!.file, fileName: item!.fileName, ...(kind === 'diary' && { pages: marks }) })
+        if (alive.current) edit.onSaved(product, existing && changed)
+        return
+      }
       if (edit) {
         const saved = await api.update(edit.product.productId, patch)
         if (alive.current) edit.onSaved(saved)
@@ -358,7 +370,7 @@ export function UploadDialog({ api, identity, edit, onDone, onClose }: Props) {
         <form ref={box} className="market-popup" role="dialog" aria-modal="true" aria-labelledby="market-upload-title" onSubmit={(e) => (e.preventDefault(), void publish())} onChange={() => void (touched.current = true)}>
           <div className="market-popup-head">
             <h2 id="market-upload-title" className="dialog-title">
-              {t(edit ? 'market.mine.edit' : 'market.upload')}
+              {t(replacing ? 'market.mine.replace' : edit ? 'market.mine.edit' : 'market.upload')}
             </h2>
             <button type="button" className="btn btn-icon" aria-label={t('market.upload.close')} onClick={requestClose}>
               <span aria-hidden="true">×</span>
@@ -366,7 +378,6 @@ export function UploadDialog({ api, identity, edit, onDone, onClose }: Props) {
           </div>
           <fieldset className="market-fields" disabled={busy}>
             {!edit && (
-              <>
                 <fieldset>
                   <legend>{t('market.upload.kind')}</legend>
                   <div className="market-choices">
@@ -378,6 +389,9 @@ export function UploadDialog({ api, identity, edit, onDone, onClose }: Props) {
                     ))}
                   </div>
                 </fieldset>
+            )}
+            {(!edit || replacing) && (
+              <>
                 <fieldset>
                   <legend>{t('market.upload.item')}</legend>
                   <div className="market-choices">
@@ -409,7 +423,7 @@ export function UploadDialog({ api, identity, edit, onDone, onClose }: Props) {
                         e.target.value = ''
                       }}
                     />
-                    <button type="button" className="btn btn-outlined" onClick={() => fileInput.current?.click()}>
+                    <button type="button" className="btn btn-outlined market-pick-file" onClick={() => fileInput.current?.click()}>
                       {t('market.upload.pickFile')}
                     </button>
                   </div>
@@ -422,6 +436,8 @@ export function UploadDialog({ api, identity, edit, onDone, onClose }: Props) {
                 {kind === 'diary' && item?.pageCount && <DiaryPages file={item.file} pageCount={item.pageCount} marks={marks} onChange={(next) => (setMarks(next), setError(null))} />}
               </>
             )}
+            {!replacing && (
+              <>
             <label className="field">
               <span>{t('market.upload.name')}</span>
               <input className="field-input market-title-input" value={title} required autoComplete="off" onChange={(e) => (setTitle(e.target.value), setError(null))} />
@@ -477,7 +493,9 @@ export function UploadDialog({ api, identity, edit, onDone, onClose }: Props) {
                 {photoError && <div className="dialog-error">{t(uploadErrorKey(photoError))}</div>}
               </div>
             </fieldset>
-            {!edit && (
+              </>
+            )}
+            {(!edit || replacing) && (
               <label className="market-choice">
                 <input type="checkbox" checked={rights} onChange={(e) => (setRights(e.target.checked), setError(null))} />
                 {t('market.upload.rights')}
@@ -487,13 +505,13 @@ export function UploadDialog({ api, identity, edit, onDone, onClose }: Props) {
           <div role="alert" className="dialog-error">
             {error &&
               (error.code !== 'signedOut' || needsSignIn) &&
-              (error.field === 'photos' ? fmt(t('market.upload.photoError'), { message: t(uploadErrorKey(error.code)) }) : (edit && error.code === 'rateLimited' ? t('market.error.rateLimited') : words({ error: error.code, index: error.index, reason: error.reason })))}
+              (error.field === 'photos' ? fmt(t('market.upload.photoError'), { message: t(uploadErrorKey(error.code)) }) : (edit && !replacing && error.code === 'rateLimited' ? t('market.error.rateLimited') : words({ error: error.code, index: error.index, reason: error.reason })))}
           </div>
           {needsSignIn && <SignInButton identity={identity} />}
           <div role="status">
             {busy && (
               <>
-                {t(edit ? 'market.mine.saving' : 'market.upload.publishing')} <progress aria-label={t(edit ? 'market.mine.saving' : 'market.upload.publishing')} />
+                {t(edit && !replacing ? 'market.mine.saving' : 'market.upload.publishing')} <progress aria-label={t(edit && !replacing ? 'market.mine.saving' : 'market.upload.publishing')} />
               </>
             )}
           </div>
@@ -511,13 +529,13 @@ export function UploadDialog({ api, identity, edit, onDone, onClose }: Props) {
             </div>
           )}
           <button ref={submitButton} type="submit" className="btn btn-primary" aria-disabled={!ready || busy} aria-busy={busy}>
-            {t(edit ? 'folder.save' : 'market.upload.publish')}
+            {t(replacing ? 'market.mine.replace' : edit ? 'folder.save' : 'market.upload.publish')}
           </button>
         </form>
       </div>
       {asking && (
         <ConfirmDialog
-          body={t(busy ? (edit ? 'market.mine.discardBusy' : 'market.upload.discardBusy') : 'market.upload.discard')}
+          body={t(busy ? (edit && !replacing ? 'market.mine.discardBusy' : 'market.upload.discardBusy') : 'market.upload.discard')}
           confirmLabel={t('market.upload.close')}
           cancelLabel={t('market.upload.keep')}
           onConfirm={close}

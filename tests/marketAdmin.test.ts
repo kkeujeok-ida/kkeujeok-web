@@ -185,3 +185,22 @@ test('users: block and unblock', async () => {
   expect(sent.filter((s) => !s.startsWith('GET'))).toEqual(['PUT /v1/admin/users/42/block', 'DELETE /v1/admin/users/42/block'])
   expect(rowButtons(0)).toEqual(['차단'])
 })
+
+test('comments: a comment report offers to delete the comment, not the product; the comments menu lists and deletes', async () => {
+  const sent = server({
+    'GET /v1/admin/reports': [page([{ ...report('1'), commentId: 'c1', commentBody: 'rude', commentAuthor: 'kim' }])],
+    'GET /v1/admin/comments': [page([{ commentId: 'c2', parentId: null, productId: 'p', title: 'Chalk', kind: 'brush', productStatus: 'public', author: 'lee', body: 'nice', createdAt: '2026-11-29T00:00:00Z' }])],
+    'DELETE /v1/admin/comments/c2': [[204]],
+  })
+  await mount()
+  await click(button('신고'))
+  expect(rows()[0]!.textContent).toContain('rude')
+  expect(rows()[0]!.textContent).toContain('kim')
+  expect(rowButtons(0)).toEqual(['댓글 삭제', '상품 숨김', '무시'])
+  await click(button('댓글'))
+  expect(rows()[0]!.textContent).toContain('niceleeChalk')
+  await click(button('댓글 삭제'))
+  expect(sent).not.toContain('DELETE /v1/admin/comments/c2')
+  await click([...host.querySelectorAll('[role="dialog"] button')].at(-1)!)
+  expect(sent).toContain('DELETE /v1/admin/comments/c2')
+})

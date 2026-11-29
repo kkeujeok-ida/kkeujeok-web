@@ -41,8 +41,11 @@ function marksOf(v: unknown): DiaryMarks {
   return { cover: cover as number | null, papers: papers as number[] }
 }
 
-/** Saves nothing unless the file passes the SHA-256 and the upload check. Rejects with a [MarketError]. */
-export async function receiveProduct(api: MarketApi, card: Card, d: ReceiveDeps): Promise<LibraryRecord> {
+/** The record keys that come from the file; an update replaces them all and keeps every other key. */
+const CONTENT_KEYS = ['assets', 'tool', 'brush', 'icon', 'icons', 'pageCount', 'cover', 'papers']
+
+/** Saves nothing unless the file passes the SHA-256 and the upload check. Rejects with a [MarketError]. With `old`, an update of that record. */
+export async function receiveProduct(api: MarketApi, card: Pick<Card, 'productId' | 'kind' | 'title'>, d: ReceiveDeps, old?: LibraryRecord): Promise<LibraryRecord> {
   // A sign-out or switch during the download must not write the data back.
   const sub = d.account()?.sub
   const sameAccount = () => {
@@ -84,6 +87,7 @@ export async function receiveProduct(api: MarketApi, card: Card, d: ReceiveDeps)
     files.push([file.sha256, bytes[0] === 0xff ? 'jpg' : 'png', bytes])
     record = { ...head, assets: [file.sha256] }
   }
+  if (old) record = { ...Object.fromEntries(Object.entries(old).filter(([k]) => !CONTENT_KEYS.includes(k))), ...(record as object) }
   if (!isLibraryRecord(record)) throw new MarketError('invalidFile')
 
   try {
@@ -93,12 +97,13 @@ export async function receiveProduct(api: MarketApi, card: Card, d: ReceiveDeps)
       sameAccount()
       await d.assets.put(hash, ext, b)
     }
-    await d.library.add(record, sameAccount().sub)
+    // `update`: an item removed during the download stays removed.
+    await d.library[old ? 'update' : 'add'](record, sameAccount().sub)
   } catch {
     throw new MarketError('storeFailed')
   }
   // A brush turned off before starts enabled again.
-  if (brush) turnTool(card.productId, false)
+  if (brush && !old) turnTool(card.productId, false)
   d.received()
   return record
 }
@@ -107,11 +112,33 @@ export async function receiveProduct(api: MarketApi, card: Card, d: ReceiveDeps)
 const inFlight = new Map<string, Promise<LibraryRecord>>()
 export const receiving = (productId: string) => inFlight.get(productId)
 
-export function receiveOnce(api: MarketApi, card: Card, d: ReceiveDeps): Promise<LibraryRecord> {
-  let p = inFlight.get(card.productId)
+function once(productId: string, run: () => Promise<LibraryRecord>): Promise<LibraryRecord> {
+  let p = inFlight.get(productId)
   if (!p) {
-    p = receiveProduct(api, card, d).finally(() => void inFlight.delete(card.productId))
-    inFlight.set(card.productId, p)
+    p = run().finally(() => void inFlight.delete(productId))
+    inFlight.set(productId, p)
   }
   return p
 }
+export const receiveOnce = (api: MarketApi, card: Card, d: ReceiveDeps) => once(card.productId, () => receiveProduct(api, card, d))
+/** A receive of the same product again, under its current title. */
+export const updateOnce = (api: MarketApi, record: LibraryRecord, d: ReceiveDeps) =>
+  once(record.productId, async () => {
+    const { title } = await api.detail(record.productId)
+    return receiveProduct(api, { productId: record.productId, kind: record.kind, title }, d, record)
+  })
+
+/** The server's latest version per product; a failed request or an absent product offers nothing. */
+export async function latestVersions(api: Pick<MarketApi, 'versions'>, ids: string[]): Promise<Record<string, number>> {
+  const out: Record<string, number> = {}
+  for (let i = 0; i < ids.length; i += 100) {
+    try {
+      for (const v of await api.versions(ids.slice(i, i + 100))) out[v.productId] = v.version
+    } catch {
+      // the items keep working
+    }
+  }
+  return out
+}
+
+export const receiveErrorKey = (code: string) => (code === 'offline' ? 'market.offline' : code === 'invalidFile' ? 'market.receive.invalid' : code === 'notFound' ? 'market.error.notFound' : 'market.failed')

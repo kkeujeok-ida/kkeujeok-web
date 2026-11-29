@@ -1,7 +1,9 @@
 // Story 66.4: report a product (spec/market.md POST /v1/products/{productId}/reports).
 import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { useI18n, type Key } from '../i18n'
-import { MarketError, type MarketApi, type ReportReason } from './api'
+import { MarketError, type ReportReason } from './api'
+import type { MarketIdentity } from './identity'
+import { SignInButton } from './SignInButton'
 
 const REASONS: ReportReason[] = ['copyright', 'inappropriate', 'spam', 'other']
 const MAX_DESCRIPTION = 1000
@@ -9,11 +11,13 @@ const ERRORS: Record<string, Key> = {
   rateLimited: 'market.error.rateLimited',
   badDescription: 'market.error.badDescription',
   offline: 'market.offline',
+  signedOut: 'market.signInAgain',
 }
 
 interface Props {
-  api: MarketApi
-  productId: string
+  send: (report: { reason: ReportReason; description: string }) => Promise<void>
+  /** Given: an expired login offers sign-in here and the input stays. */
+  identity?: MarketIdentity
   notify: (text: string) => void
   /** True: the error is the popup's to handle (gone, signed out, terms, account). */
   onRefused: (code: string) => boolean
@@ -23,7 +27,7 @@ interface Props {
 }
 
 // Modal, focus trapped; Cancel and Esc close it, except while sending. The input stays through every error.
-export function ReportDialog({ api, productId, notify, onRefused, onClose, sending }: Props) {
+export function ReportDialog({ send, identity, notify, onRefused, onClose, sending }: Props) {
   const { t } = useI18n()
   const [reason, setReason] = useState<ReportReason | null>(null)
   const [description, setDescription] = useState('')
@@ -44,7 +48,7 @@ export function ReportDialog({ api, productId, notify, onRefused, onClose, sendi
     sending.current = true
     setError('')
     try {
-      await api.report(productId, { reason, description })
+      await send({ reason, description })
       sending.current = false
       notify(t('market.report.received'))
       if (alive.current) onClose()
@@ -102,6 +106,7 @@ export function ReportDialog({ api, productId, notify, onRefused, onClose, sendi
         <div aria-live="polite" className="dialog-error">
           {error && t(ERRORS[error] ?? 'market.failed')}
         </div>
+        {error === 'signedOut' && identity && <SignInButton identity={identity} />}
         <div className="dialog-actions">
           <button type="button" className="btn" aria-disabled={busy} onClick={() => !busy && onClose()}>
             {t('library.cancel')}

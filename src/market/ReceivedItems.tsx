@@ -15,7 +15,8 @@ import { parseToolIcon } from '../model/toolIcon'
 import { iconText } from '../model/userIcon'
 import { IconPreview } from '../ui/library/ToolIconShapes'
 import { POPUP_HISTORY } from './MyProducts'
-import type { ReceiveDeps } from './receive'
+import { MarketError, type MarketApi } from './api'
+import { latestVersions, receiveErrorKey, updateOnce, type ReceiveDeps } from './receive'
 
 /** The cover page (else the first) of a received diary, read from this browser. */
 function DiaryPicture({ record, asset, alt }: { record: LibraryRecord; asset: ReceiveDeps['asset']; alt: string }) {
@@ -52,12 +53,14 @@ function Picture({ record, images, asset, alt }: { record: LibraryRecord; images
 
 interface Props {
   receive: ReceiveDeps
+  /** Absent until the market is ready: no version check, the list works without it. */
+  api?: MarketApi | undefined
   /** Takes the focus when the card that had it is gone. */
   heading: RefObject<HTMLElement | null>
   notify: (text: string) => void
 }
 
-export function ReceivedItems({ receive, heading, notify }: Props) {
+export function ReceivedItems({ receive, api, heading, notify }: Props) {
   const { t } = useI18n()
   const records = useLibraryRecords()
   const { images, asset } = receive
@@ -68,6 +71,29 @@ export function ReceivedItems({ receive, heading, notify }: Props) {
   const cards = useRef(new Map<string, HTMLButtonElement>())
   const creating = useRef(false)
   const record = records.find((r) => r.productId === open)
+  const [latest, setLatest] = useState<Record<string, number>>({})
+  const ids = records.map((r) => r.productId).join()
+  useEffect(() => {
+    if (!api || !ids) return
+    let live = true
+    void latestVersions(api, ids.split(',')).then((v) => live && setLatest(v))
+    return () => void (live = false)
+  }, [api, ids])
+  const newer = (r: LibraryRecord) => !!api && latest[r.productId]! > r.version
+
+  /** Resolves with the error code, or ''. */
+  async function update(r: LibraryRecord) {
+    try {
+      await updateOnce(api!, r, receive)
+      notify(t('market.updated'))
+      return ''
+    } catch (e) {
+      const code = e instanceof MarketError ? e.code : 'failed'
+      if (code === 'notFound') setLatest(({ [r.productId]: _gone, ...rest }) => rest)
+      notify(t(receiveErrorKey(code)))
+      return code
+    }
+  }
 
   const close = () => {
     if (window.history.state?.marketPopup) window.history.back()
@@ -128,7 +154,7 @@ export function ReceivedItems({ receive, heading, notify }: Props) {
                 ref={(el) => void (el ? cards.current.set(r.productId, el) : cards.current.delete(r.productId))}
                 type="button"
                 className="market-card"
-                aria-label={`${r.name}, ${t(`market.upload.kind.${r.kind}`)}`}
+                aria-label={[r.name, t(`market.upload.kind.${r.kind}`), ...(newer(r) ? [t('market.newVersion')] : [])].join(', ')}
                 onClick={() => {
                   window.history.pushState(POPUP_HISTORY, '')
                   setOpen(r.productId)
@@ -137,21 +163,24 @@ export function ReceivedItems({ receive, heading, notify }: Props) {
                 <Picture record={r} images={images} asset={asset} alt="" />
                 <span className="market-card-title">{r.name}</span>
                 <span className="market-card-meta">{t(`market.upload.kind.${r.kind}`)}</span>
+                {newer(r) && <span className="market-new">{t('market.newVersion')}</span>}
               </button>
             </li>
           ))}
         </ul>
       )}
-      {record && <Popup key={record.productId} record={record} images={images} asset={asset} onNewNote={() => newNote(record)} onClose={close} onRemove={() => void remove(record)} />}
+      {record && <Popup key={record.productId} record={record} images={images} asset={asset} onNewNote={() => newNote(record)} onUpdate={newer(record) ? () => update(record) : undefined} onClose={close} onRemove={() => void remove(record)} />}
     </section>
   )
 }
 
 // Modal, focus trapped; ×, outside click, Esc and back close it.
-function Popup({ record, images, asset, onNewNote, onClose, onRemove }: { record: LibraryRecord; images: ReceiveDeps['images']; asset: ReceiveDeps['asset']; onNewNote: () => Promise<void>; onClose: () => void; onRemove: () => void }) {
+function Popup({ record, images, asset, onNewNote, onUpdate, onClose, onRemove }: { record: LibraryRecord; images: ReceiveDeps['images']; asset: ReceiveDeps['asset']; onNewNote: () => Promise<void>; onUpdate: (() => Promise<string>) | undefined; onClose: () => void; onRemove: () => void }) {
   const { t } = useI18n()
   const [asking, setAsking] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [updating, setUpdating] = useState(false)
+  const [failed, setFailed] = useState('')
   const box = useRef<HTMLDivElement>(null)
   const x = useRef<HTMLButtonElement>(null)
   const remove = useRef<HTMLButtonElement>(null)
@@ -198,7 +227,33 @@ function Popup({ record, images, asset, onNewNote, onClose, onRemove }: { record
             </div>
             <div className="market-info">
               <p>{t(`market.upload.kind.${record.kind}`)}</p>
+              {onUpdate && <p className="market-new">{t('market.newVersion')}</p>}
+              {failed && (
+                <p role="alert" className="dialog-error">
+                  {t(receiveErrorKey(failed))}
+                </p>
+              )}
               <div className="market-choices">
+                {onUpdate && (
+                  <button
+                    type="button"
+                    className="btn btn-primary market-update"
+                    aria-disabled={updating}
+                    aria-busy={updating}
+                    onClick={() => {
+                      if (updating) return
+                      setUpdating(true)
+                      setFailed('')
+                      void onUpdate().then((code) => {
+                        if (!code) x.current?.focus() // the pressed button goes away
+                        setFailed(code)
+                        setUpdating(false)
+                      })
+                    }}
+                  >
+                    {t(updating ? 'market.updating' : 'market.update')}
+                  </button>
+                )}
                 {record.kind === 'diary' && (
                   <button type="button" className="btn btn-primary" aria-disabled={busy} aria-busy={busy} onClick={() => !busy && (setBusy(true), void onNewNote().finally(() => setBusy(false)))}>
                     {t(busy ? 'market.diary.creating' : 'market.diary.newNote')}

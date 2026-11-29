@@ -44,6 +44,7 @@ async function mount(routes: Record<string, Reply[]>, blocked = false) {
     'GET /v1/terms': [ok({ version: 'v1', accepted: true })],
     'GET /v1/me': [ok({ nickname: 'me', blocked })],
     'GET /v1/market': [rows],
+    'GET /v1/products/a/comments': [ok({ items: [], nextCursor: null, role: 'none' })],
     ...routes,
   }
   const fetch = vi.fn(async (url: string, init: RequestInit) => {
@@ -140,4 +141,58 @@ test('a retry in the popup keeps the focus inside; Shift+Tab from the box wraps'
   $('.market-popup').focus()
   await act(async () => void $('.market-popup').dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true })))
   expect(document.activeElement).toBe($('.market-info .market-choices > button:last-child'))
+})
+
+const comment = (commentId: string, over: object = {}) => ({ commentId, author: 'kim', body: `B${commentId}`, createdAt: '2026-11-29T00:00:00Z', mine: false, byUploader: false, replies: [], ...over })
+const comments = (role: string, items: object[]) => ok({ items, nextCursor: null, role })
+const type = async (el: HTMLTextAreaElement, value: string) =>
+  act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(el, value)
+    el.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+
+test('comments: no input without a role; a deleted parent; own delete and others report', async () => {
+  const items = [comment('1', { author: null, body: null, replies: [comment('2', { mine: true })] }), comment('3')]
+  await mount({ 'GET /v1/products/a': [detail('a')], 'GET /v1/products/a/comments': [comments('none', items)] })
+  await click(cards()[0]!)
+  expect(host.querySelector('textarea')).toBeNull()
+  expect(host.querySelector('.market-comment-reply')).toBeNull()
+  expect($('.market-comments').textContent).toContain('삭제된 댓글이에요')
+  expect(labelled('kim, 삭제')).not.toBeNull()
+  await click(labelled('kim, 신고'))
+  expect(document.querySelector('[role="radiogroup"]')).not.toBeNull()
+  // Esc closes the dialog only.
+  await act(async () => void document.querySelector('[role="radiogroup"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+  expect(document.querySelector('[role="radiogroup"]')).toBeNull()
+  expect(host.querySelector('.market-popup')).not.toBeNull()
+})
+
+test('comments: a receiver posts, and a failure keeps the text', async () => {
+  const fetch = await mount({
+    'GET /v1/products/a': [detail('a')],
+    'GET /v1/products/a/comments': [comments('receiver', [])],
+    'POST /v1/products/a/comments': [refused(429, 'rateLimited'), [201, comment('9')]],
+  })
+  await click(cards()[0]!)
+  await type($<HTMLTextAreaElement>('textarea'), ' hi ')
+  await click($('.market-comment-send'))
+  expect($('.market-comments').textContent).toContain('댓글을 너무 자주 남겼어요.')
+  expect($<HTMLTextAreaElement>('textarea').value).toBe(' hi ')
+  await click($('.market-comment-send'))
+  expect($<HTMLTextAreaElement>('textarea').value).toBe('')
+  expect(fetch.mock.calls.filter(([, i]) => i.method === 'POST').at(-1)![1].body).toBe('{"body":"hi"}')
+})
+
+test('comments: the uploader has a reply box under a comment only', async () => {
+  const fetch = await mount({
+    'GET /v1/products/a': [detail('a')],
+    'GET /v1/products/a/comments': [comments('uploader', [comment('1')])],
+    'POST /v1/products/a/comments': [[201, comment('9')]],
+  })
+  await click(cards()[0]!)
+  expect(host.querySelector('textarea')).toBeNull()
+  await click($('.market-comment-reply'))
+  await type($<HTMLTextAreaElement>('textarea'), 'thanks')
+  await click($('.market-comment-send'))
+  expect(fetch.mock.calls.find(([, i]) => i.method === 'POST')![1].body).toBe('{"body":"thanks","parentId":"1"}')
 })

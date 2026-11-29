@@ -249,6 +249,9 @@ export function MarketScreen({ onBack, api = marketApi, identity = marketIdentit
           <MarketBrowse
             key={published}
             api={api}
+            identity={identity}
+            nickname={phase.nickname}
+            onNickname={(nickname) => setPhase({ ...phase, nickname })}
             blocked={phase.blocked}
             query={query}
             heading={title}
@@ -264,7 +267,7 @@ export function MarketScreen({ onBack, api = marketApi, identity = marketIdentit
         <MyProducts api={api} identity={identity} heading={title} notify={setNotice} onSignedOut={() => setPhase({ at: 'signIn' })} onStale={() => void load()} />
       )}
 
-      {view === 'received' && receive && <ReceivedItems receive={receive} heading={title} notify={setNotice} />}
+      {view === 'received' && receive && <ReceivedItems receive={receive} api={phase.at === 'ready' ? api : undefined} heading={title} notify={setNotice} />}
 
       {view !== 'received' && phase.at === 'signIn' && (
         <div className="market-state">

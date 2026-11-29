@@ -2,10 +2,13 @@
 // the detail popup with like. Signed photo URLs live in component state only.
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { fmt, useI18n } from '../i18n'
+import type { LibraryRecord } from '../model/marketRecord'
+import { Comments } from './Comments'
 import { Counts } from './Counts'
+import type { MarketIdentity } from './identity'
 import { MarketError, type Card, type Detail, type MarketApi, type MarketMain, type Sort } from './api'
 import { Gallery } from './MyProducts'
-import { receiveOnce, receiving, type ReceiveDeps } from './receive'
+import { latestVersions, receiveErrorKey, receiveOnce, receiving, updateOnce, type ReceiveDeps } from './receive'
 import { ReportDialog } from './ReportDialog'
 
 const QUERY_MAX = 100 // code points (spec/market.md `q`)
@@ -15,12 +18,14 @@ type Kind = (typeof TABS)[number]
 const DETAIL_HISTORY = { marketDetail: true }
 
 const codeOf = (e: unknown) => (e instanceof MarketError ? e.code : 'failed')
-const errorKey = (code: string) => (code === 'offline' ? 'market.offline' : code === 'invalidFile' ? 'market.receive.invalid' : 'market.failed')
 /** The market screen must handle these: sign-in, terms or another account. */
 const leaves = (code: string) => code === 'signedOut' || code === 'termsRequired' || code === 'accountChanged'
 
 interface Props {
   api: MarketApi
+  identity: MarketIdentity
+  nickname: string | null
+  onNickname: (nickname: string) => void
   blocked: boolean
   /** The submitted search text; null or blank does not filter. */
   query: string | null
@@ -77,7 +82,7 @@ export function MarketBrowse({ query, ...props }: Props) {
 type ResultsProps = Omit<Props, 'query'> & { grid: boolean; kind: Kind; q: string | null; sort: Sort; onMore: (kind: Kind, sort: Sort) => void }
 
 /** The four rows, or one query's grid. */
-function Results({ api, blocked, heading, notify, onLeave, receive, grid, kind, q, sort, onMore }: ResultsProps) {
+function Results({ api, identity, nickname, onNickname, blocked, heading, notify, onLeave, receive, grid, kind, q, sort, onMore }: ResultsProps) {
   const { t } = useI18n()
   const [main, setMain] = useState<MarketMain | null>(null)
   const [list, setList] = useState<{ items: Card[]; nextCursor: string | null } | null>(null)
@@ -217,6 +222,9 @@ function Results({ api, blocked, heading, notify, onLeave, receive, grid, kind, 
         <DetailPopup
           card={open}
           api={api}
+          identity={identity}
+          nickname={nickname}
+          onNickname={onNickname}
           blocked={blocked}
           receive={receive}
           notify={notify}
@@ -269,6 +277,9 @@ function Row({ title, empty, onMore, children }: { title: string; empty: boolean
 interface PopupProps {
   card: Card
   api: MarketApi
+  identity: MarketIdentity
+  nickname: string | null
+  onNickname: (nickname: string) => void
   blocked: boolean
   receive: ReceiveDeps | undefined
   notify: (text: string) => void
@@ -279,9 +290,16 @@ interface PopupProps {
 }
 
 // Modal, focus trapped; ×, outside click, Esc and back close it.
-function DetailPopup({ card, api, blocked: wasBlocked, receive, notify, onClose, onGone, onLeave }: PopupProps) {
+function DetailPopup({ card, api, identity, nickname, onNickname, blocked: wasBlocked, receive, notify, onClose, onGone, onLeave }: PopupProps) {
   const { t } = useI18n()
   const [got, setGot] = useState<'no' | 'busy' | 'yes'>('no')
+  /** The received record a newer version exists for. */
+  const [outdated, setOutdated] = useState<LibraryRecord | null>(null)
+  const [updating, setUpdating] = useState(false)
+  /** Raised by a receive: the comments ask for the role again. */
+  const [receivedNow, setReceivedNow] = useState(0)
+  /** Closes the dialog the comments have open. */
+  const sub = useRef<(() => void) | null>(null)
   const [detail, setDetail] = useState<Detail | null>(null)
   const [like, setLike] = useState({ liked: false, likes: card.likes })
   const [blocked, setBlocked] = useState(wasBlocked)
@@ -327,14 +345,17 @@ function DetailPopup({ card, api, blocked: wasBlocked, receive, notify, onClose,
     setGot('busy')
     done.then(
       () => {
-        if (alive.current) setGot('yes')
+        if (alive.current) {
+          setGot('yes')
+          setReceivedNow((n) => n + 1)
+        }
         if (started) notify(t(`market.received.${card.kind}`))
       },
       (e) => {
         const code = codeOf(e)
         if (!alive.current) {
           // Its error line would never be seen.
-          if (started) notify(t(code === 'notFound' ? 'market.error.notFound' : errorKey(code)))
+          if (started) notify(t(receiveErrorKey(code)))
           return
         }
         setGot('no')
@@ -347,6 +368,24 @@ function DetailPopup({ card, api, blocked: wasBlocked, receive, notify, onClose,
     setError('')
     const started = !receiving(card.productId)
     follow(receiveOnce(api, card, receive), started)
+  }
+  async function update() {
+    if (!receive || !outdated || updating) return
+    setUpdating(true)
+    setError('')
+    try {
+      await updateOnce(api, outdated, receive)
+      notify(t('market.updated'))
+      if (!alive.current) return
+      x.current?.focus() // the pressed button goes away
+      setOutdated(null)
+    } catch (e) {
+      const code = codeOf(e)
+      if (!alive.current) return notify(t(receiveErrorKey(code)))
+      if (closes(code)) return
+      setError(code)
+    }
+    setUpdating(false)
   }
   /** Changes at once; a failure puts it back. */
   async function toggle() {
@@ -375,17 +414,22 @@ function DetailPopup({ card, api, blocked: wasBlocked, receive, notify, onClose,
     const running = receiving(card.productId)
     if (running) follow(running, false)
     else
-      void receive?.library.read().then((l) => {
-        if (alive.current && l.records.some((r) => r.productId === card.productId)) setGot('yes')
+      void receive?.library.read().then(async (l) => {
+        const have = l.records.find((r) => r.productId === card.productId)
+        if (!alive.current || !have) return
+        setGot('yes')
+        const latest = (await latestVersions(api, [card.productId]))[card.productId]
+        if (alive.current && latest! > have.version) setOutdated(have)
       })
     return () => void (alive.current = false)
   }, [])
   useEffect(() => {
     // With the report dialog open, back closes only that (nothing while it sends): the popup's entry goes back.
     const onPop = () => {
-      if (!reporting || closing.current) return onClose()
+      if ((!reporting && !sub.current) || closing.current) return onClose()
       window.history.pushState(DETAIL_HISTORY, '')
-      if (!sending.current) closeReport()
+      if (sub.current) sub.current()
+      else if (!sending.current) closeReport()
     }
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
@@ -396,7 +440,7 @@ function DetailPopup({ card, api, blocked: wasBlocked, receive, notify, onClose,
       e.preventDefault()
       onClose()
     } else if (e.key === 'Tab') {
-      const items = [...box.current!.querySelectorAll<HTMLElement>('button')]
+      const items = [...box.current!.querySelectorAll<HTMLElement>('button, textarea:not(:disabled)')]
       const [from, to] = e.shiftKey ? [items[0], items.at(-1)] : [items.at(-1), items[0]]
       // The box itself has the focus after a click on text or a photo.
       if (document.activeElement !== from && !(e.shiftKey && document.activeElement === box.current)) return
@@ -468,10 +512,11 @@ function DetailPopup({ card, api, blocked: wasBlocked, receive, notify, onClose,
               )}
               {detail?.description && <p>{detail.description}</p>}
               <p className="market-card-meta">{t('market.license')}</p>
+              {outdated && <p className="market-new">{t('market.newVersion')}</p>}
               {blocked && <p id="market-like-blocked">{t('market.likeBlocked')}</p>}
               {error && (
                 <p role="alert" className="dialog-error">
-                  {t(errorKey(error))}
+                  {t(receiveErrorKey(error))}
                 </p>
               )}
               {error && !detail && (
@@ -483,6 +528,11 @@ function DetailPopup({ card, api, blocked: wasBlocked, receive, notify, onClose,
                 <button type="button" className="btn btn-primary" aria-disabled={!receive || got !== 'no'} onClick={get}>
                   {t(got === 'no' ? 'market.receive' : got === 'busy' ? 'market.receiving' : 'market.received')}
                 </button>
+                {outdated && (
+                  <button type="button" className="btn btn-primary market-update" aria-disabled={updating} aria-busy={updating} onClick={() => void update()}>
+                    {t(updating ? 'market.updating' : 'market.update')}
+                  </button>
+                )}
                 <button
                   type="button"
                   className="btn btn-outlined market-like"
@@ -498,12 +548,15 @@ function DetailPopup({ card, api, blocked: wasBlocked, receive, notify, onClose,
                   {t('market.report')}
                 </button>
               </div>
+              {detail && (
+                <Comments api={api} identity={identity} productId={card.productId} blocked={blocked} nickname={nickname} onNickname={onNickname} notify={notify} refresh={receivedNow} onGone={() => void closes('notFound')} onLeave={(code) => void closes(code)} back={sub} />
+              )}
             </div>
           </div>
         </div>
       </div>
       {/* Beside the popup, not inside: its Esc, Tab and outside click are not the popup's. */}
-      {reporting && <ReportDialog api={api} productId={card.productId} notify={notify} onRefused={closes} onClose={closeReport} sending={sending} />}
+      {reporting && <ReportDialog send={(r) => api.report(card.productId, r)} notify={notify} onRefused={closes} onClose={closeReport} sending={sending} />}
     </>
   )
 }

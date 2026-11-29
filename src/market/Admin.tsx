@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { loadGisScript } from '../drive/auth'
 import { fmt, useI18n, type Key } from '../i18n'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
-import { MarketError, marketApi, type AdminOverview, type AdminProduct, type MarketApi, type Page } from './api'
+import { MarketError, marketApi, type AdminOverview, type AdminProduct, type AdminReport, type MarketApi, type Page } from './api'
 import { marketIdentity, type MarketIdentity } from './identity'
 import { WAKING_MS } from './MarketScreen'
 import { SignInButton } from './SignInButton'
@@ -12,7 +12,7 @@ import { SignInButton } from './SignInButton'
 // "/admin" and "/admin/" only.
 export const isAdminPath = (pathname: string) => pathname.replace(/\/+$/, '') === '/admin'
 
-const SECTIONS = ['overview', 'products', 'reports', 'users'] as const
+const SECTIONS = ['overview', 'products', 'reports', 'comments', 'users'] as const
 const STATUSES = ['public', 'hidden', 'deleted'] as const
 const QUERY_MAX = 100 // code points (spec/market.md `q`)
 
@@ -118,6 +118,7 @@ export function Admin({ api = marketApi, identity = marketIdentity }: { api?: Ma
         {section === 'overview' && <Overview {...props} first={first} />}
         {section === 'products' && <Products {...props} />}
         {section === 'reports' && <Reports {...props} />}
+        {section === 'comments' && <Comments {...props} />}
         {section === 'users' && <Users {...props} />}
       </main>
     </div>
@@ -422,17 +423,41 @@ function Products({ api, leave }: SectionProps) {
   )
 }
 
+/** [댓글 삭제], shared by the comments and the comment reports. */
+function useDeleteComment(api: MarketApi) {
+  const { t } = useI18n()
+  return (id: string, author: string | null): Action => ({ label: t('admin.deleteComment'), run: () => api.adminDeleteComment(id), confirm: fmt(t('admin.deleteCommentBody'), { author: author ?? '' }) })
+}
+
 function Reports({ api, leave }: SectionProps) {
   const { t, locale } = useI18n()
   const { hide, remove } = useProductActions(api)
+  const deleteComment = useDeleteComment(api)
+  const actions = (r: AdminReport): Action[] => {
+    if (r.state !== 'open') return []
+    const dismiss = { label: t('admin.dismiss'), run: () => api.dismissReport(r.reportId) }
+    const shown = r.productStatus !== 'deleted'
+    // A comment report is about the comment: the one product action says that it is one.
+    if (r.commentId) return [deleteComment(r.commentId, r.commentAuthor ?? null), ...(shown ? [{ ...hide(r.productId), label: t('admin.hideProduct') }] : []), dismiss]
+    return [...(shown ? [hide(r.productId), remove(r.productId, r.title)] : []), dismiss]
+  }
   return (
     <Table
       leave={leave}
       read={(cursor) => api.adminReports(cursor)}
       idOf={(r) => r.reportId}
-      nameOf={(r) => r.title}
-      head={['admin.name', 'market.upload.kind', 'admin.productStatus', 'admin.reason', 'admin.description', 'admin.reporter', 'admin.date', 'admin.state']}
+      nameOf={(r) => (r.commentId ? `${r.title}, ${t('admin.comment')} ${r.commentAuthor ?? ''}` : r.title)}
+      head={['admin.target', 'admin.name', 'market.upload.kind', 'admin.productStatus', 'admin.reason', 'admin.description', 'admin.reporter', 'admin.date', 'admin.state']}
       cells={(r) => [
+        r.commentId ? (
+          <>
+            <strong>{t('admin.comment')}</strong>
+            <div className="market-comment-body">{r.commentBody || t('admin.commentRemoved')}</div>
+            <div>{r.commentAuthor}</div>
+          </>
+        ) : (
+          t('admin.product')
+        ),
         r.title,
         t(`market.upload.kind.${r.kind}`),
         t(`admin.status.${r.productStatus}`),
@@ -442,7 +467,30 @@ function Reports({ api, leave }: SectionProps) {
         new Date(r.createdAt).toLocaleDateString(locale),
         t(`admin.state.${r.state}`),
       ]}
-      actions={(r) => (r.state === 'open' ? [...(r.productStatus === 'deleted' ? [] : [hide(r.productId), remove(r.productId, r.title)]), { label: t('admin.dismiss'), run: () => api.dismissReport(r.reportId) }] : [])}
+      actions={actions}
+    />
+  )
+}
+
+function Comments({ api, leave }: SectionProps) {
+  const { t, locale } = useI18n()
+  const deleteComment = useDeleteComment(api)
+  return (
+    <Table
+      leave={leave}
+      read={(cursor) => api.adminComments(cursor)}
+      idOf={(c) => c.commentId}
+      nameOf={(c) => `${c.author}, ${[...c.body].slice(0, 20).join('')}`}
+      head={['admin.comment', 'admin.author', 'admin.name', 'market.upload.kind', 'admin.productStatus', 'admin.written']}
+      cells={(c) => [
+        <div className="market-comment-body">{c.body}</div>,
+        c.author,
+        c.title,
+        t(`market.upload.kind.${c.kind}`),
+        t(`admin.status.${c.productStatus}`),
+        new Date(c.createdAt).toLocaleDateString(locale),
+      ]}
+      actions={(c) => [deleteComment(c.commentId, c.author)]}
     />
   )
 }
