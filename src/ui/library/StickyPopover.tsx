@@ -1,6 +1,8 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { useI18n } from '../../i18n'
-import { STICKY_COLORS } from '../../model/sticky'
+import { colorNameKey } from '../../model/pen'
+import { sharedPenPalette } from '../../storage/penPalette'
+import { ColorWheelPicker } from './ColorWheelPicker'
 import { PopoverShell } from './PopoverShell'
 
 /** A sticky's ⋯ bubble: its color (applied at once, the bubble stays) and delete (no confirm; undo brings it back). */
@@ -15,6 +17,12 @@ export function StickyPopover({ color, anchor, onColor, onDelete, onClose }: {
   const { t } = useI18n()
   const titleId = useId()
   const [now, setNow] = useState(color)
+  const colors = sharedPenPalette().read('sticky')
+  const [picking, setPicking] = useState(false)
+  const picked = useRef(color)
+  const apply = (c: string) => {
+    if (c !== now && onColor(c)) setNow(c)
+  }
   const first = useRef<HTMLButtonElement>(null)
   useEffect(() => first.current?.focus(), [])
   // One tab stop for the colors; the arrows move inside it.
@@ -25,22 +33,40 @@ export function StickyPopover({ color, anchor, onColor, onDelete, onClose }: {
     const el = dir < 0 ? e.currentTarget.previousElementSibling : e.currentTarget.nextElementSibling
     ;(el as HTMLElement | null)?.focus()
   }
-  const checked = STICKY_COLORS.some(([, c]) => c === now) ? now : STICKY_COLORS[0][1]
+  const checked = colors.includes(now) ? now : null // null: a custom color
   return (
-    <PopoverShell anchor={anchor} tool="[data-sticky]" onClose={onClose} labelledBy={titleId} className="pen-popover eraser-popover">
-      <h2 id={titleId} className="pen-popover-title">
+    <PopoverShell anchor={anchor} tool="[data-sticky]" onClose={onClose} labelledBy={titleId} className="pen-popover eraser-popover" relayout={String(picking)}>
+      <h2 id={titleId} hidden>
         {t('editor.stickyOptions')}
       </h2>
-      <div className="pen-palette" role="radiogroup" aria-label={t('editor.stickyColorGroup')} style={{ gridTemplateColumns: `repeat(${STICKY_COLORS.length}, var(--pen-cell-width))` }}>
-        {STICKY_COLORS.map(([name, c]) => (
-          <button key={c} ref={c === checked ? first : undefined} type="button" role="radio" className="pen-color-cell" aria-checked={now === c} aria-label={t(`editor.color.${name}`)} title={t(`editor.color.${name}`)} tabIndex={c === checked ? 0 : -1} onKeyDown={onKey} onClick={() => c !== now && onColor(c) && setNow(c)}>
-            <span aria-hidden="true" className="pen-swatch" style={{ background: c }} />
+      {picking ? (
+        // Applied once on done: dragging the wheel must not fill the undo history.
+        <ColorWheelPicker
+          color={now}
+          onChange={(hex) => void (picked.current = hex.toLowerCase())}
+          onDone={() => (apply(picked.current), setPicking(false))}
+          onCancel={() => setPicking(false)}
+        />
+      ) : (
+        <>
+          <div className="pen-palette" role="radiogroup" aria-label={t('editor.stickyColorGroup')} style={{ gridTemplateColumns: 'repeat(6, var(--pen-cell-width))' }}>
+            {colors.map((c) => {
+              const name = colorNameKey(c) === 'editor.colorCustom' ? c : t(colorNameKey(c))
+              return (
+                <button key={c} ref={c === checked ? first : undefined} type="button" role="radio" className="pen-color-cell" aria-checked={now === c} aria-label={name} title={name} tabIndex={c === (checked ?? colors[0]) ? 0 : -1} onKeyDown={onKey} onClick={() => apply(c)}>
+                  <span aria-hidden="true" className="pen-swatch" style={{ background: c }} />
+                </button>
+              )
+            })}
+            <button ref={checked === null ? first : undefined} type="button" role="radio" className="pen-color-cell pen-custom-cell" aria-checked={checked === null} aria-label={t('editor.colorCustom')} title={t('editor.colorCustom')} tabIndex={checked === null ? 0 : -1} onKeyDown={onKey} onClick={() => ((picked.current = now), setPicking(true))}>
+              <span aria-hidden="true" className="pen-swatch" />
+            </button>
+          </div>
+          <button type="button" className="btn" tabIndex={0} onClick={onDelete}>
+            {t('editor.stickyDelete')}
           </button>
-        ))}
-      </div>
-      <button type="button" className="btn" tabIndex={0} onClick={onDelete}>
-        {t('editor.stickyDelete')}
-      </button>
+        </>
+      )}
     </PopoverShell>
   )
 }

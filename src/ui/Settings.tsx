@@ -374,7 +374,12 @@ export function Settings({
       </div>
     ),
     penPalette: <PenPaletteEditor />,
-    toolVisibility: <ToolVisibilityEditor />,
+    toolVisibility: (
+      <details className="tool-visibility-details">
+        <summary>{t('settings.toolVisibility')}</summary>
+        <ToolVisibilityEditor />
+      </details>
+    ),
     help: (
       <button ref={helpBtn} type="button" className="btn" onClick={() => setHelp(true)}>
         {t('settings.help')}

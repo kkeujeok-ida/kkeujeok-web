@@ -1,7 +1,8 @@
 // The laser pointer (spec/laser.md): what is on screen only. Nothing here touches the note, the history or sync.
 import type { LaserMode } from '../../storage/laserSettings'
 
-export const LASER_FADE_MS = 1000
+export const LASER_HOLD_MS = 500
+export const LASER_FADE_MS = 500
 
 /** One press: points in the coordinates of the page it started on (document coordinates when `pageId` is null: a press outside every page). */
 export type LaserStroke = { pageId: string | null; points: [number, number][] }
@@ -72,10 +73,11 @@ export class LaserTrail {
     this.stopFade()
     const t0 = performance.now()
     const step = () => {
-      const t = (performance.now() - t0) / LASER_FADE_MS
+      const t = (performance.now() - t0 - LASER_HOLD_MS) / LASER_FADE_MS
       if (t >= 1) return this.clear()
-      this.opacity = 1 - Math.max(0, t)
       this.raf = requestAnimationFrame(step)
+      if (t <= 0) return // held: nothing to repaint
+      this.opacity = 1 - t
       this.redraw()
     }
     this.raf = requestAnimationFrame(step)

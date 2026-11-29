@@ -1,7 +1,7 @@
 // Sticky note geometry and gestures (spec/sticky.md "Drawing" and "Editing").
 import { STICKY_MIN, isValidSticky, type Sticky } from './note'
 
-export const STICKY_SIZE = 160
+export const STICKY_SIZE = 120
 export const STICKY_BAND = 6
 /** The band is dragged this far down from the top, in screen px (never less than the drawn band). */
 export const STICKY_BAND_HIT_PX = 12
@@ -18,7 +18,7 @@ export const STICKY_COLORS = [
 /** Half the side of a corner or ⋯ touch target, in screen px at every zoom. */
 export const STICKY_HIT_PX = 16
 
-export type StickyPart = 'more' | 'topLeft' | 'topRight' | 'bottomLeft' | 'bottomRight' | 'band' | 'body'
+export type StickyPart = 'more' | 'bottomRight' | 'band' | 'body'
 export type StickyRect = { x: number; y: number; width: number; height: number }
 
 export const stickyRect = ({ x, y, width, height }: StickyRect): StickyRect => ({ x, y, width, height })
@@ -30,7 +30,7 @@ const inside = (r: StickyRect, x: number, y: number) => x >= r.x && y >= r.y && 
 
 /**
  * The topmost well-formed sticky of `elements` at page point (x, y) and the part hit; `slack` is
- * STICKY_HIT_PX in page pt. Within one note: ⋯, corner, band.
+ * STICKY_HIT_PX in page pt. Within one note: ⋯, resize corner, band.
  */
 export function stickyHit(elements: readonly unknown[], x: number, y: number, slack: number): { sticky: Sticky; part: StickyPart } | null {
   const near = (cx: number, cy: number) => Math.abs(x - cx) <= slack && Math.abs(y - cy) <= slack
@@ -39,9 +39,6 @@ export function stickyHit(elements: readonly unknown[], x: number, y: number, sl
     if (!isValidSticky(s)) continue
     const right = s.x + s.width, bottom = s.y + s.height
     const part: StickyPart | null = near(...stickyMoreCenter(s)) ? 'more'
-      : near(s.x, s.y) ? 'topLeft'
-      : near(right, s.y) ? 'topRight'
-      : near(s.x, bottom) ? 'bottomLeft'
       : near(right, bottom) ? 'bottomRight'
       : !inside(s, x, y) ? null
       : y < s.y + Math.max(STICKY_BAND, (slack * STICKY_BAND_HIT_PX) / STICKY_HIT_PX) ? 'band' : 'body'
@@ -137,16 +134,12 @@ export function eraseRunsOp(pageId: string, targets: { elements: readonly unknow
 }
 
 /**
- * `start` after dragging `part` by (dx, dy): the band moves, a corner resizes with the opposite corner
- * fixed. Kept inside the page, at least 80 x 80.
+ * `start` after dragging `part` by (dx, dy): the band moves, the bottom right corner resizes with the top
+ * left fixed. Kept inside the page, at least 80 x 80.
  */
 export function stickyDrag(start: StickyRect, part: StickyPart, dx: number, dy: number, pageW: number, pageH: number): StickyRect {
   const { x, y, width, height } = start
   if (part === 'band') return { x: clamp(x + dx, 0, pageW - width), y: clamp(y + dy, 0, pageH - height), width, height }
   if (part === 'more' || part === 'body') return start
-  const left = part === 'topLeft' || part === 'bottomLeft'
-  const top = part === 'topLeft' || part === 'topRight'
-  const w = clamp(width + (left ? -dx : dx), STICKY_MIN, left ? x + width : pageW - x)
-  const h = clamp(height + (top ? -dy : dy), STICKY_MIN, top ? y + height : pageH - y)
-  return { x: left ? x + width - w : x, y: top ? y + height - h : y, width: w, height: h }
+  return { x, y, width: clamp(width + dx, STICKY_MIN, pageW - x), height: clamp(height + dy, STICKY_MIN, pageH - y) }
 }

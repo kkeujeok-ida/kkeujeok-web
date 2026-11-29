@@ -1,14 +1,15 @@
 import { PEN_PALETTE } from '../model/pen'
+import { STICKY_COLORS } from '../model/sticky'
 
-// Palettes are stored per family: `pen` (also fountain, pencil) and `highlighter` (also tape); see paletteFamily.
-type PenTool = 'pen' | 'highlighter'
+// Palettes are stored per family: `pen` (also fountain, pencil), `highlighter` (also tape), see paletteFamily; and `sticky`.
+export type PaletteName = 'pen' | 'highlighter' | 'sticky'
 
 // The palette a person edited per tool: a device setting (localStorage), not in the note and not synced, so logout leaves it.
 export const PALETTE_KEY = 'kkeujeok.penPalette'
 export const PALETTE_MAX = 18 // 3 rows of 6
 export const PALETTE_COLUMNS = 6
 type Store = Pick<Storage, 'getItem' | 'setItem'>
-type Saved = Partial<Record<PenTool, string[]>>
+type Saved = Partial<Record<PaletteName, string[]>>
 
 const HEX = /^#[0-9a-f]{6}$/i
 
@@ -20,7 +21,7 @@ function browserStorage(): Store | undefined {
   }
 }
 
-const defaults = (tool: PenTool) => [...PEN_PALETTE[tool].colors]
+const defaults = (tool: PaletteName): string[] => (tool === 'sticky' ? STICKY_COLORS.map(([, c]) => c) : [...PEN_PALETTE[tool].colors])
 
 /** 1..18 valid `#rrggbb` (lowercased, no duplicates), else null. */
 const valid = (v: unknown): string[] | null => {
@@ -42,11 +43,11 @@ export function createPenPalette(storage: Store | undefined = browserStorage()) 
       return {}
     }
   }
-  const read = (tool: PenTool): string[] => session[tool] ?? valid(stored()[tool]) ?? defaults(tool)
+  const read = (tool: PaletteName): string[] => session[tool] ?? valid(stored()[tool]) ?? defaults(tool)
   return {
     read,
     /** An invalid list is ignored (the current palette is returned). */
-    write(tool: PenTool, colors: readonly string[]): string[] {
+    write(tool: PaletteName, colors: readonly string[]): string[] {
       const list = valid(colors)
       if (!list) return read(tool)
       session[tool] = list
@@ -57,7 +58,7 @@ export function createPenPalette(storage: Store | undefined = browserStorage()) 
       }
       return list
     },
-    reset: (tool: PenTool): string[] => {
+    reset: (tool: PaletteName): string[] => {
       session[tool] = defaults(tool)
       try {
         storage?.setItem(PALETTE_KEY, JSON.stringify({ ...stored(), [tool]: undefined }))

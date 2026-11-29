@@ -728,7 +728,7 @@ function paintStickyEdge(ctx: CanvasRenderingContext2D, s: Sticky) {
   ctx.strokeRect(s.x, s.y, s.width, s.height)
 }
 
-/** The ⋯ button, the four resize marks and the edge. Same sizes and colors as Android. */
+/** The ⋯ button, the resize mark (bottom right) and the edge. Same sizes and colors as Android. */
 function paintStickyControls(ctx: CanvasRenderingContext2D, s: Sticky) {
   const [mx, my] = stickyMoreCenter(s)
   const dot = (x: number, r: number, fill: string) => {
@@ -742,7 +742,7 @@ function paintStickyControls(ctx: CanvasRenderingContext2D, s: Sticky) {
   ctx.lineWidth = 1.5
   ctx.beginPath()
   const right = s.x + s.width, bottom = s.y + s.height
-  for (const [x, y, sx, sy] of [[s.x, s.y, 1, 1], [right, s.y, -1, 1], [s.x, bottom, 1, -1], [right, bottom, -1, -1]] as const) {
+  for (const [x, y, sx, sy] of [[right, bottom, -1, -1]] as const) {
     const cx = x + 3 * sx, cy = y + 3 * sy
     ctx.moveTo(cx + 8 * sx, cy)
     ctx.lineTo(cx, cy)
@@ -923,8 +923,10 @@ export function paintPage(
         if (pcs) ctx.restore()
       } catch {
         // one bad element must not hide the rest
+      } finally {
+        // `continue` above (images, text, fills) must not leak the drag transform
+        if (moved) ctx.restore()
       }
-      if (moved) ctx.restore()
     }
     }
     // The stroke in progress, onto `ctx`.

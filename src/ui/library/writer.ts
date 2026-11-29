@@ -2245,7 +2245,7 @@ export class Writer {
     if (!s) return
     if (this.history.isLocked(s.page.id)) return this.onBlocked() // a page waiting for its conflict to be settled
     const at = this.point(e, e.timeStamp, undefined, s)!
-    // A press on a sticky's body writes into it; it takes no shape.
+    // A press on a sticky's body writes into it.
     const on = stickyUnder(s.page.elements, at[0]!, at[1]!)
     e.preventDefault()
     try {
@@ -2253,7 +2253,6 @@ export class Writer {
     } catch {
       // focus is a convenience
     }
-    if (on && this.tool === 'shape') return
     const o = { x: s.x + (on?.x ?? 0), y: s.y + (on?.y ?? 0) }
     const p = this.point(e, e.timeStamp, undefined, o)!
     const d: Drawing = { id: e.pointerId, strokeId: newId(), type: e.pointerType, t0: e.timeStamp, points: [p], pageId: s.page.id, ox: o.x, oy: o.y, sticky: on?.id }

@@ -23,6 +23,7 @@ import { acquireNoteLock } from '../../storage/noteLock'
 import { sharedPenSlots, type PenSlotsStore } from '../../storage/penSlots'
 import { sharedShapePen } from '../../storage/shapePen'
 import { getToolsOff, subscribeToolsOff } from '../../storage/toolsOff'
+import { ToolVisibilityEditor } from '../ToolVisibilityEditor'
 import { toolSlots } from '../../model/toolVisibility'
 import { sharedFillColor } from '../../storage/fillColor'
 import { toolStep } from '../../model/toolRules'
@@ -261,6 +262,15 @@ export function NoteEditor({
   const [menuOpen, setMenuOpen] = useState(false)
   const [viewMode, setViewMode] = useState<PageViewMode>(() => viewModeStore.read())
   const [viewOpen, setViewOpen] = useState(false)
+  const [toolsPanel, setToolsPanel] = useState(false)
+  const toolsPop = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!toolsPanel) return
+    toolsPop.current?.querySelector('input')?.focus()
+    const outside = (e: PointerEvent) => !toolsPop.current?.contains(e.target as Node) && setToolsPanel(false)
+    document.addEventListener('pointerdown', outside, true)
+    return () => document.removeEventListener('pointerdown', outside, true)
+  }, [toolsPanel])
   const viewBtn = useRef<HTMLButtonElement>(null)
   const viewPop = useRef<HTMLDivElement>(null)
   const [panelOpen, setPanelOpen] = useState(false)
@@ -1849,6 +1859,22 @@ export function NoteEditor({
                   />
                 </div>
               )}
+              {toolsPanel && (
+                <div
+                  ref={toolsPop}
+                  role="dialog"
+                  aria-label={t('settings.toolVisibility')}
+                  className="editor-menu tool-panel"
+                  onKeyDown={(e) => {
+                    e.stopPropagation() // the editor's tool keys stay out of the panel
+                    if (e.key !== 'Escape') return
+                    setToolsPanel(false)
+                    more.current?.focus()
+                  }}
+                >
+                  <ToolVisibilityEditor />
+                </div>
+              )}
               {badge && !menuOpen && (
                 <span className="editor-zoom-badge" data-testid="zoom-badge" aria-hidden="true">
                   {percent}%
@@ -1892,6 +1918,17 @@ export function NoteEditor({
                   </button>
                   <button type="button" role="menuitem" className="editor-menu-item" onClick={() => choose('page')}>
                     {t('editor.fitPage')}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="editor-menu-item"
+                    onClick={() => {
+                      setMenuOpen(false)
+                      setToolsPanel(true)
+                    }}
+                  >
+                    {t('settings.toolVisibility')}
                   </button>
                   <button
                     type="button"

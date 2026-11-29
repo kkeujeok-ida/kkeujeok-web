@@ -111,6 +111,12 @@ const COLOR_KEY: Record<string, Key> = {
   '#faa2c1': 'editor.color.pink',
   '#ffc078': 'editor.color.orange',
   '#d0bfff': 'editor.color.lavender',
+  // sticky note colors (spec/sticky.md)
+  '#fff3a6': 'editor.color.yellow',
+  '#ffc9de': 'editor.color.pink',
+  '#c5e3ff': 'editor.color.blue',
+  '#cdf0c4': 'editor.color.green',
+  '#ffffff': 'editor.color.white',
 }
 
 export const colorNameKey = (hex: string): Key => COLOR_KEY[hex.toLowerCase()] ?? 'editor.colorCustom'

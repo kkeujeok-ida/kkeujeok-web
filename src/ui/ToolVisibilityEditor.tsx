@@ -17,7 +17,7 @@ export function ToolVisibilityEditor() {
   const reason = useId()
   const received = receivedBrushes(useLibraryRecords())
   return (
-    <div className="settings-group" role="group" aria-labelledby="tool-visibility-label">
+    <div className="settings-group tool-visibility" role="group" aria-labelledby="tool-visibility-label">
       <span id="tool-visibility-label">{t('settings.toolVisibility')}</span>
       {[...PEN_TOOLS, ...OTHERS].map((id) => {
         const on = !off.includes(id)

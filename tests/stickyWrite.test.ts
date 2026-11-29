@@ -62,7 +62,7 @@ describe('Writer in a sticky', () => {
     ev(w, 'pointerup', ...b)
   }
 
-  test('a stroke belongs to where it starts; shapes do nothing on a sticky', () => {
+  test('a stroke belongs to where it starts; shapes go into it, the bucket does nothing', () => {
     const w = make()
     drag(w, [120, 250], [320, 250])
     expect(strokes(w)).toHaveLength(1)
@@ -85,7 +85,8 @@ describe('Writer in a sticky', () => {
     ev(w, 'pointerdown', 130, 320)
     ev(w, 'pointerup', 130, 320)
     expect(strokes(w)).toHaveLength(2)
-    expect(note(w).elements).toHaveLength(1)
+    expect(note(w).elements).toHaveLength(2) // the shape
+    expect((note(w).elements[1] as { shape?: unknown }).shape).toMatchObject({ kind: 'rect' })
   })
 
   test.each(['stroke', 'partial'] as const)('%s eraser: the sticky or the page, never what the sticky covers', (mode) => {

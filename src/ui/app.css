@@ -3587,12 +3587,12 @@ input[type='range'] {
 
 .view-options {
   right: 0;
-  flex-direction: row;
-  gap: var(--spacing-3);
+  gap: var(--spacing-2);
 }
 
 .view-options-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(72px, 1fr));
   gap: var(--spacing-1);
 }
 
@@ -4555,4 +4555,53 @@ input[type='range'] {
 
 .market-info .btn[aria-disabled='true'] {
   cursor: default;
+}
+
+/* Tool on/off rows: one column, every switch at the same right edge. */
+.tool-visibility .option {
+  width: 100%;
+  max-width: 320px;
+}
+
+.settings-item .tool-visibility .option {
+  width: calc(100% - var(--spacing-4));
+}
+
+.tool-visibility .switch-track {
+  flex: none;
+  margin-inline-start: auto;
+}
+
+.tool-visibility-details > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  min-height: var(--spacing-hit-min-web);
+  margin-inline-start: var(--spacing-4);
+  cursor: pointer;
+}
+
+.tool-visibility-details > summary::after {
+  content: '▸';
+}
+
+.tool-visibility-details[open] > summary::after {
+  content: '▾';
+}
+
+/* The summary already shows the title. */
+.tool-visibility-details .tool-visibility > span:first-child {
+  display: none;
+}
+
+/* The editor's own panel, opened from the ⋯ menu. */
+.tool-panel {
+  width: 260px;
+  max-height: 70vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.tool-panel .option {
+  flex: none;
 }

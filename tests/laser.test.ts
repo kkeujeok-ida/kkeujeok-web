@@ -75,7 +75,9 @@ describe('Writer laser', () => {
     const w = make()
     drag()
     up()
-    vi.advanceTimersByTime(500)
+    vi.advanceTimersByTime(450)
+    expect(w.laser.opacity).toBe(1) // held
+    vi.advanceTimersByTime(300)
     expect(w.laser.opacity).toBeLessThan(1)
     drag()
     expect(w.laser.opacity).toBe(1)
