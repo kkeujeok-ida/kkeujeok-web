@@ -4,6 +4,7 @@ import { PEN_TOOLS } from '../model/pen'
 import { canDisable } from '../model/toolVisibility'
 import { getToolsOff, subscribeToolsOff, turnTool } from '../storage/toolsOff'
 import { ToolGlyph } from './library/ToolIconShapes'
+import { ReceivedBrushIcon, receivedBrushes, useLibraryRecords } from './library/received'
 
 const OTHERS = ['eraser', 'lasso', 'text', 'image', 'shape', 'fill', 'pick', 'laser', 'sticky']
 const isPen = (id: string) => (PEN_TOOLS as readonly string[]).includes(id)
@@ -14,6 +15,7 @@ export function ToolVisibilityEditor() {
   const { t } = useI18n()
   const off = useSyncExternalStore(subscribeToolsOff, getToolsOff, getToolsOff)
   const reason = useId()
+  const received = receivedBrushes(useLibraryRecords())
   return (
     <div className="settings-group" role="group" aria-labelledby="tool-visibility-label">
       <span id="tool-visibility-label">{t('settings.toolVisibility')}</span>
@@ -22,6 +24,17 @@ export function ToolVisibilityEditor() {
         const last = on && isPen(id) && !canDisable(off, id) // the only pen kind on
         return (
           <Fragment key={id}>
+            {id === OTHERS[0] &&
+              received.map((b) => (
+                <label key={b.id} className="option">
+                  <input type="checkbox" role="switch" className="switch-input" data-tool-switch={b.id} checked={!off.includes(b.id)} aria-label={b.name} onChange={(e) => turnTool(b.id, !e.target.checked)} />
+                  <ReceivedBrushIcon brush={b} className="icon" />
+                  <span>{b.name}</span>
+                  <span className="switch-track" aria-hidden="true">
+                    <span className="switch-thumb" />
+                  </span>
+                </label>
+              ))}
             {id === OTHERS[0] && <hr />}
             <label className="option">
               {/* aria-disabled, not disabled: the keyboard still reaches the switch and hears why. */}

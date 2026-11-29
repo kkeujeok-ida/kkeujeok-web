@@ -2,6 +2,7 @@ import { forwardRef, useEffect, useLayoutEffect, useMemo, useRef, useState, useS
 import { fmt, useI18n } from '../../i18n'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { userAssets } from '../../storage/userAssets'
+import { receivedImages, useLibraryRecords } from './received'
 import { PAPERS, effectivePaper, isCustomBackground, type Page } from '../../model/note'
 import { dropIndex, stepIndex } from '../../model/pageMove'
 import { pageOutOfBounds } from '../../model/pageBounds'
@@ -30,6 +31,7 @@ function menuKey(e: ReactKeyEvent, root: HTMLElement | null): boolean {
 function BackgroundItems({ value, onPick, paper, onPaper, onCustom }: { value: string | null; onPick: (b: string) => void; paper?: string | null; onPaper?: (p: string) => void; onCustom?: (hash: string) => void }) {
   const { t } = useI18n()
   const mine = useSyncExternalStore(userAssets.subscribe, () => userAssets.list('paper'), () => userAssets.list('paper'))
+  const received = receivedImages(useLibraryRecords(), 'paper', mine)
   return (
     <>
       {BACKGROUNDS.map((b) => (
@@ -45,6 +47,11 @@ function BackgroundItems({ value, onPick, paper, onPaper, onCustom }: { value: s
       {onCustom && mine.map((a, i) => (
         <button key={a.hash} type="button" role="menuitem" className="editor-menu-item" onClick={() => onCustom(a.hash)}>
           {t('custom.paperNew')}: {fmt(t('custom.imageName'), { n: i + 1 })}
+        </button>
+      ))}
+      {onCustom && received.map((a) => (
+        <button key={a.hash} type="button" role="menuitem" className="editor-menu-item" onClick={() => onCustom(a.hash)}>
+          {t('custom.paperNew')}: {a.name}
         </button>
       ))}
     </>

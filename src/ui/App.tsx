@@ -13,6 +13,7 @@ import { SNACKBAR_MS } from './snackbar'
 import { TRASH_HREF, Trash } from './Trash'
 import { MARKET_HREF, MarketScreen } from '../market/MarketScreen'
 import { marketIdentity } from '../market/identity'
+import { useLibrarySync } from '../sync/libraryWiring'
 import { type TrashService, createTrashService } from '../library/trashService'
 import { createAuthedDrive } from '../drive/authedDrive'
 import { createSyncDeviceStore } from '../storage/syncDevice'
@@ -100,6 +101,8 @@ function Shell({ auth, root: rootProp, uploads: uploadsProp, receiver: receiverP
   useReceiveTriggers(receiver, root)
   // The images of the notes (Story 4.13): real Drive only with the default root, like uploads.
   const images = useMemo(() => (rootProp ? undefined : defaultImageHost(auth, root)), [rootProp, auth, root])
+  // Received market items (Story 65.8): receiving and their upload, real Drive only with the default root.
+  const receive = useLibrarySync(auth, root, !rootProp)
   // The folders (Story 7.6): real Drive only with the default root, like uploads.
   const folderService = useMemo(() => foldersProp ?? (rootProp ? undefined : defaultFolderService(auth, root)), [foldersProp, rootProp, auth, root])
   // The app trash (Story 14.3): Drive only, real Drive only with the default root.
@@ -167,7 +170,7 @@ function Shell({ auth, root: rootProp, uploads: uploadsProp, receiver: receiverP
   return (
     <SyncUiProvider auth={auth} uploads={uploads} receiver={receiver} resolve={requestResolve} {...(otherTime && { otherTime })} {...(versions && { versions })} {...syncUi}>
     {marketOpen ? (
-      <MarketScreen onBack={closeMarket} />
+      <MarketScreen onBack={closeMarket} receive={receive} />
     ) : (
     <div className="shell">
       {/* The writing screen covers the window; the sidebar is not reachable behind it. */}

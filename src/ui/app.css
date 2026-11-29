@@ -1561,6 +1561,11 @@ h1 {
   }
 }
 
+/* Above the product popup: a receive is answered while it is open. */
+.market-notice {
+  z-index: 4;
+}
+
 .snackbar:empty {
   display: none;
 }
@@ -3427,6 +3432,18 @@ input[type='range'] {
   color: var(--color-ink-primary);
   font: inherit;
   cursor: pointer;
+}
+
+.pen-received {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-2);
+}
+
+.pen-received .pen-chip {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
 }
 
 .pen-chip-save {

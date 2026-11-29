@@ -10,6 +10,7 @@ import { MarketError, marketApi, type MarketApi } from './api'
 import { marketIdentity, type MarketIdentity } from './identity'
 import { MINE_HISTORY, MyProducts } from './MyProducts'
 import { NicknameDialog } from './NicknameDialog'
+import type { ReceiveDeps } from './receive'
 import { SignInButton } from './SignInButton'
 import { UPLOAD_HISTORY, UploadDialog } from './UploadDialog'
 
@@ -27,7 +28,7 @@ type Phase =
 
 const codeOf = (e: unknown) => (e instanceof MarketError ? e.code : 'failed')
 
-export function MarketScreen({ onBack, api = marketApi, identity = marketIdentity }: { onBack: () => void; api?: MarketApi; identity?: MarketIdentity }) {
+export function MarketScreen({ onBack, api = marketApi, identity = marketIdentity, receive }: { onBack: () => void; api?: MarketApi; identity?: MarketIdentity; receive?: ReceiveDeps | undefined }) {
   const { t, locale } = useI18n()
   const [phase, setPhase] = useState<Phase>(() => ({ at: identity.getToken() ? 'loading' : 'signIn' }))
   const [waking, setWaking] = useState(false)
@@ -240,6 +241,7 @@ export function MarketScreen({ onBack, api = marketApi, identity = marketIdentit
             query={query}
             heading={title}
             notify={setNotice}
+            receive={receive}
             // A 401 goes straight to sign-in, so it cannot loop.
             onLeave={(code) => (code === 'signedOut' ? setPhase({ at: 'signIn' }) : void load())}
           />
@@ -311,7 +313,7 @@ export function MarketScreen({ onBack, api = marketApi, identity = marketIdentit
       {uploading && phase.at === 'ready' && (
         <UploadDialog api={api} identity={identity} onDone={(unapplied) => (closeUpload(), setPublished((n) => n + 1), setNotice(t(unapplied ? 'market.upload.unapplied' : 'market.upload.done')))} onClose={closeUpload} />
       )}
-      <div role="status" className="snackbar">
+      <div role="status" className="snackbar market-notice">
         {notice}
       </div>
     </main>

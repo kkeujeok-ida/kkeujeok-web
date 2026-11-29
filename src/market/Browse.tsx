@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type Reac
 import { fmt, useI18n } from '../i18n'
 import { MarketError, type Card, type Detail, type MarketApi, type MarketMain, type Sort } from './api'
 import { Gallery } from './MyProducts'
+import { receiveOnce, receiving, type ReceiveDeps } from './receive'
 
 const QUERY_MAX = 100 // code points (spec/market.md `q`)
 const TABS = [null, 'brush', 'paper', 'cover'] as const
@@ -12,6 +13,7 @@ type Kind = (typeof TABS)[number]
 const DETAIL_HISTORY = { marketDetail: true }
 
 const codeOf = (e: unknown) => (e instanceof MarketError ? e.code : 'failed')
+const errorKey = (code: string) => (code === 'offline' ? 'market.offline' : code === 'invalidFile' ? 'market.receive.invalid' : 'market.failed')
 /** The market screen must handle these: sign-in, terms or another account. */
 const leaves = (code: string) => code === 'signedOut' || code === 'termsRequired' || code === 'accountChanged'
 
@@ -24,6 +26,8 @@ interface Props {
   heading: RefObject<HTMLElement | null>
   notify: (text: string) => void
   onLeave: (code: string) => void
+  /** Absent: [Get] is off. */
+  receive?: ReceiveDeps | undefined
 }
 
 export function MarketBrowse({ query, ...props }: Props) {
@@ -69,7 +73,7 @@ export function MarketBrowse({ query, ...props }: Props) {
 type ResultsProps = Omit<Props, 'query'> & { grid: boolean; kind: Kind; q: string | null; sort: Sort; onMore: (kind: Kind, sort: Sort) => void }
 
 /** The four rows, or one query's grid. */
-function Results({ api, blocked, heading, notify, onLeave, grid, kind, q, sort, onMore }: ResultsProps) {
+function Results({ api, blocked, heading, notify, onLeave, receive, grid, kind, q, sort, onMore }: ResultsProps) {
   const { t } = useI18n()
   const [main, setMain] = useState<MarketMain | null>(null)
   const [list, setList] = useState<{ items: Card[]; nextCursor: string | null } | null>(null)
@@ -208,6 +212,8 @@ function Results({ api, blocked, heading, notify, onLeave, grid, kind, q, sort, 
           card={open}
           api={api}
           blocked={blocked}
+          receive={receive}
+          notify={notify}
           onClose={close}
           onGone={() => {
             close()
@@ -258,6 +264,8 @@ interface PopupProps {
   card: Card
   api: MarketApi
   blocked: boolean
+  receive: ReceiveDeps | undefined
+  notify: (text: string) => void
   onClose: () => void
   /** The product is no longer visible. */
   onGone: () => void
@@ -265,8 +273,9 @@ interface PopupProps {
 }
 
 // Modal, focus trapped; ×, outside click, Esc and back close it.
-function DetailPopup({ card, api, blocked: wasBlocked, onClose, onGone, onLeave }: PopupProps) {
+function DetailPopup({ card, api, blocked: wasBlocked, receive, notify, onClose, onGone, onLeave }: PopupProps) {
   const { t } = useI18n()
+  const [got, setGot] = useState<'no' | 'busy' | 'yes'>('no')
   const [detail, setDetail] = useState<Detail | null>(null)
   const [like, setLike] = useState({ liked: false, likes: card.likes })
   const [blocked, setBlocked] = useState(wasBlocked)
@@ -301,6 +310,32 @@ function DetailPopup({ card, api, blocked: wasBlocked, onClose, onGone, onLeave 
     }
     setLoading(false)
   }
+  /** Takes the result of a receive, whichever popup started it; the starting one says so, open or not. */
+  function follow(done: Promise<unknown>, started: boolean) {
+    setGot('busy')
+    done.then(
+      () => {
+        if (alive.current) setGot('yes')
+        if (started) notify(t(`market.received.${card.kind}`))
+      },
+      (e) => {
+        const code = codeOf(e)
+        if (!alive.current) {
+          // Its error line would never be seen.
+          if (started) notify(t(code === 'notFound' ? 'market.error.notFound' : errorKey(code)))
+          return
+        }
+        setGot('no')
+        if (!closes(code)) setError(code)
+      },
+    )
+  }
+  function get() {
+    if (!receive || got !== 'no') return
+    setError('')
+    const started = !receiving(card.productId)
+    follow(receiveOnce(api, card, receive), started)
+  }
   /** Changes at once; a failure puts it back. */
   async function toggle() {
     const before = like
@@ -325,6 +360,12 @@ function DetailPopup({ card, api, blocked: wasBlocked, onClose, onGone, onLeave 
     alive.current = true
     x.current?.focus()
     void load()
+    const running = receiving(card.productId)
+    if (running) follow(running, false)
+    else
+      void receive?.library.read().then((l) => {
+        if (alive.current && l.records.some((r) => r.productId === card.productId)) setGot('yes')
+      })
     return () => void (alive.current = false)
   }, [])
   useEffect(() => {
@@ -402,7 +443,7 @@ function DetailPopup({ card, api, blocked: wasBlocked, onClose, onGone, onLeave 
             {blocked && <p id="market-like-blocked">{t('market.likeBlocked')}</p>}
             {error && (
               <p role="alert" className="dialog-error">
-                {t(error === 'offline' ? 'market.offline' : 'market.failed')}
+                {t(errorKey(error))}
               </p>
             )}
             {error && !detail && (
@@ -411,9 +452,8 @@ function DetailPopup({ card, api, blocked: wasBlocked, onClose, onGone, onLeave 
               </button>
             )}
             <div className="market-choices">
-              {/* Story 65.8 wires it. */}
-              <button type="button" className="btn btn-primary" aria-disabled="true">
-                {t('market.receive')}
+              <button type="button" className="btn btn-primary" aria-disabled={!receive || got !== 'no'} onClick={get}>
+                {t(got === 'no' ? 'market.receive' : got === 'busy' ? 'market.receiving' : 'market.received')}
               </button>
               <button
                 type="button"

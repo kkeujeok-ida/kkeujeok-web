@@ -1,3 +1,4 @@
+import type { ToolIcon } from '../../model/toolIcon'
 import { toolIcon } from '../../model/toolIcons'
 import { ICON } from './puckIcons'
 
@@ -22,8 +23,8 @@ export function ToolGlyph({ id }: { id: string }) {
  * `body`: the slot color of the region it covers (fill only; without it nothing is drawn); `bandStep`: the width band (none
  * without it); `grain`: the texture dots; `face`: the toolbar face color for `face` shapes.
  */
-export function ToolIconShapes({ id, body, grain, face }: { id: string; body?: string; grain?: boolean; face?: string }) {
-  const icon = toolIcon(id)
+export function ToolIconShapes({ id, body, grain, face, icon: own }: { id: string; body?: string; grain?: boolean; face?: string; icon?: ToolIcon }) {
+  const icon = own ?? toolIcon(id)
   return (
     <g fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round" strokeLinecap="round">
       {icon.shapes.map((s, i) => {

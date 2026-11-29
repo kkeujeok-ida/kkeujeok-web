@@ -4,6 +4,7 @@ import { fmt, useI18n, type Key } from '../../i18n'
 import type { ImageHost } from '../../render/imageHost'
 import { userAssets, type UserKind } from '../../storage/userAssets'
 import { ConfirmDialog } from '../ConfirmDialog'
+import { receivedImages, useLibraryRecords } from './received'
 
 export type UserHost = Partial<Pick<ImageHost, 'addUser' | 'userUrl' | 'subscribe'>> | undefined
 
@@ -41,6 +42,7 @@ type Props = {
 export function UserImageTiles({ kind, images, name, disabled, isSelected, onPick, onRemoved, part = 'all' }: Props) {
   const { t } = useI18n()
   const list = useUserList(kind, images)
+  const received = receivedImages(useLibraryRecords(), kind, list)
   const file = useRef<HTMLInputElement>(null)
   const [error, setError] = useState('')
   const [removing, setRemoving] = useState<string | null>(null)
@@ -76,6 +78,17 @@ export function UserImageTiles({ kind, images, name, disabled, isSelected, onPic
               {t('custom.delete')}
             </button>
           </span>
+        )
+      })}
+      {/* Received items: picked like the user's own, without move or delete. */}
+      {part !== 'add' && received.map((a) => {
+        const url = images.userUrl!(a.hash)
+        return (
+          <label key={a.hash} className="option option-tile">
+            <input type="radio" name={name} value={a.hash} checked={isSelected(a.hash)} disabled={disabled} onChange={() => onPick(a.hash)} />
+            {url ? <img className="cover-option-art" src={url} alt="" draggable={false} /> : <span className="cover-option-art cover-option-none" aria-hidden="true" />}
+            {a.name}
+          </label>
         )
       })}
       {part !== 'list' && (

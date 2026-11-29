@@ -6,6 +6,7 @@ import { stabilizePoints } from '../../model/brushAdvanced'
 import { advancedParams, brushBlendName } from '../../model/brushAdvanced'
 import { isStampTool } from '../../render/pencilTexture'
 import { ToolIconShapes } from './ToolIconShapes'
+import { ReceivedBrushIcon, receivedBrushes, useLibraryRecords } from './received'
 import { sharedPenPalette } from '../../storage/penPalette'
 import { enabledPens } from '../../model/toolVisibility'
 import { getToolsOff, subscribeToolsOff } from '../../storage/toolsOff'
@@ -114,7 +115,10 @@ export function PenPopover({ pen, anchor, tool, recent, canDelete, onChange, onR
   onClose: () => void
 }) {
   const { t } = useI18n()
-  const kinds = enabledPens(useSyncExternalStore(subscribeToolsOff, getToolsOff, getToolsOff))
+  const off = useSyncExternalStore(subscribeToolsOff, getToolsOff, getToolsOff)
+  const kinds = enabledPens(off)
+  // A brush of a kind that is off would hide the slot, like a preset.
+  const received = receivedBrushes(useLibraryRecords()).filter((b) => !off.includes(b.id) && kinds.includes(b.preset.tool))
   const toolBtns = useRef<Partial<Record<PenTool, HTMLButtonElement | null>>>({})
   const cells = useRef<(HTMLButtonElement | null)[]>([])
   const recents = useRef<(HTMLButtonElement | null)[]>([])
@@ -208,7 +212,7 @@ export function PenPopover({ pen, anchor, tool, recent, canDelete, onChange, onR
         )}
         {(advOpen || libOpen) && <PenPresets pen={pen} onChange={onChange} {...(files && { files })} />}
       </>
-    )} relayout={`${pen.tool}${recent.length}${picking}${advOpen}${libOpen}${pen.brush ? JSON.stringify(pen.brush).length : 0}`}>
+    )} relayout={`${pen.tool}${received.length}:${recent.length}${picking}${advOpen}${libOpen}${pen.brush ? JSON.stringify(pen.brush).length : 0}`}>
         {picking ? (
           <ColorWheelPicker
             color={color}
@@ -263,6 +267,17 @@ export function PenPopover({ pen, anchor, tool, recent, canDelete, onChange, onR
             })}
           </div>
         ))}
+        {!shapeRow && received.length > 0 && (
+          <div className="pen-received" role="group" aria-label={t('editor.receivedBrushes')}>
+            {/* A copy into the slot: no link back to the record. */}
+            {received.map((b) => (
+              <button key={b.id} type="button" tabIndex={0} className="pen-chip" onClick={() => onChange({ ...b.preset, brush: b.preset.brush && structuredClone(b.preset.brush) })}>
+                <ReceivedBrushIcon brush={b} />
+                {b.name}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="pen-name-row">
           <h2 id={titleId} className={shapeRow ? 'sr-only' : 'pen-popover-title'}>
             {shapeRow ? t('editor.shape') : t(`editor.tool.${pen.tool}`)}

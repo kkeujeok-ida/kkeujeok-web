@@ -29,6 +29,10 @@ export interface MarketApi {
   /** A page of visible products; a cursor belongs to its `kind`, `q` and `sort`. */
   products(query: { kind?: Card['kind']; q?: string; sort: Sort; cursor?: string }): Promise<{ items: Card[]; nextCursor: string | null }>
   detail(productId: string): Promise<Detail>
+  /** The stored file of a product; asking records the download. */
+  file(productId: string): Promise<{ url: string; sha256: string; version: number }>
+  /** The bytes behind a signed URL; `invalidFile` past `max` bytes. */
+  download(url: string, max: number): Promise<Uint8Array>
   /** The state after the request. */
   like(productId: string, on: boolean): Promise<{ liked: boolean; likes: number }>
 }
@@ -228,6 +232,37 @@ export function createMarketApi({ baseUrl, identity, timeoutMs = 90_000 }: Env):
       const d = await call('GET', `/v1/products/${encodeURIComponent(productId)}`)
       check(isCard(d) && typeof d.description === 'string' && Array.isArray(d.photos) && typeof d.liked === 'boolean')
       return d as unknown as Detail
+    },
+    async file(productId) {
+      const { url, sha256, version } = await call('GET', `/v1/products/${encodeURIComponent(productId)}/file`)
+      check(typeof url === 'string' && typeof sha256 === 'string' && typeof version === 'number')
+      return { url: url as string, sha256: sha256 as string, version: version as number }
+    },
+    // R2, not the API: no ID token and no credentials.
+    async download(url, max) {
+      if (globalThis.navigator?.onLine === false) throw new MarketError('offline')
+      const chunks: Uint8Array[] = []
+      let size = 0
+      try {
+        const res = await fetch(url, { credentials: 'omit', signal: AbortSignal.timeout(timeoutMs) })
+        if (!res.ok || !res.body) throw new MarketError('failed')
+        const reader = res.body.getReader()
+        for (;;) {
+          const { done, value } = await reader.read()
+          if (done) break
+          if ((size += value.length) > max) {
+            reader.cancel().catch(() => {})
+            throw new MarketError('invalidFile')
+          }
+          chunks.push(value)
+        }
+      } catch (e) {
+        if (e instanceof MarketError) throw e
+        throw new MarketError((e as { name?: string }).name === 'TimeoutError' ? 'unreachable' : 'offline')
+      }
+      const out = new Uint8Array(size)
+      chunks.reduce((at, c) => (out.set(c, at), at + c.length), 0)
+      return out
     },
     async like(productId, on) {
       const { liked, likes } = await call(on ? 'PUT' : 'DELETE', `/v1/products/${encodeURIComponent(productId)}/like`)

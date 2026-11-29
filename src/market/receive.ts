@@ -1,0 +1,90 @@
+// Receiving a product (spec/market.md "GET .../file" and "Library record"): download, verify, then the assets and the
+// record on this browser. Port of kkeujeok-client/lib/market/receive.dart.
+import { brushAssetAccept } from '../model/brushAdvanced'
+import { CUSTOM_MAX_BYTES } from '../model/customRules'
+import { isLibraryRecord, type LibraryRecord } from '../model/marketRecord'
+import { readBrushFile } from '../render/brushFile'
+import type { AssetStore } from '../storage/assetStore'
+import type { LibraryStore } from '../storage/libraryStore'
+import type { SyncDeviceStore } from '../storage/syncDevice'
+import { turnTool } from '../storage/toolsOff'
+import { sha256Hex } from '../util/sha256'
+import { MarketError, type Card, type MarketApi } from './api'
+import { checkFile } from './sources'
+import { MARKET_BRUSH_BYTES, MARKET_BRUSH_UNPACKED_BYTES, marketBrush } from './validation'
+
+export type ReceiveDeps = {
+  assets: Pick<AssetStore, 'put'>
+  library: LibraryStore
+  device: Pick<SyncDeviceStore, 'adoptAccount'>
+  /** The Drive account of this browser. */
+  account: () => { sub: string; email: string } | null
+  /** The record is saved here: repaint and upload. */
+  received: () => void
+}
+
+/** Saves nothing unless the file passes the SHA-256 and the upload check. Rejects with a [MarketError]. */
+export async function receiveProduct(api: MarketApi, card: Card, d: ReceiveDeps): Promise<LibraryRecord> {
+  // A sign-out or switch during the download must not write the data back.
+  const sub = d.account()?.sub
+  const sameAccount = () => {
+    const a = d.account()
+    if (!a || a.sub !== sub) throw new MarketError('storeFailed')
+    return a
+  }
+
+  const brush = card.kind === 'brush'
+  const file = await api.file(card.productId)
+  const bytes = await api.download(file.url, brush ? MARKET_BRUSH_BYTES : CUSTOM_MAX_BYTES)
+  if ((await sha256Hex(bytes)) !== file.sha256) throw new MarketError('invalidFile')
+
+  const head = { productId: card.productId, version: file.version, kind: card.kind, name: card.title }
+  const files: [hash: string, ext: string, bytes: Uint8Array][] = []
+  let record: unknown
+  if (brush) {
+    const read = await readBrushFile(bytes, MARKET_BRUSH_UNPACKED_BYTES)
+    const r = marketBrush(read)
+    if (!r.ok) throw new MarketError('invalidFile')
+    const refs = [...new Set(r.assets)]
+    for (const h of refs) {
+      const a = brushAssetAccept(read.facts[h]!)
+      files.push([h, 'ext' in a ? a.ext : 'png', read.data.get(h)!])
+    }
+    const json = read.json as { icon?: unknown }
+    record = { ...head, assets: refs, tool: r.tool, brush: r.brush, ...(Object.hasOwn(json, 'icon') && { icon: json.icon }) }
+  } else {
+    if (await checkFile(card.kind, new Blob([bytes as BlobPart]))) throw new MarketError('invalidFile')
+    files.push([file.sha256, bytes[0] === 0xff ? 'jpg' : 'png', bytes])
+    record = { ...head, assets: [file.sha256] }
+  }
+  if (!isLibraryRecord(record)) throw new MarketError('invalidFile')
+
+  try {
+    const a = sameAccount()
+    if (!(await d.device.adoptAccount(a.sub, a.email))) throw new MarketError('storeFailed')
+    for (const [hash, ext, b] of files) {
+      sameAccount()
+      await d.assets.put(hash, ext, b)
+    }
+    await d.library.add(record, sameAccount().sub)
+  } catch {
+    throw new MarketError('storeFailed')
+  }
+  // A brush turned off before starts enabled again.
+  if (brush) turnTool(card.productId, false)
+  d.received()
+  return record
+}
+
+// One receive per product at a time, shared by every popup that shows it.
+const inFlight = new Map<string, Promise<LibraryRecord>>()
+export const receiving = (productId: string) => inFlight.get(productId)
+
+export function receiveOnce(api: MarketApi, card: Card, d: ReceiveDeps): Promise<LibraryRecord> {
+  let p = inFlight.get(card.productId)
+  if (!p) {
+    p = receiveProduct(api, card, d).finally(() => void inFlight.delete(card.productId))
+    inFlight.set(card.productId, p)
+  }
+  return p
+}
