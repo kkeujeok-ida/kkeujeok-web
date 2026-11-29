@@ -1,6 +1,6 @@
 // Light / Dark / All Dark: a per-browser setting (localStorage), not in the note and not synced.
 // `data-theme` on <html> is "light" or "dark" (All Dark is Dark for the UI); `data-invert` marks All Dark.
-// index.html sets the same attributes before first paint (keep the key in sync).
+// app.html sets the same attributes before first paint (keep the key in sync).
 export type Theme = 'light' | 'dark' | 'alldark'
 export const THEME_KEY = 'kkeujeok.theme'
 export const THEMES: Theme[] = ['light', 'dark', 'alldark']

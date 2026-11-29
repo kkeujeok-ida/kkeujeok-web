@@ -1,3 +1,9 @@
 {
-  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
+  "redirects": [
+    { "source": "/about", "destination": "/" },
+    { "source": "/about/", "destination": "/" },
+    { "source": "/en/about", "destination": "/en/" },
+    { "source": "/en/about/", "destination": "/en/" }
+  ],
+  "rewrites": [{ "source": "/(.*)", "destination": "/app.html" }]
 }

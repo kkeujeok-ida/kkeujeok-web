@@ -59,8 +59,8 @@ describe('theme store', () => {
     applyTheme('dark', root)
     expect(root.dataset).toEqual({ theme: 'dark' })
   })
-  test('index.html script uses the stored key; export and print never read the theme', () => {
-    expect(readFileSync('index.html', 'utf8')).toContain(`'${THEME_KEY}'`)
+  test('app.html script uses the stored key; export and print never read the theme', () => {
+    expect(readFileSync('app.html', 'utf8')).toContain(`'${THEME_KEY}'`)
     for (const f of ['pdfExport', 'printPdf', 'exportRules']) expect(readFileSync(`src/export/${f}.ts`, 'utf8')).not.toMatch(/theme|invert/i)
   })
 })

@@ -94,7 +94,7 @@ describe('/privacy', () => {
   })
 })
 
-test('vercel.json rewrites unknown paths to index.html', () => {
+test('vercel.json rewrites unknown paths to app.html', () => {
   const cfg = JSON.parse(readFileSync(resolve(__dirname, '../vercel.json'), 'utf8'))
-  expect(cfg.rewrites).toContainEqual({ source: '/(.*)', destination: '/index.html' })
+  expect(cfg.rewrites).toContainEqual({ source: '/(.*)', destination: '/app.html' })
 })

@@ -83,7 +83,7 @@ describe('shell', () => {
   test('settings has language, privacy, logout and disconnect, in the current language', () => {
     const html = render(createElement(Settings, { onClose: () => {}, auth: signedIn }), 'fr-FR')
     expect(html).toContain('Language')
-    expect(html).toContain('href="/privacy"')
+    expect(html).toContain('href="/privacy/"')
     expect(html.match(/type="radio"/g)).toHaveLength(9)
     expect(html).toContain('Log out')
     expect(html).toContain('Disconnect')
