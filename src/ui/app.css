@@ -447,6 +447,13 @@ h1 {
   margin: 0;
 }
 
+/* The whole address of a PDF link, on its own line: a long one scrolls and is never cut. */
+.link-address {
+  display: block;
+  max-height: 50vh;
+  overflow-y: auto;
+}
+
 .dialog-error {
   color: var(--color-status-error);
 }

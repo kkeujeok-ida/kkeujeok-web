@@ -5,7 +5,7 @@
 // Android lib/render/pdf_pages.dart.
 import { type PdfJs, browserPdfjs } from '../model/pdfParse'
 import type { AssetState } from '../model/imageRules'
-import { isPdfBackground, pdfPageDisplay } from '../model/pdfRules'
+import { type PdfLink, isPdfBackground, pdfPageDisplay } from '../model/pdfRules'
 import type { AssetStore } from '../storage/assetStore'
 import type { AssetSync } from '../sync/assetSync'
 
@@ -62,6 +62,35 @@ export class ByteLru<V extends { bytes: number }> {
 type Entry = { canvas: HTMLCanvasElement; rect: PdfRect | null; scale: number; bytes: number }
 type Job = { key: string; hash: string; index: number; w: number; h: number; rect: PdfRect | null; scale: number; at: number }
 
+export type PdfPageLinks = { links: PdfLink[]; pageCount: number }
+type PdfDoc = Awaited<ReturnType<PdfJs['getDocument']>['promise']>
+
+// pdf.js gives the URI one byte per character; the spec reads it as UTF-8.
+const utf8 = (s: string) => ([...s].every((c) => c.charCodeAt(0) < 256) ? new TextDecoder().decode(Uint8Array.from(s, (c) => c.charCodeAt(0))) : s)
+
+/** The links of PDF page `index` (from 0): destinations in this document and URI actions, in the order of the file. */
+export async function readPdfLinks(doc: PdfDoc, index: number): Promise<PdfPageLinks> {
+  const page = await doc.getPage(index + 1)
+  const links: PdfLink[] = []
+  for (const a of await page.getAnnotations()) {
+    // `newWindow` is only set for launch, other-document and JavaScript actions, which are not links.
+    // shortcut: a launch or other-document action whose file is an http address and has no /NewWindow passes as a web
+    // link (pdf.js does not say the action type); it still opens only after the confirm.
+    if (a.subtype !== 'Link' || a.newWindow !== undefined) continue
+    if (typeof a.unsafeUrl === 'string') links.push({ rect: a.rect, uri: utf8(a.unsafeUrl) })
+    else if (a.dest) {
+      try {
+        const dest = typeof a.dest === 'string' ? await doc.getDestination(a.dest) : a.dest
+        const to = dest?.[0]
+        links.push({ rect: a.rect, page: typeof to === 'number' ? to : await doc.getPageIndex(to) })
+      } catch {
+        /* a destination that points nowhere is no link */
+      }
+    }
+  }
+  return { links, pageCount: doc.numPages }
+}
+
 const BASE_SIDE = 768 // px, long side of the whole-page canvas
 const TILE_SIDE = 3072 // px, long side cap of a sharp tile
 const BUDGET = 160 * 1024 * 1024
@@ -75,6 +104,8 @@ export type PdfLayer = {
   paint(ctx: CanvasRenderingContext2D, page: { width: number; height: number; background?: unknown }, visible: PdfRect, scale: number): void
   state(page: { background?: unknown }): AssetState | null
   retry(asset: string): void
+  /** The links of the page's PDF page; undefined until they are read (asking starts the read). */
+  links?(page: { background?: unknown }): PdfPageLinks | undefined
 }
 
 export function createPdfPages(d: { store: AssetStore; sync: AssetSync; changed: () => void; load?: () => Promise<PdfJs> }) {
@@ -85,6 +116,7 @@ export function createPdfPages(d: { store: AssetStore; sync: AssetSync; changed:
   const queue = new Map<string, Job>()
   const timers = new Map<string, ReturnType<typeof setTimeout>>()
   const inflight = new Set<string>()
+  const linkCache = new Map<string, PdfPageLinks | null>() // null: being read
   let running = false
 
   const openDoc = (hash: string) => {
@@ -162,12 +194,30 @@ export function createPdfPages(d: { store: AssetStore; sync: AssetSync; changed:
     return disp.state === 'ready' && broken.has((page.background as { asset: string }).asset) ? 'failed' : (disp.state as AssetState)
   }
 
+  const links = (page: { background?: unknown }): PdfPageLinks | undefined => {
+    const bg = page.background
+    if (!isPdfBackground(bg) || broken.has(bg.asset) || !d.sync.local().has(bg.asset)) return undefined
+    const key = `${bg.asset}:${bg.page}`
+    const known = linkCache.get(key)
+    if (known !== undefined) return known ?? undefined
+    linkCache.set(key, null)
+    void (async () => {
+      const doc = await openDoc(bg.asset)
+      // An unreadable PDF or page has no links.
+      const read = doc ? await readPdfLinks(doc, bg.page).catch(() => null) : null
+      linkCache.set(key, read ?? { links: [], pageCount: 0 })
+    })()
+    return undefined
+  }
+
   const layer: PdfLayer = {
+    links,
     labels: { downloading: '', failed: '' },
     state: stateOf,
     retry(asset) {
       broken.delete(asset)
       docs.delete(asset)
+      for (const k of [...linkCache.keys()]) if (k.startsWith(`${asset}:`)) linkCache.delete(k)
       d.changed()
     },
     paint(ctx, page, visible, scale) {
@@ -179,6 +229,7 @@ export function createPdfPages(d: { store: AssetStore; sync: AssetSync; changed:
       ctx.save()
       try {
         if (state === 'ready') {
+          links(page) // read ahead, so the first tap finds them
           const key = `${bg.asset}:${bg.page}`
           const job = (rect: PdfRect | null, s: number, k: string): Job => ({ key: k, hash: bg.asset, index: bg.page, w, h, rect, scale: s, at: Date.now() })
           // All Dark never inverts a PDF page (`invertPdf` is false); a theme that asks for it is Epic 10's.
@@ -226,6 +277,7 @@ export function createPdfPages(d: { store: AssetStore; sync: AssetSync; changed:
       timers.clear()
       queue.clear()
       lru.clear()
+      linkCache.clear()
       for (const p of docs.values()) void p.then((x) => x?.loadingTask.destroy())
       docs.clear()
     },

@@ -9,7 +9,7 @@ import { stepValue, type PuckItemId } from '../../model/puck'
 import type { PuckApi, PuckKind } from './PuckMenu'
 import { brushResolve } from '../../model/brush'
 import { addSlot, indexAfterMove, indexAfterRemove, moveSlot, pickByTool, removeSlot } from '../../model/penSlotList'
-import { isPdfBackground } from '../../model/pdfRules'
+import { isPdfBackground, pdfLinkTarget } from '../../model/pdfRules'
 import { elementClipboard } from '../../model/elementClipboard'
 import { isBlankText } from '../../model/textLayout'
 import { sessionHistory } from '../../ops/sessionHistories'
@@ -135,6 +135,8 @@ const MESSAGE_KEY: Record<WriterMessage, Key> = {
   imageStoreFailed: 'editor.imageStoreFailed',
   exportPngTooLarge: 'editor.exportPngTooLarge',
   exportPngFailed: 'editor.exportPngFailed',
+  linkNotInNote: 'link.notInNote',
+  linkOpenFailed: 'link.openFailed',
 }
 
 // Per note: the release of the lock a left editor still holds.
@@ -195,6 +197,9 @@ export function NoteEditor({
   const panelSide = panelSideProp ?? (lefty ? 'left' : DEFAULT_PANEL_SIDE)
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   const [message, setMessage] = useState<{ key: WriterMessage; n: number } | null>(null)
+  // PDF links: the address waiting for a yes, and the way back after a jump.
+  const [linkAsk, setLinkAsk] = useState<{ uri: string; at: number } | null>(null)
+  const [linkBack, setLinkBack] = useState<{ pageId: string } | null>(null)
   const [pens, setPens] = useState<Pen[]>(() => penStore.read())
   const [recent, setRecent] = useState<string[]>(() => recentStore.read())
   const [popover, setPopover] = useState<number | null>(null)
@@ -423,6 +428,17 @@ export function NoteEditor({
               w.onView = (v) => live && setView(v)
               w.onBox = (b) => live && setBox(b)
               w.onTapes = (n) => live && setTapes(n)
+              w.onLink = (pageId, link) => {
+                if (!live) return
+                if ('uri' in link) return setLinkAsk({ uri: link.uri, at: performance.now() })
+                const pages = w.history.note.pages
+                const from = pages.findIndex((p) => p.id === pageId)
+                const to = pdfLinkTarget(pages, from, link.page)
+                if (to === null) return setMessage((p) => ({ key: 'linkNotInNote', n: (p?.n ?? 0) + 1 }))
+                if (to === from) return
+                w.goToPage(to)
+                setLinkBack({ pageId })
+              }
               w.onStickies = (n) => live && setStickies(n)
               w.onStickyMenu = (pageId, id) => live && setStickyPop({ pageId, id })
               w.onErased = (i) => live && erasedRef.current(i)
@@ -621,6 +637,39 @@ export function NoteEditor({
     const id = setTimeout(() => setMessage(null), SNACKBAR_MS)
     return () => clearTimeout(id)
   }, [message])
+
+  useEffect(() => {
+    if (!linkBack) return
+    const id = setTimeout(() => setLinkBack(null), SNACKBAR_MS)
+    return () => clearTimeout(id)
+  }, [linkBack])
+  const goBackFromLink = () => {
+    const w = loaded?.writer
+    const i = w && linkBack ? w.history.note.pages.findIndex((p) => p.id === linkBack.pageId) : -1
+    if (w && i >= 0) w.goToPage(i)
+    setLinkBack(null)
+    canvas.current?.focus()
+  }
+  const closeLinkAsk = () => {
+    setLinkAsk(null)
+    canvas.current?.focus()
+  }
+  const openLink = () => {
+    // The click a finger tap leaves behind must not confirm the dialog it opened.
+    if (!linkAsk || performance.now() - linkAsk.at < 400) return
+    let w: Window | null = null
+    try {
+      const url = new URL(linkAsk.uri)
+      w = window.open('', '_blank')
+      if (!w) throw new Error('blocked')
+      w.opener = null
+      w.location.replace(url.href)
+    } catch {
+      w?.close()
+      setMessage((p) => ({ key: 'linkOpenFailed', n: (p?.n ?? 0) + 1 }))
+    }
+    closeLinkAsk()
+  }
 
   // The Drive file turned out to be of a newer format while the note is open: read-only from now on.
   const issue = useNoteIssue(noteId)
@@ -2156,6 +2205,9 @@ export function NoteEditor({
               onCancel={() => setMergeAsk(null)}
             />
           )}
+          {linkAsk && (
+            <ConfirmDialog body={<>{t('link.confirm')}<span className="link-address">{linkAsk.uri}</span></>} confirmLabel={t('link.open')} cancelLabel={t('dialog.cancel')} onConfirm={openLink} onCancel={closeLinkAsk} />
+          )}
           {panelOpen && !isCanvas && (
             <PageOverview
               ref={panel}
@@ -2203,6 +2255,14 @@ export function NoteEditor({
               <span>{t('editor.slotDeleted')}</span>
               <button type="button" className="snackbar-button" onClick={undoDelete}>
                 {t('editor.undoDelete')}
+              </button>
+            </div>
+          )}
+          {linkBack && (
+            <div role="status" className="snackbar snackbar-action">
+              <span>{t('link.moved')}</span>
+              <button type="button" className="snackbar-button" onClick={goBackFromLink}>
+                {t('link.back')}
               </button>
             </div>
           )}

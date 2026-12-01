@@ -113,3 +113,43 @@ export function pdfPageDisplay(i: { page: { background?: unknown }; local: strin
   if (!isPdfBackground(bg)) return { layer: 'pattern', state: null }
   return { layer: 'pdf', state: assetState(bg.asset, i.local, i.failed), invertPdf: false, invertElements: false }
 }
+
+/** A `Link` annotation as read from the PDF: `rect` in PDF user space and either a destination page or a URI. */
+export type PdfLink = { rect: number[]; page?: number; uri?: string }
+export type PdfLinkTo = { page: number } | { uri: string }
+
+// Control, bidi and zero-width characters would make the confirmed address read as another one.
+const WEB_URI = /^https?:\/\//i
+const HIDDEN = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/
+
+/** `pdf.linkHit`: the link under a note page point, or null. The last counting annotation wins. */
+export function pdfLinkHit(i: { box: number[]; rotate: number; userUnit: number; pageCount: number; links: PdfLink[]; point: number[] }): PdfLinkTo | null {
+  const [x, y] = i.point as [number, number]
+  let found: PdfLinkTo | null = null
+  for (const l of i.links) {
+    if (!rect(l.rect)) continue
+    let to: PdfLinkTo | null = null
+    if (typeof l.uri === 'string') {
+      if (WEB_URI.test(l.uri) && !HIDDEN.test(l.uri)) to = { uri: l.uri }
+    } else if (typeof l.page === 'number' && Number.isInteger(l.page) && l.page >= 0 && l.page < i.pageCount) to = { page: l.page }
+    if (!to) continue
+    const a = pdfPagePoint(i.box, i.rotate, i.userUnit, [l.rect[0]!, l.rect[1]!])
+    const b = pdfPagePoint(i.box, i.rotate, i.userUnit, [l.rect[2]!, l.rect[3]!])
+    if (x >= Math.min(a[0]!, b[0]!) && x <= Math.max(a[0]!, b[0]!) && y >= Math.min(a[1]!, b[1]!) && y <= Math.max(a[1]!, b[1]!)) found = to
+  }
+  return found
+}
+
+/** `pdf.linkTarget`: the index of the note page an in-document link goes to, or null. */
+export function pdfLinkTarget(pages: readonly { background?: unknown }[], from: number, page: number): number | null {
+  const here = pages[from]?.background
+  if (!isPdfBackground(here)) return null
+  let last: number | null = null
+  for (let i = 0; i < pages.length; i++) {
+    const bg = pages[i]!.background
+    if (!isPdfBackground(bg) || bg.asset !== here.asset || bg.page !== page) continue
+    if (i >= from) return i
+    last = i
+  }
+  return last
+}

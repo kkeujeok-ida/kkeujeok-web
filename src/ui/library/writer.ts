@@ -7,6 +7,7 @@ import { fillPathToPage, fillPick, fillRegion } from '../../model/fillRegion'
 import { HOLD_DISTANCE, HOLD_MS, lineSnapEnd, straightenActive } from '../../model/straighten'
 import { getStraighten } from '../../storage/straighten'
 import { pageOutOfBounds } from '../../model/pageBounds'
+import { type PdfLinkTo, isPdfBackground, pdfLinkHit } from '../../model/pdfRules'
 import { TAPE_TAP_SLOP, isTapeTap, tapeAt } from '../../model/tapeHit'
 import { strokeOutlineFor } from '../../render/strokeOutline'
 import { handlePoint, holdResize, isKnownShape, recognizeTilted, shapeCorners, shapeFromDrag, shapeResize, shapeRotate, type Shape, type ShapeKind } from '../../model/shape'
@@ -78,6 +79,8 @@ export type WriterMessage =
   | 'imageStoreFailed'
   | 'exportPngTooLarge'
   | 'exportPngFailed'
+  | 'linkNotInNote'
+  | 'linkOpenFailed'
 
 /** `ox`, `oy`: where the page of the stroke starts in the continuous scroll; `points` are in that page's coordinates. */
 /** Line straightening state of one stroke (pen-feel.md pen.straighten): `anchor` is the still-detection anchor, `dead` once a second pointer came. */
@@ -334,6 +337,10 @@ export class Writer {
   /** The eyedropper press ended: the colour (lower-case #rrggbb), or null for a transparent spot or a failed read. The owner gives the colour to a tool and selects the earlier tool again (`tools.fillEyedropper`). */
   onPickEnd: (hex: string | null) => void = () => {}
   private tapeTap: { pointer: number; id: string; x: number; y: number; t: number } | null = null
+  /** A press that began on a PDF link and may end as following it. */
+  private linkTap: { pointer: number; pageId: string; link: PdfLinkTo; x: number; y: number; t: number } | null = null
+  /** A PDF link on page `pageId` was tapped; the editor goes there or asks. */
+  onLink: (pageId: string, link: PdfLinkTo) => void = () => {}
   private lastTapes = ''
   private tapeBox = new WeakMap<object, { left: number; top: number; right: number; bottom: number }>()
   /** Called whenever the view (scale, scrollbars) changed. */
@@ -458,6 +465,7 @@ export class Writer {
     const relayout = () => this.layout()
     // A window that lost focus may never deliver the release.
     const onBlur = () => {
+      this.linkTap = null
       this.laser.cancel()
       this.stickyPress = null
       if (this.drawing) this.finishStroke()
@@ -2383,6 +2391,7 @@ export class Writer {
     if (this.drawing && e.pointerId !== this.drawing.id) this.holdCancel(this.drawing)
     this.snap() // a running zoom ends at its target before new input
     this.layout() // the canvas may have moved or resized; the view stays unless its size changed
+    const editing = this.edit !== null // a press that confirms a text box follows no link
     // A press on the canvas outside the box confirms it; with the text tool that press is used up.
     if (this.edit) {
       this.commitEdit()
@@ -2393,12 +2402,18 @@ export class Writer {
     if (e.pointerType !== 'touch') this.ring = true
     if (this.mode === 'none' && !side && this.doubleDown(e)) return
     this.tapeTap = null
+    this.linkTap = null
     // A press on a tape may become its toggle: not in select, eraser, text or hand mode, nor from a side button or a second finger.
     if (this.mode === 'none' && !side && !this.hand && e.button === 0 && this.tool !== 'lasso' && this.tool !== 'eraser' && this.tool !== 'text' && this.tool !== 'fill' && this.tool !== 'pick' && this.tool !== 'laser' && this.tool !== 'sticky') {
       const s = this.under(e)
       const p = s && this.point(e, e.timeStamp, undefined, s)
       const id = s && p && !this.covered(p[0]! + s.x, p[1]! + s.y) ? tapeAt(shownElements(s.page) as El[], [p[0]!, p[1]!]) : null
       if (id) this.tapeTap = { pointer: e.pointerId, id, x: e.clientX, y: e.clientY, t: e.timeStamp }
+    }
+    // A finger or the left button on a link may follow it; the stylus draws.
+    if (this.mode === 'none' && !editing && !side && e.pointerType !== 'pen' && e.button === 0) {
+      const l = this.linkUnder(e)
+      if (l) this.linkTap = { pointer: e.pointerId, ...l, x: e.clientX, y: e.clientY, t: e.timeStamp }
     }
     if (e.pointerType === 'touch') return this.touchDown(e)
     const middle = e.pointerType === 'mouse' && e.button === 1
@@ -2436,7 +2451,7 @@ export class Writer {
     // Read-only: pen and mouse drags pan (touch took its own path above). So do they on a conflicted page.
     const blocked = !this.readOnly && !middle && !this.hand && this.onLockedPage(e)
     if (middle || this.readOnly || blocked || (this.hand && e.pointerType === 'mouse')) {
-      if (blocked) this.onBlocked()
+      if (blocked && !this.linkTap) this.onBlocked()
       this.mode = 'pan'
       this.pan = { id: e.pointerId, x: e.clientX, y: e.clientY }
       this.handUsed = true
@@ -2597,10 +2612,52 @@ export class Writer {
     else if (this.penOnly && this.mode === 'idle') this.tap = { x: e.clientX, y: e.clientY, down: e.timeStamp, moved: false, onTarget: this.tapOnTarget(e) }
   }
 
+  /** The PDF link a press at `e` would follow: none when the tool, a sticky, tape, text box or handle takes it. */
+  private linkUnder(e: PointerEvent): { pageId: string; link: PdfLinkTo } | null {
+    if (this.hand || this.tool === 'laser') return null
+    const s = this.under(e)
+    if (!s) return null
+    const bg = s.page.background
+    if (!isPdfBackground(bg) || (this.tool !== 'pen' && this.tool !== 'shape' && !this.readOnly && !this.history.isLocked(s.page.id))) return null
+    const read = this.images?.pdf?.links?.(s.page)
+    const p = read && this.point(e, e.timeStamp, undefined, s)
+    if (!read || !p) return null
+    const link = pdfLinkHit({ box: bg.box, rotate: bg.rotate, userUnit: bg.userUnit, ...read, point: [p[0]!, p[1]!] })
+    if (!link) return null
+    const els = shownElements(s.page) as El[]
+    if (this.covered(p[0]! + s.x, p[1]! + s.y) || this.stickyAt(p[0]! + s.x, p[1]! + s.y) || this.onHandle(e)) return null
+    if (tapeAt(els, [p[0]!, p[1]!]) !== null || selectTap(els.filter(isTextBox), [p[0]!, p[1]!]) !== null) return null
+    return { pageId: s.page.id, link }
+  }
+
+  /** The release of a link press: whatever the press started is dropped, without a trace. */
+  private followLink(e: PointerEvent, pageId: string, link: PdfLinkTo): void {
+    this.discardStroke()
+    this.lastTap = null
+    this.tapPrev = null
+    this.fillTap = null
+    if (this.pick) {
+      this.pick = null
+      this.onPickEnd(null)
+    }
+    if (this.lasso) {
+      this.lasso = null
+      this.mode = 'none'
+    }
+    if (this.erase) {
+      this.erase = null
+      this.mode = 'none'
+    }
+    this.release(e.pointerId)
+    this.canvas?.style.removeProperty('cursor')
+    this.redraw()
+    this.onLink(pageId, link)
+  }
+
   /** The press lands on something that takes the tap itself: a text box, a tape, a handle, or a fill / eyedropper tool. */
   private tapOnTarget(e: PointerEvent): boolean {
     if (this.tool === 'fill' || this.tool === 'pick' || this.tool === 'sticky') return true
-    if (this.onHandle(e)) return true
+    if (this.onHandle(e) || this.linkUnder(e)) return true
     const s = this.under(e)
     const p = s && this.point(e, e.timeStamp, undefined, s)
     if (!s || !p) return false
@@ -2759,7 +2816,13 @@ export class Writer {
       this.redraw()
     }
     if (this.tapeTap?.pointer === e.pointerId && Math.hypot(e.clientX - this.tapeTap.x, e.clientY - this.tapeTap.y) >= TAPE_TAP_SLOP) this.tapeTap = null
+    const lt = this.linkTap
+    if (lt?.pointer === e.pointerId && Math.hypot(e.clientX - lt.x, e.clientY - lt.y) >= TAPE_TAP_SLOP) this.linkTap = null
     if (this.leaving) return
+    if (e.pointerType === 'mouse' && this.canvas) {
+      if (e.buttons === 0 && this.linkUnder(e)) this.canvas.style.cursor = 'pointer'
+      else if (this.canvas.style.cursor) this.canvas.style.removeProperty('cursor')
+    }
     if (e.pointerType !== 'touch') this.ring = true
     // The button came up where we could not see it: end the stroke or drag.
     if (e.buttons === 0 && e.pointerType !== 'touch' && this.ownedBy(e.pointerId)) return this.onCancel(e)
@@ -2874,6 +2937,11 @@ export class Writer {
         return
       }
     }
+    const lt = this.linkTap
+    if (lt?.pointer === e.pointerId) {
+      this.linkTap = null
+      if (!this.leaving && this.mode !== 'gesture' && isTapeTap(e.timeStamp - lt.t, Math.hypot(e.clientX - lt.x, e.clientY - lt.y))) return this.followLink(e, lt.pageId, lt.link)
+    }
     if (this.stickyPress?.pointer === e.pointerId) this.stickyUp(e)
     if (this.laser.pointer === e.pointerId) {
       const at = this.laserAt(e) // the release point counts too
@@ -2939,6 +3007,7 @@ export class Writer {
     }
     if (this.fillTap?.pointer === e.pointerId) this.fillTap = null
     if (this.tapeTap?.pointer === e.pointerId) this.tapeTap = null
+    if (this.linkTap?.pointer === e.pointerId) this.linkTap = null
     if (this.mode === 'xform' && this.xform?.id === e.pointerId) {
       this.xform = null
       this.mode = 'none'

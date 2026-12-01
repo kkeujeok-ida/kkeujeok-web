@@ -41,7 +41,7 @@ import { placeBubble } from '../src/ui/library/bubblePlace'
 import { driveAssetsFolderRule, driveTrashbinFolderRule } from '../src/drive/duplicates'
 import { assetState, imageAccept, imageInitialSize, imageUploadPlan, referencedAssets } from '../src/model/imageRules'
 import { customAccept, userCoverAsset } from '../src/model/customRules'
-import { pdfImport, pdfPageBox, pdfPageDisplay, pdfPageMatrix, pdfPagePoint, type PdfImportIn } from '../src/model/pdfRules'
+import { pdfImport, pdfLinkHit, pdfLinkTarget, pdfPageBox, pdfPageDisplay, pdfPageMatrix, pdfPagePoint, type PdfImportIn } from '../src/model/pdfRules'
 import { invertBackground, invertColor, invertHighlighter, invertInk, invertLayers, invertPaper } from '../src/model/invert'
 import { layoutText, type LineBox } from '../src/model/textLayout'
 import { liveFreeze, snapScale } from '../src/render/pagePainter'
@@ -276,6 +276,11 @@ const runners: Record<string, (c: Case) => void | Promise<void>> = {
   'pdf.pageBox': ({ input, expected }) => void expect(pdfPageBox(input as Parameters<typeof pdfPageBox>[0])).toEqual(expected),
   'pdf.import': ({ input, expected }) => void expect(pdfImport(input as PdfImportIn)).toEqual(expected),
   'pdf.pageDisplay': ({ input, expected }) => void expect(pdfPageDisplay(input as Parameters<typeof pdfPageDisplay>[0])).toEqual(expected),
+  'pdf.linkHit': ({ input, expected }) => void expect({ link: pdfLinkHit(input as Parameters<typeof pdfLinkHit>[0]) }).toEqual(expected),
+  'pdf.linkTarget': ({ input, expected }) => {
+    const i = input as { pages: { background?: unknown }[]; from: number; page: number }
+    expect({ index: pdfLinkTarget(i.pages, i.from, i.page) }).toEqual(expected)
+  },
   'pdf.pageMatrix': ({ input, expected }) => {
     const i = input as { box: number[]; rotate: number; userUnit: number; point: number[] }
     expect({ point: pdfPageMatrix(i.box, i.rotate, i.userUnit, i.point) }).toEqual(expected)

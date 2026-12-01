@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 
 interface Props {
-  body: string
+  body: ReactNode
   confirmLabel: string
   cancelLabel: string
   destructive?: boolean
