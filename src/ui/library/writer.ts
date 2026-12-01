@@ -1738,9 +1738,14 @@ export class Writer {
     return true
   }
 
+  /** The blocked notice of a press; a press on a link is not a try to write. */
+  private blockedPress(): void {
+    if (!this.linkTap) this.onBlocked()
+  }
+
   private onBlockedIfLocked(pageId: string): boolean {
     if (!this.readOnly && this.history.isLocked(pageId)) {
-      this.onBlocked()
+      this.blockedPress()
       return true
     }
     return false
@@ -2251,7 +2256,7 @@ export class Writer {
     if (this.readOnly || (this.tool !== 'pen' && this.tool !== 'shape')) return
     const s = this.under(e)
     if (!s) return
-    if (this.history.isLocked(s.page.id)) return this.onBlocked() // a page waiting for its conflict to be settled
+    if (this.history.isLocked(s.page.id)) return this.blockedPress() // a page waiting for its conflict to be settled
     const at = this.point(e, e.timeStamp, undefined, s)!
     // A press on a sticky's body writes into it.
     const on = stickyUnder(s.page.elements, at[0]!, at[1]!)
@@ -2451,7 +2456,7 @@ export class Writer {
     // Read-only: pen and mouse drags pan (touch took its own path above). So do they on a conflicted page.
     const blocked = !this.readOnly && !middle && !this.hand && this.onLockedPage(e)
     if (middle || this.readOnly || blocked || (this.hand && e.pointerType === 'mouse')) {
-      if (blocked && !this.linkTap) this.onBlocked()
+      if (blocked) this.blockedPress()
       this.mode = 'pan'
       this.pan = { id: e.pointerId, x: e.clientX, y: e.clientY }
       this.handUsed = true
@@ -2467,7 +2472,7 @@ export class Writer {
   private eraseDown(e: PointerEvent, temporary: boolean): void {
     const s = this.under(e)
     const locked = !!s && this.history.isLocked(s.page.id)
-    if (locked) this.onBlocked()
+    if (locked) this.blockedPress()
     e.preventDefault()
     try {
       this.canvas?.focus({ preventScroll: true })
@@ -2908,6 +2913,12 @@ export class Writer {
 
   private onUp(e: PointerEvent): void {
     if (e.pointerType === 'touch') this.tapEnd(e)
+    // Judged first: a release that follows the link does nothing else.
+    const lt = this.linkTap
+    if (lt?.pointer === e.pointerId) {
+      this.linkTap = null
+      if (!this.leaving && this.mode !== 'gesture' && isTapeTap(e.timeStamp - lt.t, Math.hypot(e.clientX - lt.x, e.clientY - lt.y))) return this.followLink(e, lt.pageId, lt.link)
+    }
     const pk = this.pick
     if (pk?.pointer === e.pointerId) {
       pk.x = e.clientX
@@ -2936,11 +2947,6 @@ export class Writer {
         this.toggleTape(tt.id)
         return
       }
-    }
-    const lt = this.linkTap
-    if (lt?.pointer === e.pointerId) {
-      this.linkTap = null
-      if (!this.leaving && this.mode !== 'gesture' && isTapeTap(e.timeStamp - lt.t, Math.hypot(e.clientX - lt.x, e.clientY - lt.y))) return this.followLink(e, lt.pageId, lt.link)
     }
     if (this.stickyPress?.pointer === e.pointerId) this.stickyUp(e)
     if (this.laser.pointer === e.pointerId) {

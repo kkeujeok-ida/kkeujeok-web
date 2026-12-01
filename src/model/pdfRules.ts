@@ -120,7 +120,7 @@ export type PdfLinkTo = { page: number } | { uri: string }
 
 // Control, bidi and zero-width characters would make the confirmed address read as another one.
 const WEB_URI = /^https?:\/\//i
-const HIDDEN = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/
+const HIDDEN = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/
 
 /** `pdf.linkHit`: the link under a note page point, or null. The last counting annotation wins. */
 export function pdfLinkHit(i: { box: number[]; rotate: number; userUnit: number; pageCount: number; links: PdfLink[]; point: number[] }): PdfLinkTo | null {

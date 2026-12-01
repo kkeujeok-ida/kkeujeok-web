@@ -13,7 +13,7 @@ import { clearSessionHistories } from '../src/ops/sessionHistories'
 import { deleteNoteDatabase } from '../src/storage/noteDb'
 import { type NoteStore, openNoteStore } from '../src/storage/noteStore'
 import { savesSettled } from '../src/storage/saveQueue'
-import { readPdfLinks } from '../src/render/pdfPages'
+import { createPdfPages, readPdfLinks } from '../src/render/pdfPages'
 import { NoteEditor } from '../src/ui/library/NoteEditor'
 import { Writer } from '../src/ui/library/writer'
 import { type Mounted, mountUi, sleep } from './syncUiHarness'
@@ -32,6 +32,29 @@ test('links.pdf: explicit and named destinations and URIs; JavaScript and other-
   expect([97, 147, 197, 247, 297, 347].map(at)).toEqual([{ page: 2 }, { page: 1 }, { uri: 'https://example.com/kkeujeok' }, null, null, null])
   expect((await readPdfLinks(doc, 1)).links).toMatchObject([{ page: 0 }])
   await task.destroy()
+})
+
+test('createPdfPages.links reads the stored PDF once asked and keeps the result', async () => {
+  const bytes = new Uint8Array(readFileSync(join(process.cwd(), '../test/pdf/links.pdf')))
+  const hash = 'b'.repeat(64)
+  const pages = createPdfPages({
+    store: { get: async () => ({ bytes }) } as never,
+    sync: { local: () => new Set([hash]), failed: () => new Set() } as never,
+    changed: () => {},
+    load: () => import('pdfjs-dist/legacy/build/pdf.mjs') as never,
+  })
+  const page = { background: { type: 'pdf', asset: hash, page: 0, box: [0, 0, 612, 792], rotate: 0, userUnit: 1 } }
+  expect(pages.layer.links!(page)).toBeUndefined()
+  const read = await vi.waitFor(() => {
+    const r = pages.layer.links!(page)
+    expect(r).toBeDefined()
+    return r!
+  })
+  expect(read.pageCount).toBe(3)
+  const counted = [97, 147, 197, 247, 297, 347].map((y) => pdfLinkHit({ box: [0, 0, 612, 792], rotate: 0, userUnit: 1, ...read, point: [100, y] })).filter(Boolean)
+  expect(counted).toHaveLength(3)
+  expect(pages.layer.links!(page)).toBe(read)
+  pages.dispose()
 })
 
 describe('Writer PDF link tap', () => {
@@ -116,6 +139,34 @@ describe('Writer PDF link tap', () => {
       canvas.dispatchEvent(e)
     }
     expect(followed).toEqual([])
+  })
+
+  test('a conflicted page follows with no blocked notice, and the eyedropper ends once', async () => {
+    const w = make()
+    let blocked = 0
+    let picked = 0
+    w.onBlocked = () => void blocked++
+    w.onPickEnd = () => void picked++
+    w.history.setLocked(['p'])
+    const tools = ['pen', 'eraser', 'fill', 'sticky', 'text', 'pick'] as const
+    for (const t of tools) {
+      w.setTool(t)
+      press()
+      press({ pointerType: 'touch' })
+    }
+    expect(followed).toHaveLength(tools.length * 2)
+    expect(blocked).toBe(0)
+    await sleep(300) // a colour pick would end late
+    expect(picked).toBe(2)
+  })
+
+  test('an answer tape over a link takes the tap', () => {
+    const w = make()
+    w.history.note.pages[0]!.elements.push({ id: 't1', type: 'stroke', tool: 'tape', color: '#FFEB3B', width: 20, usePressure: false, points: [[150, 120, 0.5, 0], [250, 120, 0.5, 10]] } as never)
+    press()
+    press({ pointerType: 'touch' })
+    expect(followed).toEqual([])
+    expect(strokes(w)).toBe(1)
   })
 
   test('a second finger cancels the follow', () => {
