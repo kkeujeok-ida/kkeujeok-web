@@ -1,14 +1,25 @@
 // @vitest-environment jsdom
+import 'fake-indexeddb/auto'
 // PDF links (spec pdf.md "Following a link"): what pdf.js reads from test/pdf/links.pdf, and which presses follow one.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { act, createElement } from 'react'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { defaultPen } from '../src/model/pen'
 import { type PdfLinkTo, pdfLinkHit } from '../src/model/pdfRules'
 import { History } from '../src/ops/history'
 import { createNote } from '../src/ops/ops'
+import { clearSessionHistories } from '../src/ops/sessionHistories'
+import { deleteNoteDatabase } from '../src/storage/noteDb'
+import { type NoteStore, openNoteStore } from '../src/storage/noteStore'
+import { savesSettled } from '../src/storage/saveQueue'
 import { readPdfLinks } from '../src/render/pdfPages'
+import { NoteEditor } from '../src/ui/library/NoteEditor'
 import { Writer } from '../src/ui/library/writer'
+import { type Mounted, mountUi, sleep } from './syncUiHarness'
+import { NID, PA, PB, mkNote } from './uploadHarness'
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 test('links.pdf: explicit and named destinations and URIs; JavaScript and other-document actions are left out', async () => {
   const lib = await import('pdfjs-dist/legacy/build/pdf.mjs')
@@ -97,6 +108,16 @@ describe('Writer PDF link tap', () => {
     expect(followed).toEqual([{ page: 2 }])
   })
 
+  test('a long press does not follow', () => {
+    make()
+    for (const [name, at] of [['pointerdown', 1000], ['pointerup', 1900]] as const) {
+      const e = new PointerEvent(name, { bubbles: true, cancelable: true, pointerId: 1, pointerType: 'touch', clientX: 200, clientY: 120, button: 0 })
+      Object.defineProperty(e, 'timeStamp', { value: at })
+      canvas.dispatchEvent(e)
+    }
+    expect(followed).toEqual([])
+  })
+
   test('a second finger cancels the follow', () => {
     make()
     ev('pointerdown', 200, 120, { pointerType: 'touch' })
@@ -104,5 +125,113 @@ describe('Writer PDF link tap', () => {
     ev('pointerup', 200, 120, { pointerType: 'touch' })
     ev('pointerup', 400, 400, { pointerType: 'touch', pointerId: 2 })
     expect(followed).toEqual([])
+  })
+})
+
+// What the editor does with a followed link; which presses follow is judged above.
+describe('NoteEditor PDF link', () => {
+  const PC = '01926f3a-0000-7000-8000-0000000000b3'
+  const URL_ = 'https://example.com/kkeujeok'
+  let m: Mounted | undefined
+  let stores: NoteStore[] = []
+  let writer: Writer
+  let went: number[]
+  const origCtx = HTMLCanvasElement.prototype.getContext
+
+  beforeEach(() => {
+    clearSessionHistories()
+    went = []
+    HTMLCanvasElement.prototype.getContext = (() => new Proxy({}, { get: () => () => undefined, set: () => true })) as never
+    const attach = Writer.prototype.attach
+    vi.spyOn(Writer.prototype, 'attach').mockImplementation(function (this: Writer, c) {
+      writer = this
+      return attach.call(this, c)
+    })
+    vi.spyOn(Writer.prototype, 'goToPage').mockImplementation((i) => void went.push(i))
+  })
+  afterEach(async () => {
+    m?.unmount()
+    m = undefined
+    await savesSettled()
+    stores.forEach((s) => s.close())
+    stores = []
+    location.hash = ''
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+    HTMLCanvasElement.prototype.getContext = origCtx
+    await deleteNoteDatabase()
+  })
+
+  // Note pages PA, PB, PC show PDF pages 0, 1, 2.
+  async function mount() {
+    const note = mkNote({ pages: { [PA]: 'a1', [PB]: 'b1', [PC]: 'c1' } })
+    note.pages.forEach((p, i) => Object.assign(p, { background: { type: 'pdf', asset: 'a'.repeat(64), page: i, box: [0, 0, 595, 842], rotate: 0, userUnit: 1 } }))
+    const s = openNoteStore()
+    await s.writeNote(note)
+    s.close()
+    m = mountUi(createElement(NoteEditor, { noteId: NID, openStore: () => (stores.push(openNoteStore()), stores.at(-1)!) }))
+    await sleep(40)
+    await sleep(40)
+  }
+  const follow = (link: PdfLinkTo, from = PA) => act(() => writer.onLink(from, link))
+  const button = (text: string) => m!.qa<HTMLButtonElement>('button').find((b) => b.textContent === text)
+  const click = (text: string) => act(() => void button(text)!.click())
+  const says = (text: string) => m!.host.textContent!.includes(text)
+
+  test('the tapped page: no jump, no snackbar', async () => {
+    await mount()
+    follow({ page: 0 })
+    expect(went).toEqual([])
+    expect(button('돌아가기')).toBeUndefined()
+    expect(says('연결된 페이지가 이 노트에 없어요')).toBe(false)
+  })
+
+  test('a deleted target: stay and say so', async () => {
+    await mount()
+    writer.history.note.pages.splice(2, 1)
+    follow({ page: 2 })
+    expect(went).toEqual([])
+    expect(says('연결된 페이지가 이 노트에 없어요')).toBe(true)
+    expect(button('돌아가기')).toBeUndefined()
+  })
+
+  test('back finds the tapped page by id after it moved; deleted: nothing', async () => {
+    await mount()
+    follow({ page: 2 })
+    expect(went).toEqual([2])
+    const pages = writer.history.note.pages
+    pages.splice(1, 0, ...pages.splice(0, 1))
+    click('돌아가기')
+    expect(went).toEqual([2, 1])
+    follow({ page: 2 }, PA)
+    pages.splice(pages.findIndex((p) => p.id === PA), 1)
+    click('돌아가기')
+    expect(went).toEqual([2, 1, 2]) // the second jump only: nothing for the deleted page
+    expect(button('돌아가기')).toBeUndefined()
+  })
+
+  test('a web link shows its address; only a yes opens it; a failure is said', async () => {
+    const tab = { opener: {} as unknown, location: { replace: vi.fn() }, close: vi.fn() }
+    const open = vi.fn((): unknown => tab)
+    vi.stubGlobal('open', open)
+    await mount()
+    follow({ uri: URL_ })
+    expect(m!.q('[role="dialog"]')!.textContent).toContain(URL_)
+    click('취소')
+    expect(m!.q('[role="dialog"]')).toBeNull()
+    expect(open).not.toHaveBeenCalled()
+
+    follow({ uri: URL_ })
+    await sleep(450) // the dialog ignores the click its own tap left behind
+    click('열기')
+    expect(tab.location.replace).toHaveBeenCalledWith(URL_)
+    expect(tab.opener).toBeNull()
+    expect(says('주소를 열 수 없어요')).toBe(false)
+
+    open.mockReturnValue(null)
+    follow({ uri: URL_ })
+    await sleep(450)
+    click('열기')
+    expect(says('주소를 열 수 없어요')).toBe(true)
   })
 })
