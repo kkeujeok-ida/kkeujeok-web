@@ -52,6 +52,13 @@ test('on: drawn and clipped; off: the same page as a note without it', async () 
   expect(names(off)).toBe(names(bare))
 })
 
+test('link underlines are drawn after the elements and below a sticky (spec link.md)', async () => {
+  const s = await content(noteOf([sticky([]), { ...stroke('a'), link: { id: 'l', url: 'https://example.com' } }]))
+  const line = s.search(/(\S+) m\n\S+ \1 l\nS\n/)
+  expect(line).toBeGreaterThan(0)
+  expect(s.indexOf('100 100 160 160 re')).toBeGreaterThan(line)
+})
+
 test('a raster tool inside a sticky makes the page raster; off keeps it vector and out of the picture', async () => {
   const note = noteOf([sticky([stroke('tape', 'tape')]), stroke('a')])
   expect(plan(note).pages[0]!.elements.map((e) => e.kind)).toEqual(['raster'])

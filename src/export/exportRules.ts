@@ -1,8 +1,9 @@
 // spec rules export.range, export.fileName, export.plan (spec/export.md). Pure: the PDF builder draws this plan.
 import { isPlainLayers } from '../model/layers'
+import { linkLayout } from '../model/link'
 import { brushAssetRefs, brushBlendName } from '../model/brushAdvanced'
 import { isAssetHash } from '../model/imageRules'
-import { effectivePaper, isCustomBackground, isValidSticky, isValidStroke, type Sticky } from '../model/note'
+import { effectivePaper, isCustomBackground, isValidSticky, isValidStroke, type Page, type Sticky } from '../model/note'
 import { isPdfBackground, patternOf } from '../model/pdfRules'
 import { round2 } from '../model/number'
 import { trimTitle } from '../model/noteTitle'
@@ -59,6 +60,8 @@ export type PlanPage = {
   number: number; id: string; width: number; height: number; orientation: 'portrait' | 'landscape'; paper?: string
   background: string; pdf?: { asset: string; page: number }; custom?: { asset: string }; lines: number; dots: number; shapes: { min: number; max: number }; images: number
   omitted: string[]; elements: PlanElement[]
+  /** Link underlines `[x1, y, x2]` (spec/export.md "Link underlines"); absent when none. */
+  underlines?: [number, number, number][]
 }
 export type ExportPlan = { fileName: string; fonts: string[]; assets: string[]; pdfAssets?: string[]; pages: PlanPage[] }
 export type PlanResult = ExportPlan | { error: RangeError } | { error: 'assetMissing'; assets: string[]; pdfAssets?: string[] }
@@ -169,6 +172,9 @@ export function exportPlan({ note, range, localAssets }: PlanInput): PlanResult 
       if (isValidSticky(e)) stickies.push(e)
       else add(e, elements)
     }
+    const underlines = raster ? [] : linkLayout(p as unknown as Page).map((l) => l.line)
+    min += underlines.length
+    max += underlines.length
     // Stickies are above every other element (spec/sticky.md); none on a raster page, where the picture has them.
     for (const s of stickies) {
       min += 3; max += 3 // ground, band, edge
@@ -187,6 +193,7 @@ export function exportPlan({ note, range, localAssets }: PlanInput): PlanResult 
       number: n, id: p.id, width: p.width, height: p.height, orientation: p.width > p.height ? 'landscape' : 'portrait',
       ...(pdf ? { background: 'pdf', ...(!raster && { pdf: { asset: pdf.asset, page: pdf.page } }) } : custom ? { background: 'custom', custom: { asset: custom }, ...(customPaper && { paper: bg.paper }) } : { paper: bg.paper, background: patternOf(p.background) }),
       lines: bare ? 0 : bg.lines.length, dots: bare ? 0 : bg.dots.length, shapes: { min, max }, images, omitted, elements,
+      ...(underlines.length && { underlines }),
     })
   }
   const local = new Set(localAssets)

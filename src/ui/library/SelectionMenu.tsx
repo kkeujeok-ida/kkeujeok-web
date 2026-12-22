@@ -18,6 +18,7 @@ const ICON = {
   delete: 'M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM8 9h8v10H8V9zm7.5-5l-1-1h-5l-1 1H5v2h14V4h-3.5z',
   lock: 'M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z',
   unlock: 'M12 17c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm6-9h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6h1.9c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm0 12H6V10h12v10z',
+  link: 'M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z',
   layers: 'M11.99 18.54l-7.37-5.73L3 14.07l9 7 9-7-1.63-1.27-7.38 5.74zM12 16l7.36-5.73L21 9l-9-7-9 7 1.63 1.27L12 16z',
   zoomIn: 'M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14zm2.5-4h-2v2H9v-2H7V9h2V7h1v2h2v1z',
   zoomOut: 'M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14zM7 9h5v1H7z',
@@ -25,11 +26,11 @@ const ICON = {
 }
 
 /**
- * The floating menu of a selection: [색] [두께] (strokes only) [복사] [잘라내기] [삭제] [비율 잠금] [크게] [작게] [90° 회전].
+ * The floating menu of a selection: [색] [두께] (strokes only) [복사] [잘라내기] [삭제] [링크] [비율 잠금] [크게] [작게] [90° 회전].
  * It follows the box, stays on screen and is hidden when the box is. It sits right after the canvas in the DOM, so Tab
  * from the canvas enters it; Esc closes an open popover, else returns to the canvas.
  */
-export function SelectionMenu({ box, origin, ratioLock, onRatioLock, onScale, onRotate, onColor, onWidth, onCopy, onCut, onDelete, onLeave, layers, onMoveToLayer }: {
+export function SelectionMenu({ box, origin, ratioLock, onRatioLock, onScale, onRotate, onColor, onWidth, onCopy, onCut, onDelete, onLink, onLeave, layers, onMoveToLayer }: {
   box: SelectionBox
   /** Where the canvas starts inside the menu's positioned parent. */
   origin: { x: number; y: number }
@@ -42,6 +43,7 @@ export function SelectionMenu({ box, origin, ratioLock, onRatioLock, onScale, on
   onCopy: () => void
   onCut: () => void
   onDelete: () => void
+  onLink: () => void
   /** Esc: focus goes back to the canvas. */
   onLeave: () => void
   /** The page's layers, top first, with the name to show; [레이어로 이동] lists them. Absent: no button. */
@@ -114,6 +116,7 @@ export function SelectionMenu({ box, origin, ratioLock, onRatioLock, onScale, on
       {btn(t('editor.copy'), ICON.copy, onCopy)}
       {btn(t('editor.cut'), ICON.cut, onCut)}
       {btn(t('editor.delete'), ICON.delete, onDelete)}
+      {btn(t('link.edit'), ICON.link, onLink, { 'aria-haspopup': 'dialog', 'aria-pressed': !!box.link })}
       {!box.fixed && (
         <>
           {btn(t('editor.ratioLock'), ratioLock ? ICON.lock : ICON.unlock, onRatioLock, { 'aria-pressed': ratioLock })}

@@ -4,6 +4,7 @@ import { addPage, deletePage, duplicatePage, insertPages, movePages, setPageBack
 import { canvasMode, canvasSize, validCanvasBackground } from '../model/canvasRules'
 import { LAYER_OPS, applyLayerOp, hiddenTest } from '../model/layers'
 import { CANVAS_DEFAULT_NAME, normalizeTitle } from '../model/noteTitle'
+import { linkOf, linkTarget, regroupLinks } from '../model/link'
 import { round2 } from '../model/number'
 import { isKnownShape, shapeCorners, shapePoints, transformShape } from '../model/shape'
 import { PEN_WIDTH, type PenTool } from '../model/pen'
@@ -136,6 +137,8 @@ function applyOpInner(note: Note, op: Op, ctx: Ctx): OpResult {
     case 'setStrokeColor':
     case 'setStrokeWidth':
       return strokeOp(note, op, ctx)
+    case 'setLink':
+      return setLink(note, op, ctx)
     case 'delete':
       return deleteOp(note, op, ctx)
     case 'insertElements':
@@ -424,6 +427,29 @@ function strokeOp(note: Note, op: Op, ctx: Ctx): OpResult {
     // Each stroke is clamped to its own tool's range (spec/ops.md).
     if (color) el.color = op.color
     else if (el.tool as string in PEN_WIDTH) el.width = Math.min(PEN_WIDTH[el.tool as PenTool].max, Math.max(PEN_WIDTH[el.tool as PenTool].min, width)) // an unknown tool keeps its width (brush-kinds.md)
+  }
+  touch(r.page, ctx)
+  return { note: next, inverse: { op: 'replaceElements', pageId: op.pageId, elements: before } }
+}
+
+// spec/link.md: the selected elements and every element of a link they are in.
+function setLink(note: Note, op: Op, ctx: Ctx): OpResult {
+  const next = structuredClone(note)
+  const to = op.link === null ? null : linkTarget(op.link)
+  const r = select(next, op, () =>
+    op.link === null || (to && ('url' in to || next.pages.some((p) => p.id === to.page))) ? null : 'invalidLink')
+  if ('error' in r) return r
+  const picked = new Set(r.idx.map((i) => r.page.elements[i] as El))
+  const links = new Set([...picked].map((e) => linkOf(e)?.id))
+  const els = (r.page.elements as El[]).filter((e) => {
+    const id = linkOf(e)?.id
+    return (picked.has(e) || (id !== undefined && links.has(id))) && (to !== null || 'link' in e)
+  })
+  if (els.length === 0) return { note, inverse: null }
+  const before = structuredClone(els)
+  for (const e of els) {
+    if (to) e.link = { id: ctx.ids![0], ...to }
+    else delete e.link
   }
   touch(r.page, ctx)
   return { note: next, inverse: { op: 'replaceElements', pageId: op.pageId, elements: before } }
@@ -719,6 +745,7 @@ function paste(note: Note, op: Op, ctx: Ctx): OpResult {
   const src = (Array.isArray(op.elements) ? op.elements : []) as El[]
   if (src.length === 0) return { error: 'emptySelection' }
   const copies = src.map((e, i) => ({ ...noHeight(structuredClone(e)), id: ctx.ids![i] }) as El)
+  regroupLinks(copies)
   // A sticky's children get new ids too, after those of the elements.
   let nextId = src.length
   for (const c of copies) if (isValidSticky(c)) for (const k of c.elements) (k as { id: string }).id = ctx.ids![nextId++]!

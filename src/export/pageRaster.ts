@@ -85,7 +85,7 @@ export async function renderPageRaster(page: Page, wPx: number, hPx: number, ass
         s.ctx.fillStyle = '#fff' // opaque, also the sub-pixel edge strip (no alpha plane in the PNG)
         s.ctx.fillRect(0, 0, wPx, hPx)
       }
-      paintPage(s.ctx, page, { scale: opts.scale ?? 2.5, offsetX: 0, offsetY: 0 }, cache, null, null, src, null, false, undefined, null, !!opts.rgba, undefined, opts.stickyMarks) // rgba (paint bucket): a canvas page's white ground, as on screen
+      paintPage(s.ctx, page, { scale: opts.scale ?? 2.5, offsetX: 0, offsetY: 0 }, cache, null, null, src, null, false, undefined, null, !!opts.rgba, undefined, opts.stickyMarks, !opts.rgba) // rgba (paint bucket): a canvas page's white ground, as on screen
     }
     await cache.textures.settled() // the pencil stamp image
     draw()

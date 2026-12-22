@@ -70,7 +70,7 @@ const EDGE_PX = 40
 const SCROLL_PX = 14
 
 /** A thumbnail is drawn only while it is (nearly) in view; without IntersectionObserver every one is. */
-function useVisible(ref: RefObject<HTMLElement | null>): boolean {
+export function useVisible(ref: RefObject<HTMLElement | null>): boolean {
   const [seen, setSeen] = useState(typeof IntersectionObserver !== 'function')
   useEffect(() => {
     const el = ref.current
@@ -82,7 +82,7 @@ function useVisible(ref: RefObject<HTMLElement | null>): boolean {
   return seen
 }
 
-function Thumb({ page, images }: { page: Page; images?: ImageHost | undefined }) {
+export function Thumb({ page, images }: { page: Page; images?: ImageHost | undefined }) {
   const ref = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     const c = ref.current

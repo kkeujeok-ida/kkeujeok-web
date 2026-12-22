@@ -15,6 +15,7 @@ import { pageBackground } from '../render/pageBackground'
 import { pencilDensity } from '../render/pencilTexture'
 import { invertedPaperPng } from '../render/customPaper'
 import { meanPressure, strokeOutlineFor } from '../render/strokeOutline'
+import { LINK_COLOR } from '../model/link'
 import { shapeRings } from '../model/shape'
 import { STICKY_BAND } from '../model/sticky'
 import { exportPlan, type PlanElement, type PlanInput, type PlanResult, type RangeError } from './exportRules'
@@ -289,7 +290,12 @@ export async function buildPdf(job: PdfJob): Promise<PdfResult> {
         }
       }
     }
-    draw(pp.elements, np.elements as El[])
+    draw(pp.elements.filter((e) => e.kind !== 'sticky'), np.elements as El[])
+    if (pp.underlines) {
+      ops.push(setStrokingRgbColor(...rgb(LINK_COLOR)), setLineWidth(1))
+      for (const [x1, y, x2] of pp.underlines) ops.push(moveTo(x1, y), lineTo(x2, y), stroke())
+    }
+    draw(pp.elements.filter((e) => e.kind === 'sticky'), np.elements as El[])
     ops.push(popGraphicsState())
     page.pushOperators(...ops)
     job.onProgress?.(++done, plan.pages.length)

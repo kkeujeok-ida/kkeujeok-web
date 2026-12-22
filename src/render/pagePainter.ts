@@ -22,6 +22,7 @@ import { brushAssets } from './brushAssets'
 import { type StampPlan, stampPlan } from './advancedStamps'
 import { opacityPressureCurve } from '../model/curve'
 import { brushBlend } from '../model/brushAdvanced'
+import { LINK_COLOR, linkLayout } from '../model/link'
 import { composite, isPlainLayers, layerIdOf, pageLayers } from '../model/layers'
 import { meanPressure } from './strokeOutline'
 
@@ -781,6 +782,8 @@ export function paintPage(
   inSticky?: { live?: string; draft?: string },
   /** false leaves out a sticky's ⋯ button and resize marks (exported files). */
   stickyMarks = true,
+  /** false leaves out link underlines (what the fill tool and eyedropper read). */
+  linkLines = true,
 ): void {
   const { width: w, height: h } = page
   const { scale, offsetX, offsetY } = viewport
@@ -1017,6 +1020,22 @@ export function paintPage(
     }
     drawNewDraft()
     if (!grouped && !inSticky?.live) drawLive(ctx)
+    // Link underlines (spec/link.md): derived, so they follow a dragged selection. Never inverted.
+    const links = !linkLines ? [] : linkLayout({ ...page, elements: Array.isArray(elements) ? elements : [] }, (e, box) => {
+      if (!selPreview?.ids.has(e.id as string)) return box
+      const [a, b, c, d, tx, ty] = selPreview.m
+      const at = (x: number, y: number): [number, number] => [a * x + c * y + tx, b * x + d * y + ty]
+      if (e.type === 'sticky') {
+        const cx = (box.left + box.right) / 2, cy = (box.top + box.bottom) / 2
+        const [nx, ny] = at(cx, cy)
+        return { left: box.left + nx - cx, top: box.top + ny - cy, right: box.right + nx - cx, bottom: box.bottom + ny - cy }
+      }
+      const ps = [at(box.left, box.top), at(box.right, box.top), at(box.right, box.bottom), at(box.left, box.bottom)]
+      const xs = ps.map((q) => q[0]), ys = ps.map((q) => q[1])
+      return { left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys) }
+    })
+    ctx.fillStyle = LINK_COLOR
+    for (const { line: [x1, y, x2] } of links) ctx.fillRect(x1, y - 0.5, x2 - x1, 1)
     // Above every layer and the stroke in progress, in array order. A sticky is never inverted, so its
     // content is not either (spec/sticky.md).
     dark = false

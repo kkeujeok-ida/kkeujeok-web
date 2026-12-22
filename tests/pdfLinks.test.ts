@@ -15,7 +15,7 @@ import { type NoteStore, openNoteStore } from '../src/storage/noteStore'
 import { savesSettled } from '../src/storage/saveQueue'
 import { createPdfPages, readPdfLinks } from '../src/render/pdfPages'
 import { NoteEditor } from '../src/ui/library/NoteEditor'
-import { Writer } from '../src/ui/library/writer'
+import { type LinkGoal, Writer } from '../src/ui/library/writer'
 import { type Mounted, mountUi, sleep } from './syncUiHarness'
 import { NID, PA, PB, mkNote } from './uploadHarness'
 
@@ -62,7 +62,7 @@ describe('Writer PDF link tap', () => {
   const origRect = proto.getBoundingClientRect
   const origCtx = proto.getContext
   let canvas: HTMLCanvasElement
-  let followed: PdfLinkTo[]
+  let followed: LinkGoal[]
   // The link covers the page points x 100..300, y 100..140; the view is the page at scale 1.
   const read = { pageCount: 3, links: [{ rect: [100, 702, 300, 742], page: 2 }] }
 

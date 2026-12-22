@@ -59,10 +59,12 @@ import { revealShift } from './toolbarDock'
 import { useToolbarDock } from './useToolbarDock'
 import { DEFAULT_PANEL_SIDE, OVERLAY_BELOW_PX, PageOverview, type PanelSide } from './PageOverview'
 import type { DiaryPaperItem } from './received'
+import { LinkDialog } from './LinkDialog'
 import { SelectionMenu } from './SelectionMenu'
 import { LayerPanel } from './LayerPanel'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { MAX_LAYERS } from '../../model/layers'
+import type { LinkTo } from '../../model/link'
 import { TextEditOverlay } from './TextEditOverlay'
 import { VersionHistory } from './VersionHistory'
 import { ExportDialog } from './ExportDialog'
@@ -200,6 +202,8 @@ export function NoteEditor({
   const [message, setMessage] = useState<{ key: WriterMessage; n: number } | null>(null)
   // PDF links: the address waiting for a yes, and the way back after a jump.
   const [linkAsk, setLinkAsk] = useState<{ uri: string; at: number } | null>(null)
+  /** The open link dialog of the selection, with the link it had. */
+  const [linkEdit, setLinkEdit] = useState<{ link: LinkTo | undefined } | null>(null)
   const [linkBack, setLinkBack] = useState<{ pageId: string } | null>(null)
   const [pens, setPens] = useState<Pen[]>(() => penStore.read())
   const [recent, setRecent] = useState<string[]>(() => recentStore.read())
@@ -434,8 +438,8 @@ export function NoteEditor({
                 if ('uri' in link) return setLinkAsk({ uri: link.uri, at: performance.now() })
                 const pages = w.history.note.pages
                 const from = pages.findIndex((p) => p.id === pageId)
-                const to = pdfLinkTarget(pages, from, link.page)
-                if (to === null) return setMessage((p) => ({ key: 'linkNotInNote', n: (p?.n ?? 0) + 1 }))
+                const to = typeof link.page === 'number' ? pdfLinkTarget(pages, from, link.page) : pages.findIndex((p) => p.id === link.page)
+                if (to === null || to < 0) return setMessage((p) => ({ key: 'linkNotInNote', n: (p?.n ?? 0) + 1 }))
                 if (to === from) return
                 w.goToPage(to)
                 setLinkBack({ pageId })
@@ -665,6 +669,10 @@ export function NoteEditor({
     const i = w && linkBack ? w.history.note.pages.findIndex((p) => p.id === linkBack.pageId) : -1
     if (w && i >= 0) w.goToPage(i)
     setLinkBack(null)
+    canvas.current?.focus()
+  }
+  const closeLinkEdit = () => {
+    setLinkEdit(null)
     canvas.current?.focus()
   }
   const closeLinkAsk = () => {
@@ -2124,6 +2132,7 @@ export function NoteEditor({
                 onCopy={() => (loaded.writer.copySelection(), canvas.current?.focus())}
                 onCut={() => (loaded.writer.cutSelection(), canvas.current?.focus())}
                 onDelete={() => (loaded.writer.deleteSelection(), canvas.current?.focus())}
+                onLink={() => setLinkEdit({ link: box.link })}
                 onLeave={() => canvas.current?.focus()}
                 {...(isCanvas && layerState && layerState.layers.length > 1 && {
                   layers: [...layerState.layers].map((l, i) => ({ id: l.id, name: layerName(l, i) })).reverse(),
@@ -2220,6 +2229,19 @@ export function NoteEditor({
                 setMergeAsk(null)
               }}
               onCancel={() => setMergeAsk(null)}
+            />
+          )}
+          {linkEdit && (
+            <LinkDialog
+              link={linkEdit.link}
+              pages={isCanvas ? [] : pages}
+              current={at}
+              images={images}
+              onSet={(to) => {
+                loaded.writer.setSelectionLink(to)
+                closeLinkEdit()
+              }}
+              onClose={closeLinkEdit}
             />
           )}
           {linkAsk && (

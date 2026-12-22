@@ -2751,6 +2751,34 @@ input[type='range'] {
   border: 3px solid var(--components-page-thumbnail-current-ring);
 }
 
+.link-pages {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+  gap: var(--spacing-2);
+  max-height: 40vh;
+  overflow-y: auto;
+  padding: var(--spacing-1);
+}
+
+.link-page {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spacing-1);
+  padding: var(--spacing-1);
+  border: 0;
+  border-radius: var(--rounded-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.link-page:hover,
+.link-page[aria-pressed='true'] {
+  background: var(--color-accent-soft);
+}
+
 .po-canvas {
   display: block;
   width: 100%;

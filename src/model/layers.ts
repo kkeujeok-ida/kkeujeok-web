@@ -1,4 +1,5 @@
 // Layers (spec/layers.md; mirrors test/tools/layers.js). Pure: nothing here mutates its input.
+import { regroupLinks } from './link'
 import { round2 } from './number'
 
 export const MAX_LAYERS = 32
@@ -175,6 +176,7 @@ export function applyLayerOp(page: PageLike, op: Obj, ctx: LayerCtx): LayerResul
       const mine = els.filter((e) => on(e, src.id))
       if (!Array.isArray(ctx.ids) || ctx.ids.length < mine.length) return fail('badValue')
       const copies = mine.map((e, k) => ({ ...clone(e), id: ctx.ids![k]!, layerId: op.newId }))
+      regroupLinks(copies)
       layers.splice(i + 1, 0, { ...clone(src), id: op.newId, name: op.name ?? src.name })
       els.push(...copies)
       return done()

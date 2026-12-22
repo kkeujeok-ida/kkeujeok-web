@@ -7,7 +7,7 @@ import { fillPathToPage, fillPick, fillRegion } from '../../model/fillRegion'
 import { HOLD_DISTANCE, HOLD_MS, lineSnapEnd, straightenActive } from '../../model/straighten'
 import { getStraighten } from '../../storage/straighten'
 import { pageOutOfBounds } from '../../model/pageBounds'
-import { type PdfLinkTo, isPdfBackground, pdfLinkHit } from '../../model/pdfRules'
+import { isPdfBackground, pdfLinkHit } from '../../model/pdfRules'
 import { TAPE_TAP_SLOP, isTapeTap, tapeAt } from '../../model/tapeHit'
 import { strokeOutlineFor } from '../../render/strokeOutline'
 import { handlePoint, holdResize, isKnownShape, recognizeTilted, shapeCorners, shapeFromDrag, shapeResize, shapeRotate, type Shape, type ShapeKind } from '../../model/shape'
@@ -28,6 +28,7 @@ import { ERASER_RANGE, TEXT_RANGE, getGestures, getOneFingerScroll, getToolSizes
 import { gesturesAxis, gesturesTwoFinger, gesturesValue, gesturesDoubleTap, type GestureId, type TwoFingerMode } from '../../model/gestures'
 import { brushResolve } from '../../model/brush'
 import { EraseScan, applyOp, erasePieces } from '../../ops/ops'
+import { linkHit, linkOf, type LinkTo } from '../../model/link'
 import { type Layer, onlyLayer, pageLayers, shownElements } from '../../model/layers'
 import { ROTATE_GAP, paintSelection, selectionColors } from '../../render/selectionPainter'
 import type { Op } from '../../ops/ops'
@@ -162,7 +163,10 @@ const NUDGE_MS = 500
 /** A selection drag: `start`/`cur` and `b` (the selection bounds) are in the coordinates of the selection's page. `corner`: 0 tl, 1 tr, 2 bl, 3 br; for `reshape` the handle: line 0/1, triangle 0..2, rect/circle 0 nw, 1 ne, 2 se, 3 sw, 4 rotate. */
 type Xform = { id: number; kind: 'move' | 'scale' | 'rotate' | 'width' | 'reshape'; corner: number; slot: Slot; ids: string[]; b: Bounds; /** The turn of the selection frame in degrees; `b` is the frame's box, centered where the selection is. */ angle: number; start: [number, number]; cur: [number, number]; shift: boolean; down: { x: number; y: number; doc: [number, number]; shift: boolean; alt: boolean } }
 /** The selection box in canvas CSS px, and the canvas size, for the floating menu. */
-export type SelectionBox = { left: number; top: number; right: number; bottom: number; w: number; h: number; /** The selection holds a stroke ([색]/[두께] apply) and the width of the first one. */ strokes?: boolean; width?: number; /** A lone sticky is never resized or turned. */ fixed?: boolean; /** Only stickies: they are on no layer. */ stickiesOnly?: boolean }
+export type SelectionBox = { left: number; top: number; right: number; bottom: number; w: number; h: number; /** The selection holds a stroke ([색]/[두께] apply) and the width of the first one. */ strokes?: boolean; width?: number; /** A lone sticky is never resized or turned. */ fixed?: boolean; /** Only stickies: they are on no layer. */ stickiesOnly?: boolean; /** Where the (first) link of the selection goes. */ link?: LinkTo }
+
+/** Where a followed link goes: a PDF page number, a page id of the note, or an address. */
+export type LinkGoal = { page: number | string } | { uri: string }
 
 const loneSticky = (els: readonly El[]) => els.length === 1 && els[0]!.type === 'sticky'
 
@@ -342,10 +346,10 @@ export class Writer {
   /** The eyedropper press ended: the colour (lower-case #rrggbb), or null for a transparent spot or a failed read. The owner gives the colour to a tool and selects the earlier tool again (`tools.fillEyedropper`). */
   onPickEnd: (hex: string | null) => void = () => {}
   private tapeTap: { pointer: number; id: string; x: number; y: number; t: number } | null = null
-  /** A press that began on a PDF link and may end as following it. */
-  private linkTap: { pointer: number; pageId: string; link: PdfLinkTo; x: number; y: number; t: number } | null = null
-  /** A PDF link on page `pageId` was tapped; the editor goes there or asks. */
-  onLink: (pageId: string, link: PdfLinkTo) => void = () => {}
+  /** A press that began on a link and may end as following it. */
+  private linkTap: { pointer: number; pageId: string; link: LinkGoal; x: number; y: number; t: number } | null = null
+  /** A link on page `pageId` was tapped; the editor goes there or asks. */
+  onLink: (pageId: string, link: LinkGoal) => void = () => {}
   private lastTapes = ''
   private tapeBox = new WeakMap<object, { left: number; top: number; right: number; bottom: number }>()
   /** Called whenever the view (scale, scrollbars) changed. */
@@ -1273,6 +1277,7 @@ export class Writer {
       width: sel.els.find((e) => e.type === 'stroke')?.width as number | undefined,
       fixed: loneSticky(sel.els),
       stickiesOnly: sel.els.every((e) => e.type === 'sticky'),
+      link: sel.els.map((e) => linkOf(e)?.to).find(Boolean),
     }
     const key = JSON.stringify(box)
     if (key === this.lastBox) return
@@ -1632,6 +1637,12 @@ export class Writer {
   setSelectionColor(color: string): boolean {
     const e = this.editable()
     return !!e && !this.applyEdit({ op: 'setStrokeColor', pageId: e.sel.slot.page.id, ids: e.sel.els.map((x) => x.id), color })
+  }
+
+  /** [링크]: puts, changes or (null) removes the link of the selection (one op, spec link.md). */
+  setSelectionLink(link: LinkTo | null): boolean {
+    const e = this.editable()
+    return !!e && !this.applyEdit({ op: 'setLink', pageId: e.sel.slot.page.id, ids: e.sel.els.map((x) => x.id), link }, { ids: [newId()] })
   }
 
   /** [두께]: every stroke of the selection (one op). */
@@ -2660,16 +2671,27 @@ export class Writer {
     else if (this.penOnly && this.mode === 'idle') this.tap = { x: e.clientX, y: e.clientY, down: e.timeStamp, moved: false, onTarget: this.tapOnTarget(e) }
   }
 
-  /** The PDF link a press at `e` would follow: none when the tool, a sticky, tape, text box or handle takes it. */
-  private linkUnder(e: PointerEvent): { pageId: string; link: PdfLinkTo } | null {
+  /** The link a press at `e` would follow, a note's own before a PDF's: none when the tool, a sticky, tape, text box or handle takes it. */
+  private linkUnder(e: PointerEvent): { pageId: string; link: LinkGoal } | null {
     if (this.hand || this.tool === 'laser') return null
     const s = this.under(e)
     if (!s) return null
+    if (this.tool !== 'pen' && this.tool !== 'shape' && !this.readOnly && !this.history.isLocked(s.page.id)) return null
+    const p = this.point(e, e.timeStamp, undefined, s)
+    if (!p) return null
+    const own = linkHit(s.page, p[0]!, p[1]!)
+    if (own) {
+      const els = shownElements(s.page) as El[]
+      const text = selectTap(els.filter(isTextBox), [p[0]!, p[1]!], 0)
+      const sticky = this.stickyAt(p[0]! + s.x, p[1]! + s.y)
+      // Under a sticky nothing else is hit: the link is then the sticky's own.
+      const free = (!sticky || sticky.part === 'body') && !this.onHandle(e) && (this.covered(p[0]! + s.x, p[1]! + s.y) ||
+        (tapeAt(els, [p[0]!, p[1]!]) === null && (text === null || linkOf(els.find((x) => x.id === text))?.id === own.id)))
+      return free ? { pageId: s.page.id, link: 'url' in own.to ? { uri: own.to.url } : own.to } : null
+    }
     const bg = s.page.background
-    if (!isPdfBackground(bg) || (this.tool !== 'pen' && this.tool !== 'shape' && !this.readOnly && !this.history.isLocked(s.page.id))) return null
-    const read = this.images?.pdf?.links?.(s.page)
-    const p = read && this.point(e, e.timeStamp, undefined, s)
-    if (!read || !p) return null
+    const read = isPdfBackground(bg) && this.images?.pdf?.links?.(s.page)
+    if (!read) return null
     const link = pdfLinkHit({ box: bg.box, rotate: bg.rotate, userUnit: bg.userUnit, ...read, point: [p[0]!, p[1]!] })
     if (!link) return null
     const els = shownElements(s.page) as El[]
@@ -2679,7 +2701,7 @@ export class Writer {
   }
 
   /** The release of a link press: whatever the press started is dropped, without a trace. */
-  private followLink(e: PointerEvent, pageId: string, link: PdfLinkTo): void {
+  private followLink(e: PointerEvent, pageId: string, link: LinkGoal): void {
     this.discardStroke()
     this.lastTap = null
     this.tapPrev = null

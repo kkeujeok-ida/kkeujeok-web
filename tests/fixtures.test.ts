@@ -31,6 +31,7 @@ import { holdResize, recognizeShape, recognizeTilted, shapeCorners, shapeFromDra
 import { lineSnapEnd, straightenActive, type StraightenInput } from '../src/model/straighten'
 import { highlighterOutline } from '../src/render/highlighterOutline'
 import { applyLayerOp, composite, normalizePage } from '../src/model/layers'
+import { linkHit, linkLayout, linkUrl } from '../src/model/link'
 import { History } from '../src/ops/history'
 import { type Ctx, type Op, applyOp, createCanvas, createNote } from '../src/ops/ops'
 import { canvasExportSize, canvasMode, canvasPresetLabel, canvasSize } from '../src/model/canvasRules'
@@ -255,6 +256,8 @@ const runners: Record<string, (c: Case) => void | Promise<void>> = {
   'ops.rotate': opRunner,
   'ops.reshapeStroke': opRunner,
   'ops.setStrokeColor': opRunner,
+  'ops.setLink': opRunner,
+  'ops.link': opRunner,
   'ops.setStrokeWidth': opRunner,
   'ops.delete': opRunner,
   'ops.paste': opRunner,
@@ -276,6 +279,15 @@ const runners: Record<string, (c: Case) => void | Promise<void>> = {
   'pdf.pageBox': ({ input, expected }) => void expect(pdfPageBox(input as Parameters<typeof pdfPageBox>[0])).toEqual(expected),
   'pdf.import': ({ input, expected }) => void expect(pdfImport(input as PdfImportIn)).toEqual(expected),
   'pdf.pageDisplay': ({ input, expected }) => void expect(pdfPageDisplay(input as Parameters<typeof pdfPageDisplay>[0])).toEqual(expected),
+  'link.url': ({ input, expected }) => {
+    const url = linkUrl((input as { text: string }).text)
+    expect(url === null ? { error: 'invalidLink' } : { url }).toEqual(expected)
+  },
+  'link.layout': ({ input, expected }) => void expect({ links: linkLayout((input as { page: Page }).page) }).toEqual(expected),
+  'link.hit': ({ input, expected }) => {
+    const i = input as { page: Page; point: [number, number] }
+    expect({ link: linkHit(i.page, ...i.point) }).toEqual(expected)
+  },
   'pdf.linkHit': ({ input, expected }) => void expect({ link: pdfLinkHit(input as Parameters<typeof pdfLinkHit>[0]) }).toEqual(expected),
   'pdf.linkTarget': ({ input, expected }) => {
     const i = input as { pages: { background?: unknown }[]; from: number; page: number }
@@ -671,6 +683,7 @@ const runners: Record<string, (c: Case) => void | Promise<void>> = {
     expect(pageBackground(i.background, i.width, i.height, i.paper)).toEqual(expected)
   },
   'note.paper': noteFormatVersion,
+  'note.link': noteFormatVersion,
   'ops.setPaper': opRunner,
   'ops.setNewBackground': opRunner,
   'invert.paperColor': ({ input, expected }) => void expect(invertLayers(input as Parameters<typeof invertLayers>[0])).toEqual(expected),
@@ -694,6 +707,7 @@ const runners: Record<string, (c: Case) => void | Promise<void>> = {
   'drive.listSummary': ({ input, expected }) => void expect(listSummaryRule(input)).toEqual(expected),
   'merge.page3way': mergeRunner,
   'merge.paper': mergeRunner,
+  'merge.link': mergeRunner,
   'merge.staleSeq': mergeRunner,
   'merge.seqAfterMerge': mergeRunner,
   'merge.conflictSidecar': mergeRunner,
@@ -787,6 +801,7 @@ const runners: Record<string, (c: Case) => void | Promise<void>> = {
   'drive.trashbinFolder': ({ input, expected }) => void expect(driveTrashbinFolderRule(input as Parameters<typeof driveTrashbinFolderRule>[0])).toEqual(expected),
   'export.range': ({ input, expected }) => void expect(exportRange(input as Parameters<typeof exportRange>[0])).toEqual(expected),
   'export.fileName': ({ input, expected }) => void expect(exportFileName(input as Parameters<typeof exportFileName>[0])).toEqual(expected),
+  'export.link': ({ input, expected }) => void expect(exportPlan(input as Parameters<typeof exportPlan>[0])).toEqual(expected),
   'export.plan': ({ input, expected }) => void expect(exportPlan(input as Parameters<typeof exportPlan>[0])).toEqual(expected),
   'pdf.exportStructure': ({ input, expected }) => void expect(exportPlan(input as Parameters<typeof exportPlan>[0])).toEqual(expected),
   'invert.color': ({ input, expected, tolerance }) => near(invertColor(input as { color: string }), expected, tolerance),
