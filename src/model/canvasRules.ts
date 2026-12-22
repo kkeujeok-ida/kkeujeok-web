@@ -53,8 +53,8 @@ export const canvasMode = (n: Note): CanvasMode => canvasModeOf(n.meta.kind, n.p
 /** The page as a PNG export draws it: a white ground, or none (`ground` false). The file's background is not used. */
 export const canvasGround = <P extends { background?: unknown }>(page: P, ground: boolean): P => ({ ...page, background: ground ? { type: 'color', value: '#ffffff' } : 'transparent' })
 
-/** Story 50.3: the box of a canvas in the 3:4 card thumbnail, in percent of the card (keeps the canvas ratio, never larger than the card). */
-export function canvasThumbBox(width: number, height: number): { width: number; height: number } {
+/** The box of a page in the 3:4 card thumbnail, in percent of the card (keeps the page ratio, never larger than the card). */
+export function pageThumbBox(width: number, height: number): { width: number; height: number } {
   const r = width / height
   return r >= 0.75 ? { width: 100, height: (0.75 / r) * 100 } : { width: (r / 0.75) * 100, height: 100 }
 }

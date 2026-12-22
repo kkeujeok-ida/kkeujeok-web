@@ -21,6 +21,7 @@ import { type UploadCoordinator, createUploadCoordinator, noteLockName } from '.
 import { type Versions, createVersionRestorer, createVersionSource } from './versionHistory'
 import { connectivity } from '../drive/connectivity'
 import { type FolderService, createFolderService } from '../library/folderService'
+import { localFolderColors } from '../library/folderColor'
 import { postToTabs } from './tabChannel'
 
 const coordinators = new WeakMap<RootFolderStore, UploadCoordinator>()
@@ -38,6 +39,7 @@ export function defaultFolderService(auth: Auth, root: RootFolderStore): FolderS
       online: () => globalThis.navigator?.onLine !== false,
       upload: (noteId) => defaultUploadCoordinator(auth, root).syncNow(noteId),
       log: syncLog(),
+      localColors: localFolderColors,
       isOpen: async (noteId) => {
         if (openNoteIds().includes(noteId)) return true
         try {

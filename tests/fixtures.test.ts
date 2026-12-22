@@ -63,7 +63,7 @@ import { exportFileName, exportPaper, exportPlan, exportRange } from '../src/exp
 import { puckArc, puckHit, puckValue } from '../src/model/puck'
 import { restoreNote, restorePage } from '../src/ops/restore'
 import { keepForeverRule, versionListRule } from '../src/sync/versionList'
-import { libraryCreateFolder, libraryFolderName, libraryMoveFolder, libraryMoveNote, libraryNormalize, librarySearch, librarySort, libraryRenameFolder, libraryRenameNote, librarySetCover, libraryCoverResolve, libraryTree, trashFolderRule, trashNoteRule, trashRestoreRule, trashPurgeRule, trashEmptyRule, trashListRule, trashAccessRule, trashRemoteRule } from '../src/library/libraryRules'
+import { libraryCreateFolder, libraryFolderName, libraryMoveFolder, libraryMoveNote, libraryNormalize, librarySearch, librarySort, libraryRenameFolder, librarySetFolderColor, libraryRenameNote, librarySetCover, libraryCoverResolve, libraryTree, trashFolderRule, trashNoteRule, trashRestoreRule, trashPurgeRule, trashEmptyRule, trashListRule, trashAccessRule, trashRemoteRule } from '../src/library/libraryRules'
 
 import { marketBrush, marketDiary, marketImage, marketText } from '../src/market/validation'
 import { marketChoices, marketRecord, marketRecordDuplicates } from '../src/model/marketRecord'
@@ -763,6 +763,7 @@ const runners: Record<string, (c: Case) => void | Promise<void>> = {
   },
   'library.folderName': ({ input, expected }) => void expect(libraryFolderName(input as Parameters<typeof libraryFolderName>[0])).toEqual(expected),
   'library.createFolder': ({ input, expected }) => void expect(libraryCreateFolder(input as Parameters<typeof libraryCreateFolder>[0])).toEqual(expected),
+  'library.setFolderColor': ({ input, expected }) => void expect(librarySetFolderColor(input as Parameters<typeof librarySetFolderColor>[0])).toEqual(expected),
   'library.renameFolder': ({ input, expected }) => void expect(libraryRenameFolder(input as Parameters<typeof libraryRenameFolder>[0])).toEqual(expected),
   'library.moveFolder': ({ input, expected }) => void expect(libraryMoveFolder(input as Parameters<typeof libraryMoveFolder>[0])).toEqual(expected),
   'library.moveNote': ({ input, expected }) => void expect(libraryMoveNote(input as Parameters<typeof libraryMoveNote>[0])).toEqual(expected),

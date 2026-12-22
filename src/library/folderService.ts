@@ -22,6 +22,7 @@ import {
   libraryMoveFolder,
   libraryMoveNote,
   libraryRenameFolder,
+  librarySetFolderColor,
   libraryTree,
   trashFolderRule,
 } from './libraryRules'
@@ -83,6 +84,8 @@ export type FolderServiceDeps = {
   isOpen?: (noteId: string) => Promise<boolean>
   /** Story 18.1: the sync log; every folder change adds a `folderOp` entry. */
   log?: { append(event: string, fields?: Record<string, unknown>): Promise<unknown> }
+  /** Folder colors an older version kept on this browser only (spec `library.setFolderColor`). */
+  localColors?: { read(): Record<string, number>; drop(ids: string[]): void }
   now?: () => Date
   newFolderId?: () => string
 }
@@ -109,14 +112,22 @@ function treeOf(s: State) {
   })
 }
 
+const colorOf = (v: unknown): number | null => (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 7 ? v : null)
+/** `appProperties.kkjColor`, null when absent or unknown. */
+const driveColor = (v: string | undefined): number | null => (v !== undefined && /^[0-7]$/.test(v) ? Number(v) : null)
+
 /** The visible folders in the shape the rules take. */
-const visible = (s: State): Folder[] => treeOf(s).folders.map((v) => ({ id: v.id, name: folderOf(s, v.id)!.name, parentId: v.parentId }))
+const visible = (s: State): Folder[] =>
+  treeOf(s).folders.map((v) => {
+    const f = folderOf(s, v.id)!
+    return { id: v.id, name: f.name, parentId: v.parentId, color: f.color ?? null }
+  })
 
 function readState(d: SyncDevice): State {
   const list = (v: unknown) => (Array.isArray(v) ? v.filter((e): e is Record<string, unknown> => typeof e === 'object' && e !== null) : [])
   const np = d.extra.noteParents
   return {
-    folders: list(d.extra.folders).map((f) => ({ id: String(f.id), fileId: typeof f.fileId === 'string' ? f.fileId : null, name: String(f.name ?? ''), parentId: String(f.parentId ?? 'root') })),
+    folders: list(d.extra.folders).map((f) => ({ id: String(f.id), fileId: typeof f.fileId === 'string' ? f.fileId : null, name: String(f.name ?? ''), parentId: String(f.parentId ?? 'root'), color: colorOf(f.color) })),
     noteParents: Object.fromEntries(Object.entries(typeof np === 'object' && np !== null ? np : {}).filter(([, v]) => typeof v === 'string') as [string, string][]),
     ops: list(d.extra.driveOps).map((o) => ({ ...o })),
   }
@@ -171,8 +182,9 @@ export function createFolderService(deps: FolderServiceDeps) {
 
   function viewOf(s: State): FolderView {
     const t = treeOf(s)
+    const kept = deps.localColors?.read() ?? {}
     return new FolderView(
-      t.folders.map((v) => ({ id: v.id, name: folderOf(s, v.id)!.name, parentId: v.parentId })),
+      visible(s).map((f) => ({ ...f, color: f.color ?? kept[f.id] ?? null })),
       Object.fromEntries(t.notes.map((n) => [n.noteId, n.folderId])),
       new Set(t.hidden.notes),
     )
@@ -360,6 +372,12 @@ export function createFolderService(deps: FolderServiceDeps) {
           if (fileId) await drive.update(fileId, { name: String(op.name) })
           return true
         }
+        case 'setFolderColor': {
+          if (!folderOf(s, String(op.id))) return true
+          const fileId = await ensureFolder(String(op.id))
+          if (fileId) await drive.update(fileId, { appProperties: { kkjColor: op.color === null ? null : String(op.color) } })
+          return true
+        }
         case 'moveFolder': {
           const to = String(op.addParent)
           if (!folderOf(s, String(op.id)) || (to !== 'root' && !folderOf(s, to))) return true
@@ -410,7 +428,7 @@ export function createFolderService(deps: FolderServiceDeps) {
   const flushSoon = () => void flush()
 
   type Change = { folders?: Folder[]; parentId?: string; drive: DriveOp | null; inverse: DriveOp | null }
-  async function apply(op: string, rule: (s: State) => Change | RuleError, onOk?: (s: State, r: Change) => void): Promise<FolderResult> {
+  async function apply(op: string | null, rule: (s: State) => Change | RuleError, onOk?: (s: State, r: Change) => void): Promise<FolderResult> {
     let out: FolderResult = {}
     await mutate((s) => {
       const r = rule(s)
@@ -419,7 +437,7 @@ export function createFolderService(deps: FolderServiceDeps) {
       if (r.drive) enqueue(s.ops, { ...r.drive })
       out = { ...(r.drive?.id !== undefined && { id: String(r.drive.id) }), inverse: r.inverse }
     })
-    if (out.id) logOp(op, out.id)
+    if (op && out.id) logOp(op, out.id)
     return out
   }
   const syncFolders = (s: State, r: Change) => {
@@ -508,6 +526,15 @@ export function createFolderService(deps: FolderServiceDeps) {
     },
     renameFolder: (id: string, name: string) => changed(local(() => apply('rename', (s) => libraryRenameFolder({ folders: visible(s), id, name }), syncFolders))),
     moveFolder: (id: string, targetParentId: string) => changed(local(() => apply('move', (s) => libraryMoveFolder({ folders: visible(s), id, targetParentId }), syncFolders))),
+    /** `color` is a palette index, null = the default. Not in the sync log, which has no such `op`. */
+    async setFolderColor(id: string, color: number | null): Promise<FolderResult> {
+      deps.localColors?.drop([id])
+      return changed(
+        local(() =>
+          apply(null, (s) => librarySetFolderColor({ folders: visible(s), id, color }), (s) => void (folderOf(s, id)!.color = color)),
+        ),
+      )
+    },
     /** `noteId` moves to `targetParentId`; the note file is not touched. */
     moveNote: (noteId: string, targetParentId: string) =>
       changed(
@@ -552,6 +579,8 @@ export function createFolderService(deps: FolderServiceDeps) {
           return api.moveFolder(String(inverse.id), String(inverse.targetParentId))
         case 'renameFolder':
           return api.renameFolder(String(inverse.id), String(inverse.name))
+        case 'setFolderColor':
+          return api.setFolderColor(String(inverse.id), colorOf(inverse.color))
         case 'moveNote':
           return api.moveNote(String(inverse.noteId), String(inverse.targetParentId))
         case 'trashFolder':
@@ -602,10 +631,11 @@ export function createFolderService(deps: FolderServiceDeps) {
           }
           const local = new Set(await store.listIds())
           const revived = await remoteTrashed(t.hidden.notes, new Set(t.hidden.folders), local, new Map(noteFiles.filter((n) => n.appProperties.kkeujeokId).map((n) => [n.appProperties.kkeujeokId!, n])), byKid, root)
+          let listed: string[] = []
           await mutate((s) => {
             const old = new Map(s.folders.map((f) => [f.id, f]))
             const folders: CacheFolder[] = [
-              ...t.folders.map((v) => ({ id: v.id, fileId: byKid.get(v.id)!.id, name: byKid.get(v.id)!.name ?? '', parentId: v.parentId })),
+              ...t.folders.map((v) => ({ id: v.id, fileId: byKid.get(v.id)!.id, name: byKid.get(v.id)!.name ?? '', parentId: v.parentId, color: driveColor(byKid.get(v.id)!.appProperties.kkjColor) })),
               // created on this browser, not in Drive yet
               ...s.folders.filter((f) => f.fileId === null && !byKid.has(f.id)),
             ]
@@ -613,9 +643,17 @@ export function createFolderService(deps: FolderServiceDeps) {
             for (const n of t.hidden.notes) notes[n] = revived.get(n) ?? 'trashbin'
             // a note Drive does not have yet keeps its parent
             for (const [id, p] of Object.entries(s.noteParents)) if (local.has(id) && !noteParentDrive.has(id)) notes[id] = p
+            // A color only this browser has goes to Drive when Drive has none.
+            const kept = deps.localColors?.read() ?? {}
+            for (const f of folders) {
+              const color = colorOf(kept[f.id])
+              if (color !== null && f.color == null && !s.ops.some((o) => o.kind === 'setFolderColor' && o.id === f.id)) enqueue(s.ops, { kind: 'setFolderColor', id: f.id, color })
+            }
+            listed = folders.map((f) => f.id)
             // Drive-only changes not sent yet win over what Drive says.
             for (const o of s.ops) {
               if (o.kind === 'renameFolder') folders.filter((f) => f.id === o.id).forEach((f) => (f.name = String(o.name)))
+              else if (o.kind === 'setFolderColor') folders.filter((f) => f.id === o.id).forEach((f) => (f.color = colorOf(o.color)))
               else if (o.kind === 'moveFolder') folders.filter((f) => f.id === o.id).forEach((f) => (f.parentId = String(o.addParent)))
               else if (o.kind === 'moveNote') {
                 if (String(o.noteId) in notes || local.has(String(o.noteId))) notes[String(o.noteId)] = String(o.addParent)
@@ -630,6 +668,8 @@ export function createFolderService(deps: FolderServiceDeps) {
             s.folders = folders
             s.noteParents = notes
           })
+          deps.localColors?.drop(listed)
+          if ((await load()).ops.some((o) => o.kind === 'setFolderColor')) flushSoon()
           return true
         } catch (e) {
           if (e instanceof DriveError) return false

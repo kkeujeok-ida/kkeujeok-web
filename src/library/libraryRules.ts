@@ -4,7 +4,7 @@ import { MAX_COVER_BYTES, driveFileNameRule } from '../drive/noteSummary'
 import type { Note } from '../model/note'
 import { MAX_TITLE_LENGTH, normalizeTitle, trimTitle } from '../model/noteTitle'
 
-export type Folder = { id: string; name: string; parentId: string }
+export type Folder = { id: string; name: string; parentId: string; color?: number | null }
 export type DriveOp = Record<string, unknown>
 export type RuleError = { error: string }
 export type FolderChange = { folders: Folder[]; drive: DriveOp | null; inverse: DriveOp | null }
@@ -98,6 +98,20 @@ export function libraryRenameFolder(i: { folders: Folder[]; id: string; name: st
     folders: i.folders.map((x) => (x.id === i.id ? { ...x, name: n.name } : { ...x })),
     drive: { kind: 'renameFolder', id: i.id, name: n.name },
     inverse: { op: 'renameFolder', id: i.id, name: f.name },
+  }
+}
+
+/** `library.setFolderColor`: an index into the palette, null = the default. */
+export function librarySetFolderColor(i: { folders: Folder[]; id: string; color: number | null }): FolderChange | RuleError {
+  const f = i.folders.find((x) => x.id === i.id)
+  if (!f) return { error: 'folderNotFound' }
+  if (i.color !== null && !(Number.isInteger(i.color) && i.color >= 0 && i.color <= 7)) return { error: 'invalidColor' }
+  const old = f.color ?? null
+  if (i.color === old) return { folders: i.folders.map((x) => ({ ...x })), drive: null, inverse: null }
+  return {
+    folders: i.folders.map((x) => (x.id === i.id ? { ...x, color: i.color } : { ...x })),
+    drive: { kind: 'setFolderColor', id: i.id, color: i.color },
+    inverse: { op: 'setFolderColor', id: i.id, color: old },
   }
 }
 

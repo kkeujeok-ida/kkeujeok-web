@@ -169,6 +169,16 @@ describe('empty library', () => {
   })
 })
 
+test('a card draws the first page in its own proportions inside the 3:4 place (Story 76.4)', async () => {
+  const slide = mk('slide', 'slide', '2026-10-10T04:20:00.000Z')
+  Object.assign(slide.pages[0]!, { width: 960, height: 540 })
+  await seed([slide])
+  await mountLibrary()
+  const box = q('.cover-thumb-page')!
+  expect(box.style.width).toBe('100%')
+  expect(parseFloat(box.style.height)).toBeCloseTo(42.1875)
+})
+
 describe('fab', () => {
   test('opens [import PDF] above [new note], + becomes x, veil shown; x, outside and Esc collapse; Esc focuses +', async () => {
     await mountLibrary()

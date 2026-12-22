@@ -262,3 +262,62 @@ describe('reading Drive', () => {
     })
   })
 })
+
+describe('folder color (Story 76.2)', () => {
+  const color = async (svc: Awaited<ReturnType<typeof setup>>['svc'], id: string) => (await svc.view()).folder(id)!.color
+
+  test('a color goes to Drive, a color from another device shows, and an unsent one wins over Drive', async () => {
+    const { e, svc } = await setup()
+    const id = (await svc.createFolder('A', 'root')).id!
+    await svc.setFolderColor(id, 3)
+    expect(await svc.flush()).toBe(true)
+    const item = e.drive.byKkeujeokId(id)[0]!
+    expect(item.appProperties.kkjColor).toBe('3')
+
+    item.appProperties.kkjColor = '5' // another device
+    await svc.refresh()
+    expect(await color(svc, id)).toBe(5)
+
+    e.flags.online = false
+    await svc.setFolderColor(id, null)
+    expect(await color(svc, id)).toBeNull()
+    e.flags.online = true
+    await svc.refresh()
+    expect(item.appProperties.kkjColor).toBeUndefined()
+    expect(await color(svc, id)).toBeNull()
+
+    item.appProperties.kkjColor = '9' // unknown value
+    await svc.refresh()
+    expect(await color(svc, id)).toBeNull()
+  })
+
+  test('colors kept on this browser go up once, only where Drive has none', async () => {
+    const e = (env = await makeEnv())
+    let kept: Record<string, number> = {}
+    const svc = createFolderService({
+      drive: e.drive,
+      device: e.device,
+      store: e.store,
+      allowed: () => true,
+      online: () => true,
+      upload: async () => {},
+      localColors: { read: () => kept, drop: (ids) => void (kept = Object.fromEntries(Object.entries(kept).filter(([k]) => !ids.includes(k)))) },
+    })
+    const a = (await svc.createFolder('A', 'root')).id!
+    const b = (await svc.createFolder('B', 'root')).id!
+    await svc.flush()
+    e.drive.byKkeujeokId(b)[0]!.appProperties.kkjColor = '1'
+    kept = { [a]: 2, [b]: 6 }
+    expect(await color(svc, a)).toBe(2) // drawn before the first refresh
+    await svc.refresh()
+    await svc.flush()
+    expect(kept).toEqual({})
+    expect(e.drive.byKkeujeokId(a)[0]!.appProperties.kkjColor).toBe('2')
+    expect(e.drive.byKkeujeokId(b)[0]!.appProperties.kkjColor).toBe('1')
+    expect([await color(svc, a), await color(svc, b)]).toEqual([2, 1])
+    // cleared on another device: it does not come back
+    delete e.drive.byKkeujeokId(a)[0]!.appProperties.kkjColor
+    await svc.refresh()
+    expect(await color(svc, a)).toBeNull()
+  })
+})

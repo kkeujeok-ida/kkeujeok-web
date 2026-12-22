@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type
 import type { NoteReceiver, ReceiveState } from '../../sync/noteReceiver'
 import type { Page } from '../../model/note'
 import { isPdfBackground } from '../../model/pdfRules'
-import { canvasThumbBox } from '../../model/canvasRules'
+import { pageThumbBox } from '../../model/canvasRules'
 import { StrokePathCache, fitViewport, paintPage } from '../../render/pagePainter'
 import { customPaperHost } from '../../render/customPaper'
 import { savesSettled, takeUnsaved } from '../../storage/saveQueue'
@@ -40,7 +40,7 @@ import { CoverArt, CoverDialog, coverUrl, useUserCoverUrl } from './CoverArt'
 import { userCoverAsset } from '../../model/customRules'
 import { NameDialog } from './NameDialog'
 import { ConfirmDialog } from '../ConfirmDialog'
-import { FOLDER_COLORS, getFolderColor, setFolderColor } from '../../library/folderColor'
+import { FOLDER_COLORS } from '../../library/folderColor'
 import { hintSeen, markHint } from '../../storage/hints'
 import { librarySearch, librarySelection } from '../../library/libraryRules'
 import { LIBRARY_SORTS, sortBy, useLibrary, type LibraryItem, type LibrarySort } from './useLibrary'
@@ -366,7 +366,6 @@ export function Library({ openStore = defaultOpenStore, defaults = sharedDefault
   const [movingFolder, setMovingFolder] = useState<{ id: string; from: HTMLElement | null } | null>(null)
   const [renamingFolder, setRenamingFolder] = useState<{ id: string; from: HTMLElement | null } | null>(null)
   const [deletingFolder, setDeletingFolder] = useState<{ id: string; from: HTMLElement | null } | null>(null)
-  const [, setColorTick] = useState(0) // the color lives in localStorage; this redraws
   const [dragFolder, setDragFolder] = useState<string | null>(null)
   const [overFolder, setOverFolder] = useState<string | null>(null)
   const [undo, setUndo] = useState<{ text: string; inverse?: FolderResult['inverse']; onUndo?: () => void; label?: string } | null>(null)
@@ -801,7 +800,7 @@ export function Library({ openStore = defaultOpenStore, defaults = sharedDefault
               {...folderDrop(f.id)}
             >
               <span className="folder-thumb" aria-hidden="true">
-                <svg className="icon folder-thumb-icon" viewBox="0 0 16 16" style={{ color: getFolderColor(f.id) ?? undefined }}>
+                <svg className="icon folder-thumb-icon" viewBox="0 0 16 16" style={{ color: f.color == null ? undefined : FOLDER_COLORS[f.color] }}>
                   <path d="M2 4.5h4l1.5 1.5H14v6.5H2z" stroke="currentColor" strokeWidth="1" fill="currentColor" fillOpacity="0.25" />
                 </svg>
               </span>
@@ -814,11 +813,11 @@ export function Library({ openStore = defaultOpenStore, defaults = sharedDefault
             {folders && (
               <FolderMenu
                 name={f.name}
-                color={getFolderColor(f.id)}
+                color={f.color ?? null}
                 onRename={(from) => setRenamingFolder({ id: f.id, from })}
                 onMove={(from) => setMovingFolder({ id: f.id, from })}
                 onDelete={(from) => setDeletingFolder({ id: f.id, from })}
-                onColor={(c) => (setFolderColor(f.id, c), setColorTick((n) => n + 1))}
+                onColor={(c) => void folders.setFolderColor(f.id, c)}
               />
             )}
           </li>
@@ -1067,14 +1066,14 @@ export function Library({ openStore = defaultOpenStore, defaults = sharedDefault
 
 // The first page on the card, drawn by the writing screen's renderer. A page
 // that cannot be drawn leaves an empty card.
-function Thumb({ page, coverId, images, canvas }: { page: Page | undefined; coverId?: string | null; images?: Partial<ImageHost> | undefined; canvas?: boolean | undefined }) {
+function Thumb({ page, coverId, images }: { page: Page | undefined; coverId?: string | null; images?: Partial<ImageHost> | undefined }) {
   const user = useUserCoverUrl(coverId, images)
   const art = coverUrl(coverId) ?? user
-  return art ? <CoverArt url={art} /> : <PageThumb page={page} images={images} canvas={canvas} />
+  return art ? <CoverArt url={art} /> : <PageThumb page={page} images={images} />
 }
 
 /** The first page; a PDF page shows its PDF under the strokes once the PDF is on this device (never fetched for a thumbnail). */
-function PageThumb({ page, images, canvas }: { page: Page | undefined; images?: Partial<ImageHost> | undefined; canvas?: boolean | undefined }) {
+function PageThumb({ page, images }: { page: Page | undefined; images?: Partial<ImageHost> | undefined }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const pdfHost = images?.pdf && images.subscribe && images.thumbPdf ? (images as ImageHost) : undefined
   useEffect(() => {
@@ -1104,9 +1103,9 @@ function PageThumb({ page, images, canvas }: { page: Page | undefined; images?: 
     customPaperHost(page) // a custom paper already on this device is marked, so it is drawn
     return () => (ro?.disconnect(), un?.(), cache.dispose())
   }, [page, pdfHost])
-  // Story 50.3: a canvas keeps its own ratio inside the card box (like Android), not the note's 3:4.
-  if (canvas && page && page.width > 0 && page.height > 0) {
-    const box = canvasThumbBox(page.width, page.height)
+  // Story 76.4: every page keeps its own ratio inside the 3:4 card box (like Android).
+  if (page && page.width > 0 && page.height > 0) {
+    const box = pageThumbBox(page.width, page.height)
     return (
       <span className="cover-thumb cover-thumb-fit" aria-hidden="true">
         <span className="cover-thumb-page" style={{ width: `${box.width}%`, height: `${box.height}%` }}>
@@ -1243,7 +1242,7 @@ function Card({
       <li>
         <div className="cover-card cover-card-disabled" aria-disabled="true" aria-labelledby={titleId} aria-describedby={described} title={item.title}>
           <span className="cover-thumb-wrap">
-            <Thumb page={item.page} coverId={item.coverId} images={images} canvas={item.canvas} />
+            <Thumb page={item.page} coverId={item.coverId} images={images} />
             {canvasBadge}
             {badge && <SyncBadge label={badge} />}
           </span>
@@ -1296,7 +1295,7 @@ function Card({
         }}
       >
         <span className="cover-thumb-wrap">
-          <Thumb page={item.page} coverId={item.coverId} images={images} canvas={item.canvas} />
+          <Thumb page={item.page} coverId={item.coverId} images={images} />
           {canvasBadge}
             {badge && <SyncBadge label={badge} />}
         </span>
@@ -1447,7 +1446,7 @@ function NoteMenu({
 }
 
 /** The ⋯ button of a folder card: [이름 변경] [이동] [색상] [삭제]. [색상] shows the fixed colors; Esc closes and focus returns to the button. */
-function FolderMenu({ name, color, onRename, onMove, onDelete, onColor }: { name: string; color: string | null; onRename: (from: HTMLElement | null) => void; onMove: (from: HTMLElement | null) => void; onDelete: (from: HTMLElement | null) => void; onColor: (c: string | null) => void }) {
+function FolderMenu({ name, color, onRename, onMove, onDelete, onColor }: { name: string; color: number | null; onRename: (from: HTMLElement | null) => void; onMove: (from: HTMLElement | null) => void; onDelete: (from: HTMLElement | null) => void; onColor: (c: number | null) => void }) {
   const { t } = useI18n()
   const [open, setOpen] = useState(false)
   const [colors, setColors] = useState(false)
@@ -1515,15 +1514,15 @@ function FolderMenu({ name, color, onRename, onMove, onDelete, onColor }: { name
           </button>
           {colors && (
             <div role="group" aria-label={t('folder.color')} className="folder-colors">
-              {[null, ...FOLDER_COLORS].map((c) => (
+              {[null, ...FOLDER_COLORS.keys()].map((c) => (
                 <button
                   key={c ?? 'none'}
                   type="button"
                   role="menuitemradio"
                   aria-checked={c === color}
-                  aria-label={c ?? t('folder.colorDefault')}
+                  aria-label={c === null ? t('folder.colorDefault') : FOLDER_COLORS[c]}
                   className="folder-color"
-                  style={{ background: c ?? 'var(--color-ink-secondary)' }}
+                  style={{ background: c === null ? 'var(--color-ink-secondary)' : FOLDER_COLORS[c] }}
                   onClick={() => (onColor(c), close())}
                 />
               ))}
