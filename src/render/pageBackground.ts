@@ -22,10 +22,10 @@ const COLORS: Record<Paper, { paper: string; line: string; dot: string }> = {
   black: { paper: '#16171a', line: '#3a3d44', dot: '#555963' },
 }
 
-/** Centered positions along a length (spec page-background.md `ticks`): the pattern mirrors about the middle. */
-function ticks(len: number, step: number): number[] {
+/** Centered positions along a length (spec page-background.md `ticks`): the pattern mirrors about the middle. Dots keep more than `margin` free at both edges (`dotTicks`). */
+function ticks(len: number, step: number, margin = 0): number[] {
   const L = round2(len)
-  const n = Math.floor(L / step)
+  const n = margin > 0 ? Math.max(0, Math.ceil((L - 2 * margin) / step) - 1) : Math.floor(L / step)
   const m = (L - n * step) / 2
   const out: number[] = []
   for (let k = 0; k <= n; k++) {
@@ -54,17 +54,19 @@ function build(background: string, w: number, h: number, paper: Paper): PageBack
       for (const y of ticks(h, s)) lines.push([0, y, width, y])
       break
     }
-    case 'cornell': {
-      const S = round2(h - 140)
-      if (h > 56) lines.push([0, 56, width, 56])
-      if (S > 56 && w > 140) lines.push([140, 56, 140, S])
-      if (S > 56) lines.push([0, S, width, S])
+    case 'cornell':
+    case 'cornell-lined': {
+      const S = round2(h - 84)
+      if (h > 28) lines.push([0, 28, width, 28])
+      if (S > 28 && w > 140) lines.push([140, 28, 140, S])
+      if (S > 28) lines.push([0, S, width, S])
+      if (background === 'cornell-lined') for (let y = 56; y <= S - STEP; y += STEP) lines.push([0, y, width, y])
       break
     }
     case 'dot':
     case 'dot-s': {
       const s = background === 'dot' ? STEP : 14
-      for (const y of ticks(h, s)) for (const x of ticks(w, s)) dots.push([x, y])
+      for (const y of ticks(h, s, 14)) for (const x of ticks(w, s, 14)) dots.push([x, y])
       break
     }
   }

@@ -40,6 +40,7 @@
   "library.background.grid-s": "Small grid",
   "library.background.dot-s": "Small dot",
   "library.background.cornell": "Cornell",
+  "library.background.cornell-lined": "Lined Cornell",
   "library.background.lined-wide": "Wide lined",
   "library.paper": "Paper color",
   "library.paper.white": "White",

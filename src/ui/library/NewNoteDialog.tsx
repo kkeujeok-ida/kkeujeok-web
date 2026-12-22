@@ -16,6 +16,7 @@ const BACKGROUND_LABEL: Record<(typeof BACKGROUNDS)[number], Key> = {
   'grid-s': 'library.background.grid-s',
   'dot-s': 'library.background.dot-s',
   cornell: 'library.background.cornell',
+  'cornell-lined': 'library.background.cornell-lined',
   'lined-wide': 'library.background.lined-wide',
 }
 const ORIENTATION_LABEL: Record<(typeof ORIENTATIONS)[number], Key> = {
