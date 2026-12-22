@@ -13,6 +13,7 @@ import { createNote } from '../src/ops/ops'
 import { clearSessionHistories, sessionHistory } from '../src/ops/sessionHistories'
 import { StrokePathCache, fitViewport, paintPage } from '../src/render/pagePainter'
 import { pageBackground } from '../src/render/pageBackground'
+import { lastViewKey } from '../src/storage/lastView'
 import { deleteNoteDatabase } from '../src/storage/noteDb'
 import { acquireNoteLock } from '../src/storage/noteLock'
 import { PEN_SLOTS_KEY, createPenSlots, sharedPenSlots, type PenSlotsStore } from '../src/storage/penSlots'
@@ -160,6 +161,7 @@ const key = (el: Element | Document, k: string, init: KeyboardEventInit = {}) =>
   act(() => void el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...init })))
 
 beforeEach(() => {
+  for (const k of Object.keys(localStorage)) if (k.startsWith(lastViewKey(''))) localStorage.removeItem(k) // each test opens its note at the start
   host = document.createElement('div')
   document.body.append(host)
   root = createRoot(host)

@@ -13,6 +13,7 @@ import { type NoteStore, openNoteStore } from '../src/storage/noteStore'
 import { savesSettled } from '../src/storage/saveQueue'
 import { PAGE_GAP } from '../src/ui/library/writer'
 import { NoteEditor } from '../src/ui/library/NoteEditor'
+import { lastViewKey } from '../src/storage/lastView'
 import { PEN_DETECTED_KEY, createPenDetected } from '../src/storage/penDetected'
 import { PAGE_VIEW_KEY, VIEW_MODE_KEY, createViewMode } from '../src/storage/viewMode'
 import { type Mounted, mountUi } from './syncUiHarness'
@@ -44,6 +45,7 @@ const openStore = () => {
 }
 beforeEach(() => {
   clearSessionHistories()
+  localStorage.clear() // the last place of the note (spec page-view)
   calls.length = 0
   rect = { width: 0, height: 0 }
 })
@@ -514,5 +516,55 @@ describe('page view modes (Story 5.12)', () => {
     await mount(three())
     swipe()
     expect(strokesOf(await stored(), PA)).toHaveLength(1)
+  })
+})
+
+// Story 80.2 (spec page-view "Last place").
+describe('last place', () => {
+  const wheel = (deltaY: number) => act(() => void canvas().dispatchEvent(new WheelEvent('wheel', { deltaY, bubbles: true, cancelable: true })))
+  const kept = () => JSON.parse(localStorage.getItem(lastViewKey(NID))!) as { pageId: string; x: number; y: number }
+  const close = async () => {
+    m!.unmount()
+    m = undefined
+    await savesSettled()
+    await settle()
+  }
+  beforeEach(() => {
+    rect = { width: 595, height: 400 }
+  })
+
+  test('reopened in the middle of page 3, also when its order changed; the note is not touched', async () => {
+    const n = three()
+    await mount(n)
+    wheel(2 * (H + PAGE_GAP) + 200)
+    expect(current()).toBe(2)
+    await close()
+    const left = kept()
+    expect(left.pageId).toBe(PC)
+    expect(await stored()).toEqual(n)
+
+    clearSessionHistories()
+    await mount(n)
+    expect(current()).toBe(2)
+    act(() => void window.dispatchEvent(new Event('pagehide')))
+    expect(kept()).toEqual(left)
+    await close()
+
+    clearSessionHistories()
+    const [a, b, c] = n.pages as [Note['pages'][0], Note['pages'][0], Note['pages'][0]]
+    await mount({ ...n, pages: [a, c, b] })
+    expect(current()).toBe(1)
+    act(() => void window.dispatchEvent(new Event('pagehide')))
+    expect(kept()).toEqual(left)
+  })
+
+  test('the page is gone or the value is broken: the note opens at its start', async () => {
+    for (const raw of [JSON.stringify({ pageId: 'gone', x: 1, y: 900 }), '{"pageId":1}', 'nope']) {
+      localStorage.setItem(lastViewKey(NID), raw)
+      clearSessionHistories()
+      await mount(three())
+      expect(current()).toBe(0)
+      await close()
+    }
   })
 })

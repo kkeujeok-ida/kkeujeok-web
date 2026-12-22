@@ -19,6 +19,7 @@ import { COLOR_DEFAULT, SIZE_DEFAULT, WIDTH_MIN, cpLen, isBlankText, layoutText,
 import { imageInitialSize } from '../../model/imageRules'
 import type { ImageHost } from '../../render/imageHost'
 import { type EraserMode } from '../../storage/eraserSettings'
+import type { LastView } from '../../storage/lastView'
 import { LASER_COLORS, type LaserSettings } from '../../storage/laserSettings'
 import { LaserTrail, paintLaser } from './laser'
 import { isValidSticky, type Sticky } from '../../model/note'
@@ -235,6 +236,10 @@ export class Writer {
   private hand = false
   private handUsed = false
   private viewport: PageViewport = { scale: 1, offsetX: 0, offsetY: 0 }
+  /** Where the note was last looked at (spec page-view "Last place"); set before `attach`. */
+  resumeAt: LastView | null = null
+  /** The view made from `resumeAt`: while `viewport` is still this one, a new layout or document places it again. */
+  private resumed: PageViewport | null = null
   private fitMode: FitMode = 'width'
   private wheelAsk: { shown: number; value: number } | null = null
   private laidOut = false
@@ -382,13 +387,45 @@ export class Writer {
   private currentIndex(list: Slot[], units?: Unit[], raw = false): number {
     if (list.length < 2) return 0
     let i = list.findIndex((s) => s.page.id === this.forced)
-    if (i < 0) {
-      const side = this.viewMode.direction !== 'vertical'
-      const [mx, my] = toPage(this.viewport, this.cssW / 2, this.cssH / 2)
-      i = list.findIndex((s) => (side ? mx < s.x + s.page.width + PAGE_GAP / 2 : my < s.y + s.page.height + PAGE_GAP / 2))
-      if (i < 0) i = list.length - 1
-    }
+    if (i < 0) i = this.middleIndex(list, this.viewport)
     return this.viewMode.pages === 2 && !raw ? (units ?? this.slots().units)[list[i]!.unit]!.first : i
+  }
+
+  /** Index of the page at the middle of the view `v`. */
+  private middleIndex(list: Slot[], v: PageViewport): number {
+    const side = this.viewMode.direction !== 'vertical'
+    const [mx, my] = toPage(v, this.cssW / 2, this.cssH / 2)
+    const i = list.findIndex((s) => (side ? mx < s.x + s.page.width + PAGE_GAP / 2 : my < s.y + s.page.height + PAGE_GAP / 2))
+    return i < 0 ? list.length - 1 : i
+  }
+
+  /** What is at the middle of the view, to come back to; null for a canvas and before the first layout. */
+  place(): LastView | null {
+    const { list } = this.slots()
+    if (!this.laidOut || this.isCanvas || list.length === 0) return null
+    const v = this.anim?.to ?? this.viewport
+    const s = list[this.middleIndex(list, v)]!
+    const [x, y] = toPage(v, this.cssW / 2, this.cssH / 2)
+    return { pageId: s.page.id, x: x - s.x, y: y - s.y }
+  }
+
+  /** Puts `resumeAt` back at the middle of the view, at the width fit. False when there is none or its page is gone. */
+  private resume(): boolean {
+    const r = this.resumeAt
+    const s = r && !this.isCanvas && this.slots().list.find((p) => p.page.id === r.pageId)
+    if (!r || !s) return false
+    this.forced = s.page.id // the fit of a sideways view is the one of this page's unit
+    const { scale } = this.fitFor('width')
+    this.forced = null
+    let v = this.clamp({ scale, offsetX: this.cssW / 2 - (s.x + r.x) * scale, offsetY: this.cssH / 2 - (s.y + r.y) * scale })
+    if (this.viewMode.pagination === 'turn') {
+      // A turned view rests on a unit, whatever the size it was left in; the start of the note keeps its gap.
+      const { units, vp, off } = this.turnAxis(v)
+      if (off > 0) v = this.withAxisOffset(v, turnOffset(units, vp, s.unit, s.unit, off))
+    }
+    this.viewport = this.resumed = v
+    this.fitMode = 'free'
+    return true
   }
 
   /** The id of the page actually in view (the right page of a two-page unit stays itself). */
@@ -536,7 +573,9 @@ export class Writer {
           this.viewport = this.anim.to
           this.stopAnim()
         }
-        if (!this.laidOut || this.fitMode !== 'free') {
+        if ((!this.laidOut || this.viewport === this.resumed) && this.resume()) {
+          // resume() placed the view
+        } else if (!this.laidOut || this.fitMode !== 'free') {
           if (keep) this.forced = keep
           const v = this.fitFor(this.fitMode === 'page' ? 'page' : 'width')
           this.viewport = keep && this.fitMode === 'width' ? this.atStart(v) : v
@@ -595,6 +634,7 @@ export class Writer {
     this.snap()
     this.storedView = m
     if (!this.canvas || !this.page) return
+    if (this.viewport === this.resumed && this.resume()) return this.setView(this.viewport, 'free')
     if (id) this.forced = id
     this.setView(this.atStart(this.fitFor('width')), 'width')
   }
@@ -615,7 +655,10 @@ export class Writer {
 
   /** The size of the document changed (a page came or went): the view is fitted or clamped again. */
   private docChanged(before: string): void {
-    if (this.docKey() === before || !this.canvas || !this.page) return this.redraw()
+    if (!this.canvas || !this.page) return this.redraw()
+    // Pages of one size can change places without a new size.
+    if (this.viewport === this.resumed && this.resume()) return this.setView(this.viewport, 'free')
+    if (this.docKey() === before) return this.redraw()
     this.snap()
     this.viewport = this.fitMode === 'free' ? this.clamp(this.viewport) : this.fitFor(this.fitMode)
     this.redraw()

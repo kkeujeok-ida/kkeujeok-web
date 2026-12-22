@@ -17,6 +17,7 @@ import { auth } from '../../drive/auth'
 import { hintSeen, markHint } from '../../storage/hints'
 import { placeBubble } from './bubblePlace'
 import { ShortcutSheet } from '../ShortcutSheet'
+import { readLastView, writeLastView } from '../../storage/lastView'
 import { getLeftHanded, subscribeLeftHanded } from '../../storage/leftHanded'
 import { openNoteStore, type NoteStore } from '../../storage/noteStore'
 import { acquireNoteLock } from '../../storage/noteLock'
@@ -584,7 +585,23 @@ export function NoteEditor({
 
   useEffect(() => {
     if (!loaded || !canvas.current) return
-    return loaded.writer.attach(canvas.current)
+    const w = loaded.writer
+    const id = w.history.note.noteId
+    w.resumeAt = readLastView(id)
+    const detach = w.attach(canvas.current)
+    // A closed or killed tab runs no cleanup: the place is also kept when the page is hidden.
+    const keep = () => {
+      const p = w.place()
+      if (p) writeLastView(id, p)
+    }
+    window.addEventListener('pagehide', keep)
+    document.addEventListener('visibilitychange', keep)
+    return () => {
+      window.removeEventListener('pagehide', keep)
+      document.removeEventListener('visibilitychange', keep)
+      keep()
+      detach()
+    }
   }, [loaded])
 
   // The words of the placeholders; a change of the pictures or of their sync state repaints and re-reads the image list.

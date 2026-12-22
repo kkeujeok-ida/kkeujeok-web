@@ -3742,6 +3742,45 @@ input[type='range'] {
   color: var(--components-badge-neutral-text);
 }
 
+.canvas-badge ~ .sync-badge {
+  max-width: calc(100% - 20px - 3 * var(--spacing-2));
+  white-space: nowrap;
+}
+
+.canvas-badge ~ .sync-badge .icon {
+  flex: none;
+}
+
+.canvas-badge ~ .sync-badge > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Small thumbnails have no room for both badges: the sync badge is its icon only (the card's description still says it). */
+.cover-grid[data-size='small'] .canvas-badge,
+.cover-grid[data-layout='list'][data-size='standard'] .canvas-badge {
+  left: var(--spacing-1);
+}
+
+.cover-grid[data-size='small'] .canvas-badge ~ .sync-badge,
+.cover-grid[data-layout='list'][data-size='standard'] .canvas-badge ~ .sync-badge {
+  right: var(--spacing-1);
+  max-width: none;
+  padding: var(--spacing-1);
+}
+
+.cover-grid[data-size='small'] .canvas-badge ~ .sync-badge .icon,
+.cover-grid[data-layout='list'][data-size='standard'] .canvas-badge ~ .sync-badge .icon {
+  width: 16px;
+  height: 16px;
+}
+
+.cover-grid[data-size='small'] .canvas-badge ~ .sync-badge > span,
+.cover-grid[data-layout='list'][data-size='standard'] .canvas-badge ~ .sync-badge > span {
+  display: none;
+}
+
 .canvas-sizes {
   display: flex;
   flex-wrap: wrap;
