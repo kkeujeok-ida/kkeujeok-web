@@ -11,12 +11,12 @@ describe('landing pages', () => {
   test.each([
     ['ko', ko, ['/privacy/', '/terms/', '/app', '/en/']],
     ['en', en, ['/en/privacy/', '/en/terms/', '/app', '/']],
-  ])('%s: links, intro, disabled download, no script to load', (lang, html, links) => {
+  ])('%s: links, intro, Play Store download, no script to load', (lang, html, links) => {
     expect(html).toContain(`<html lang="${lang}">`)
     expect(hrefs(html)).toEqual(expect.arrayContaining(links))
     expect(html).toContain('drive.file')
     expect(html).toContain('Google Drive')
-    expect(html).toMatch(/<button[^>]* disabled>Android/)
+    expect(hrefs(html)).toContain('https://play.google.com/store/apps/details?id=com.kkeujeok_ida.app')
     expect(html).not.toMatch(/<script[^>]+src=|accounts\.google\.com/)
   })
 
