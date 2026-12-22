@@ -25,6 +25,7 @@ import { type NoteStore, openNoteStore } from '../src/storage/noteStore'
 import { SaveQueue, savesSettled, trackSave } from '../src/storage/saveQueue'
 import { getOpenNote } from '../src/sync/openNotes'
 import { App } from '../src/ui/App'
+import { setOneFingerScroll } from '../src/storage/gestures'
 import { NoteEditor } from '../src/ui/library/NoteEditor'
 import { Writer } from '../src/ui/library/writer'
 import { fakeLocks, signedIn } from './helpers'
@@ -1446,10 +1447,13 @@ describe('touch arbitration', () => {
   test('pinch keeps the page point under the fingers; a finger left over never draws', async () => {
     await mountEditor()
     const s = 800 / 595
-    const p0 = [350 / s, (300 - 12) / s]
+    const p0 = [375 / s, (300 - 12) / s]
     t('pointerdown', 1, 300, 300, 1000)
     t('pointerdown', 2, 400, 300, 1050)
-    t('pointermove', 2, 500, 300, 1100) // distance 100 -> 200, focus (350,300) -> (400,300)
+    // Two moves 50 px apart decide on zoom: distance 150 and focus (375,300) are the start.
+    t('pointermove', 2, 450, 300, 1080)
+    t('pointermove', 2, 450, 300, 1090)
+    t('pointermove', 2, 500, 300, 1100) // distance 150 -> 200, focus (375,300) -> (400,300)
     t('pointerup', 2, 500, 300, 1110)
     t('pointermove', 1, 320, 320, 1120) // the one left moves: nothing
     t('pointerup', 1, 320, 320, 1130)
@@ -1461,6 +1465,53 @@ describe('touch arbitration', () => {
     const [pt] = strokesOf(await saved())
     expect(pt!.points[0]![0]).toBeCloseTo(p0[0]!, 1)
     expect(pt!.points[0]![1]).toBeCloseTo(p0[1]!, 1)
+  })
+
+  // Page y (pt) of a mouse dot at the middle of the canvas.
+  const dotY = async () => {
+    fire('pointerdown', { type: 'mouse', x: 400, y: 300 })
+    fire('pointerup', { type: 'mouse', x: 400, y: 300 })
+    await flush()
+    const [x, y] = strokesOf(await saved()).at(-1)!.points[0]!
+    return [x!, y!] as const
+  }
+
+  test('two fingers that moved together only scroll: a later spread keeps the scale', async () => {
+    await mountEditor()
+    const s = 800 / 595
+    t('pointerdown', 1, 300, 300, 1000)
+    t('pointerdown', 2, 500, 300, 1050)
+    for (const [y, dx, at] of [[280, 0, 1100], [279, 0, 1110], [200, 100, 1120]] as const) {
+      t('pointermove', 1, 300 - dx, y, at)
+      t('pointermove', 2, 500 + dx, y, at + 5)
+    }
+    t('pointerup', 1, 200, 200, 1200)
+    t('pointerup', 2, 600, 200, 1210)
+    const [x, y] = await dotY()
+    expect(x).toBeCloseTo(400 / s, 1)
+    expect(y).toBeGreaterThan((300 - 12 + 70) / s)
+  })
+
+  test('once a pen was seen one finger scrolls, unless switched off', async () => {
+    await mountEditor()
+    const s = 800 / 595
+    fire('pointerdown', { type: 'pen', id: 5, x: 200, y: 200, t: 1000 })
+    fire('pointerup', { type: 'pen', id: 5, x: 200, y: 200, t: 1050 })
+    const drag = (t0: number) => {
+      t('pointerdown', 1, 300, 300, t0)
+      t('pointermove', 1, 300, 240, t0 + 100)
+      t('pointerup', 1, 300, 240, t0 + 200)
+    }
+    setOneFingerScroll(false)
+    try {
+      drag(3000)
+      expect((await dotY())[1]).toBeCloseTo((300 - 12) / s, 1)
+    } finally {
+      setOneFingerScroll(true)
+    }
+    drag(5000)
+    expect((await dotY())[1]).toBeCloseTo((300 - 12 + 60) / s, 1)
+    expect(strokesOf(await saved())).toHaveLength(3) // the pen dot and two mouse dots
   })
 
   test('a pen takes over from a finger stroke at once', async () => {

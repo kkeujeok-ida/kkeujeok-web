@@ -24,7 +24,7 @@ import { advancedStamps } from '../src/render/advancedStamps'
 import { brushAlpha, brushLegacyTilt, brushResolve } from '../src/model/brush'
 import { type CurveEditOp, curveEdit, curveEval, curveToPoints, opacityPressureCurve } from '../src/model/curve'
 import { fillPick, fillRegion } from '../src/model/fillRegion'
-import { gesturesAssign, gesturesAxis, gesturesDoubleTap, gesturesResolve, gesturesValue } from '../src/model/gestures'
+import { gesturesAssign, gesturesTwoFinger, gesturesAxis, gesturesDoubleTap, gesturesResolve, gesturesValue } from '../src/model/gestures'
 import { smoothPoints } from '../src/model/smooth'
 import { settingsActiveSection, settingsSearch, settingsSections, type ActiveInput } from '../src/model/settingsLayout'
 import { holdResize, recognizeShape, recognizeTilted, shapeCorners, shapeFromDrag, shapeOutline, shapePoints, shapeResize, shapeRotate, type Shape } from '../src/model/shape'
@@ -546,6 +546,7 @@ const runners: Record<string, (c: Case) => void | Promise<void>> = {
   },
   'gestures.resolve': ({ input, expected }) => void expect(gesturesResolve(input)).toEqual(expected),
   'gestures.assign': ({ input, expected }) => void expect(gesturesAssign(input as Parameters<typeof gesturesAssign>[0])).toEqual(expected),
+  'gestures.twoFinger': ({ input, expected }) => void expect(gesturesTwoFinger(input as Parameters<typeof gesturesTwoFinger>[0])).toEqual(expected),
   'gestures.axis': ({ input, expected }) => void expect(gesturesAxis(input as { dx: number; dy: number })).toEqual(expected),
   'gestures.value': ({ input, expected, tolerance }) => {
     const got = gesturesValue(input as Parameters<typeof gesturesValue>[0]).value

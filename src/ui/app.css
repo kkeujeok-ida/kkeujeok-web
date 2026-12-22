@@ -1781,7 +1781,7 @@ h1 {
   background: var(--color-on-accent);
 }
 
-.switch-input[aria-disabled='true'] ~ .switch-track {
+.switch-input:is([aria-disabled='true'], :disabled) ~ .switch-track {
   opacity: 0.5;
 }
 
@@ -3622,7 +3622,8 @@ input[type='range'] {
   border-top: 1px solid var(--color-border-hairline);
 }
 
-.settings-item > .option .switch-track {
+.settings-item > .option .switch-track,
+.gesture-switch .switch-track {
   flex: none;
   margin-inline-start: auto;
 }

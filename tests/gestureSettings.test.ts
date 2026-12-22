@@ -5,7 +5,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { I18nContext, createI18n } from '../src/i18n'
 import { gesturesResolve } from '../src/model/gestures'
-import { GESTURES_KEY, getGestures, readGestures, setGestures } from '../src/storage/gestures'
+import { GESTURES_KEY, getGestures, readGestures, readOneFingerScroll, setGestures } from '../src/storage/gestures'
 import { Settings } from '../src/ui/Settings'
 import { signedIn } from './helpers'
 
@@ -49,6 +49,13 @@ describe('gesture settings', () => {
     expect(host.querySelector('[role=status].settings-note')!.textContent).toBe('Moved Change brush size from Three fingers, up or down')
     expect(Object.keys(JSON.parse(localStorage.getItem(GESTURES_KEY)!)).sort()).toEqual(Object.keys(gesturesResolve(null)).sort())
     expect(readGestures()).toEqual(getGestures())
+  })
+
+  test('the one-finger switch is on and disabled until a pen was seen', () => {
+    const input = host.querySelector<HTMLInputElement>('.gesture-switch input')!
+    expect([input.checked, input.disabled]).toEqual([true, true])
+    expect(readOneFingerScroll({ getItem: () => 'false', setItem: () => {} })).toBe(false)
+    expect(readOneFingerScroll({ getItem: () => 'junk', setItem: () => {} })).toBe(true)
   })
 
   test('reset restores the defaults; junk storage reads as the defaults', () => {

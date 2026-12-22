@@ -36,6 +36,30 @@ export function setGestures(v: Bindings): void {
   listeners.forEach((fn) => fn())
 }
 
+// One-finger scroll while a finger does not write (spec/gestures.md): default on, only a stored 'false' is off.
+export const ONE_FINGER_SCROLL_KEY = 'kkeujeok.oneFingerScroll'
+
+export function readOneFingerScroll(storage = browserStorage()): boolean {
+  try {
+    return storage?.getItem(ONE_FINGER_SCROLL_KEY) !== 'false'
+  } catch {
+    return true
+  }
+}
+
+let oneFinger = readOneFingerScroll()
+export const getOneFingerScroll = () => oneFinger
+
+export function setOneFingerScroll(v: boolean): void {
+  oneFinger = v
+  try {
+    browserStorage()?.setItem(ONE_FINGER_SCROLL_KEY, String(v)) // blocked storage: this session only
+  } catch {
+    // kept for this session only
+  }
+  listeners.forEach((fn) => fn())
+}
+
 // Eraser diameter and the default size of new text boxes, set by the size gesture (device-local, defaults 12 and 16).
 export const TOOL_SIZES_KEY = 'kkeujeok.toolSizes'
 export type ToolSizes = { eraser: number; text: number }

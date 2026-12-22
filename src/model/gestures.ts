@@ -57,6 +57,24 @@ export function gesturesAssign({ bindings, gesture, action }: { bindings: Bindin
   return { bindings: out, cleared }
 }
 
+export type TwoFingerMode = 'undecided' | 'scroll' | 'zoom'
+type XY = [number, number]
+
+/** What two fingers do; `a0`, `b0` are where they were when the gesture started. */
+export function gesturesTwoFinger({ mode, pan, zoom, turned, a0, b0, a, b }: { mode: TwoFingerMode; pan: boolean; zoom: boolean; turned: boolean; a0: XY; b0: XY; a: XY; b: XY }): TwoFingerMode {
+  if (mode !== 'undecided' || (!pan && !zoom)) return mode
+  if (!zoom) return 'scroll'
+  if (!pan || turned) return 'zoom'
+  const da: XY = [a[0] - a0[0], a[1] - a0[1]]
+  const db: XY = [b[0] - b0[0], b[1] - b0[1]]
+  const travel = da[0] * db[0] + da[1] * db[1] > 0 ? Math.min(Math.hypot(...da), Math.hypot(...db)) : 0
+  const gap0 = Math.hypot(b0[0] - a0[0], b0[1] - a0[1])
+  const spread = Math.abs(Math.hypot(b[0] - a[0], b[1] - a[1]) - gap0)
+  const need = Math.max(48, 0.15 * gap0)
+  if (travel < 16 && spread < need) return 'undecided'
+  return spread / need > travel / 16 ? 'zoom' : 'scroll'
+}
+
 export function gesturesAxis({ dx, dy }: { dx: number; dy: number }): 'none' | 'horizontal' | 'vertical' {
   const ax = Math.abs(dx), ay = Math.abs(dy)
   if (Math.max(ax, ay) < 16) return 'none'

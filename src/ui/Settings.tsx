@@ -24,7 +24,8 @@ import { ConfirmDialog } from './ConfirmDialog'
 import { downloadBlob } from './download'
 import { settingsActiveSection, settingsSearch, settingsSections } from '../model/settingsLayout'
 import { GESTURE_IDS, actionsFor, gesturesAssign, gesturesResolve, type GestureId } from '../model/gestures'
-import { getGestures, setGestures, subscribeGestures } from '../storage/gestures'
+import { getGestures, getOneFingerScroll, setGestures, setOneFingerScroll, subscribeGestures } from '../storage/gestures'
+import { sharedPenDetected } from '../storage/penDetected'
 
 const GITHUB_URL = 'https://github.com/kkeujeok-ida'
 const FEEDBACK_EMAIL = 'hgchang1@naver.com'
@@ -60,6 +61,7 @@ export function Settings({
   const straighten = useSyncExternalStore(subscribeStraighten, getStraighten, getStraighten)
   const smooth = useSyncExternalStore(subscribeSmooth, getSmooth, getSmooth)
   const gestures = useSyncExternalStore(subscribeGestures, getGestures, getGestures)
+  const oneFinger = useSyncExternalStore(subscribeGestures, getOneFingerScroll, getOneFingerScroll)
   const [moved, setMoved] = useState('') // the one-line "moved from" notice
   const [help, setHelp] = useState(false)
   const helpBtn = useRef<HTMLButtonElement>(null)
@@ -215,6 +217,7 @@ export function Settings({
     straighten: t('settings.straighten'),
     smooth: t('settings.smooth'),
     pressureCurve: t('settings.pressureCurve'),
+    oneFingerScroll: `${t('gesture.oneFingerScroll')} ${t('gesture.oneFingerScroll.hint')}`,
     ...Object.fromEntries(GESTURE_IDS.map((g) => [g, t(`gesture.${g}`)])),
     gesturesReset: t('gesture.reset'),
     visibleTools: t('settings.visibleTools'),
@@ -308,6 +311,19 @@ export function Settings({
       </div>
     ),
     pressureCurve: <PressureCurveSetting />,
+    oneFingerScroll: (
+      <div className="settings-group gesture-switch">
+        <label className="option">
+          {/* No effect while a finger writes: no pen was seen yet. */}
+          <input type="checkbox" role="switch" className="switch-input" aria-describedby="one-finger-hint" disabled={!sharedPenDetected().read()} checked={oneFinger} onChange={(e) => setOneFingerScroll(e.target.checked)} />
+          <span>{t('gesture.oneFingerScroll')}</span>
+          <span className="switch-track" aria-hidden="true">
+            <span className="switch-thumb" />
+          </span>
+        </label>
+        <p id="one-finger-hint" className="settings-note">{t('gesture.oneFingerScroll.hint')}</p>
+      </div>
+    ),
     ...Object.fromEntries(
       GESTURE_IDS.map((g) => [
         g,
@@ -338,7 +354,7 @@ export function Settings({
     ),
     gesturesReset: (
       <div className="settings-group">
-        <button type="button" className="btn settings-row settings-accent" onClick={() => { setGestures(gesturesResolve(null)); setMoved('') }}>
+        <button type="button" className="btn settings-row settings-accent" onClick={() => { setGestures(gesturesResolve(null)); setOneFingerScroll(true); setMoved('') }}>
           {t('gesture.reset')}
         </button>
         <p role="status" className="settings-note">{moved}</p>

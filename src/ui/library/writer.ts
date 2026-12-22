@@ -23,8 +23,8 @@ import { LASER_COLORS, type LaserSettings } from '../../storage/laserSettings'
 import { LaserTrail, paintLaser } from './laser'
 import { isValidSticky, type Sticky } from '../../model/note'
 import { STICKY_DEFAULT_COLOR, STICKY_HIT_PX, eraseRunsOp, outsideRuns, pasteIdCount, stickyCovers, stickyCreateAt, stickyDrag, stickyHit, stickyMoreCenter, stickyRect, stickyTextBox, stickyUnder, type StickyPart, type StickyRect } from '../../model/sticky'
-import { ERASER_RANGE, TEXT_RANGE, getGestures, getToolSizes } from '../../storage/gestures'
-import { gesturesAxis, gesturesValue, gesturesDoubleTap, type GestureId } from '../../model/gestures'
+import { ERASER_RANGE, TEXT_RANGE, getGestures, getOneFingerScroll, getToolSizes } from '../../storage/gestures'
+import { gesturesAxis, gesturesTwoFinger, gesturesValue, gesturesDoubleTap, type GestureId, type TwoFingerMode } from '../../model/gestures'
 import { brushResolve } from '../../model/brush'
 import { EraseScan, applyOp, erasePieces } from '../../ops/ops'
 import { type Layer, onlyLayer, pageLayers, shownElements } from '../../model/layers'
@@ -224,7 +224,7 @@ export class Writer {
   private firstDown = 0
   private penId = -1
   private pan: { id: number; x: number; y: number } | null = null
-  private gesture: { a: number; b: number; s0: number; d0: number; p0: [number, number]; f0: [number, number]; v0: PageViewport; rot0: number } | null = null
+  private gesture: { a: number; b: number; s0: number; d0: number; p0: [number, number]; f0: [number, number]; /** gestures.twoFinger, and the fingers at the start in client px. */ mode: TwoFingerMode; next: TwoFingerMode; a0: [number, number]; b0: [number, number]; v0: PageViewport; rot0: number } | null = null
   /** Three or four fingers landed together (spec/gestures.md): `start` is where each landed; `target` is set when a vertical axis locks on a size/opacity binding. */
   private multi: { n: number; start: Map<number, { x: number; y: number }>; axis: 'none' | 'horizontal' | 'vertical'; off: boolean; cancelled: boolean; target: GestureTarget | null; dy0: number; value: number } | null = null
   /** The size/opacity gesture shows `v` (live) and, with `final`, asks the editor to write it; null hides the text without writing. */
@@ -2788,6 +2788,10 @@ export class Writer {
       d0: Math.max(1, Math.hypot(pa.x - pb.x, pa.y - pb.y)),
       p0: toPage(this.viewport, fx, fy),
       f0: [fx, fy],
+      mode: 'undecided',
+      next: 'undecided',
+      a0: [pa.x, pa.y],
+      b0: [pb.x, pb.y],
       v0: this.viewport,
       rot0: this.rot,
     }
@@ -2799,12 +2803,26 @@ export class Writer {
     const pb = g && this.touches.get(g.b)
     if (!g || !pa || !pb) return
     this.forced = null
-    if (this.viewMode.pagination === 'turn') this.dragged ??= { unit: this.turnAt(), v: 0, t: 0 }
     this.twistView()
     const b = getGestures()
+    const gap = Math.max(1, Math.hypot(pa.x - pb.x, pa.y - pb.y))
+    if (g.mode === 'undecided') {
+      const pan = b.twoDrag === 'pan', zoom = b.twoPinch === 'zoom', turned = Math.abs(this.twist?.acc ?? 0) >= 0.1
+      const next = gesturesTwoFinger({ mode: g.mode, pan, zoom, turned, a0: g.a0, b0: g.b0, a: [pa.x, pa.y], b: [pb.x, pb.y] })
+      // The fingers report one after the other: a mode counts once two events in a row give it, so one finger running ahead decides nothing.
+      if (next === g.next || !pan || !zoom) g.mode = next
+      g.next = next
+      if (g.mode === 'undecided') return
+      if (pan && zoom) {
+        // What it took to decide is not part of the zoom or the scroll.
+        g.d0 = gap
+        if (!turned) g.p0 = toPage(this.viewport, ...this.local((pa.x + pb.x) / 2, (pa.y + pb.y) / 2))
+      }
+    }
+    if (this.viewMode.pagination === 'turn') this.dragged ??= { unit: this.turnAt(), v: 0, t: 0 }
     // twoPinch / twoDrag only split what the two fingers do (spec/gestures.md): none keeps the scale, or the start point.
     const [fx, fy] = b.twoDrag === 'pan' ? this.local((pa.x + pb.x) / 2, (pa.y + pb.y) / 2) : g.f0
-    const s = b.twoPinch === 'zoom' ? snapScale((g.s0 * Math.hypot(pa.x - pb.x, pa.y - pb.y)) / g.d0, this.fitFor('width').scale, this.minZoom) : g.s0
+    const s = g.mode === 'zoom' ? snapScale((g.s0 * gap) / g.d0, this.fitFor('width').scale, this.minZoom) : g.s0
     this.changeView(this.clamp({ scale: s, offsetX: fx - g.p0[0] * s, offsetY: fy - g.p0[1] * s }))
   }
 
@@ -2839,7 +2857,7 @@ export class Writer {
       t.y = e.clientY
       // A pen is known: one finger drags the view.
       if (this.penOnly && this.mode === 'idle' && this.touches.size === 1 && e.pointerId === this.firstId) {
-        this.drag(px - e.clientX, py - e.clientY)
+        if (getOneFingerScroll()) this.drag(px - e.clientX, py - e.clientY)
         return
       }
       if (this.mode === 'gesture' && this.multi) {
