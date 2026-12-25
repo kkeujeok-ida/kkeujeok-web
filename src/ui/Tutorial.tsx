@@ -35,6 +35,38 @@ function boxOf(target: string): Box | null {
   return [r.left, r.top, r.width, r.height]
 }
 
+// The look follows the Android overlay (lib/ui/tutorial.dart).
+const PAD = 4
+const THIN = 96 // targets no thicker are buttons or bars; above it, cards and lists
+const MARGIN = 16
+const GAP = 96 // room for the arrow's swing
+const CARD = 336
+const MIN_CARD = 144
+/** The first handle of each curve, as shares of the way to the tip, and how far the last handle stands off it. */
+const ARROWS = [
+  { x: 0, y: 0.9, tip: 0.9 }, // an S
+  { x: -0.35, y: 0.7, tip: 0.6 }, // starts away from the target
+  { x: 0.1, y: 0.5, tip: 1.1 }, // drops in late
+]
+
+const clamp = (v: number, min: number, max: number) => Math.min(Math.max(v, min), max)
+
+/** The lit area: a circle for a button, a stadium that holds all of a bar, a plain margin around anything bigger. */
+export function holeAround([left, top, width, height]: Box): Box {
+  let [l, t, w, h] = [left - PAD, top - PAD, width + PAD * 2, height + PAD * 2]
+  if (Math.min(width, height) > THIN) return [l, t, w, h]
+  if (Math.max(w, h) <= Math.min(w, h) * 1.5) {
+    const d = Math.max(w, h)
+    return [l + (w - d) / 2, t + (h - d) / 2, d, d]
+  }
+  // Longer ends so the round caps do not cut the target's corners.
+  const cap = Math.min(w, h) / 2
+  const extra = cap - Math.sqrt(cap * cap - (Math.min(width, height) / 2) ** 2)
+  if (w > h) [l, w] = [l - extra, w + extra * 2]
+  else [t, h] = [t - extra, h + extra * 2]
+  return [l, t, w, h]
+}
+
 export function Tutorial({ screen }: { screen: Tour }) {
   const { t } = useI18n()
   const [done, setDone] = useState(() => tourSeen(screen))
@@ -102,11 +134,29 @@ export function Tutorial({ screen }: { screen: Tour }) {
     setDone(true)
   }
   const last = current === present.at(-1)
-  const [left, top, width, height] = boxes[current]!
-  const pad = 4
-  const [l, tp, r, b] = [left - pad, top - pad, left + width + pad, top + height + pad]
-  const below = window.innerHeight - b >= tp
-  const x = left + width / 2
+  const nth = present.indexOf(current)
+  const count = `${nth + 1}/${present.length}`
+  const [vw, vh] = [window.innerWidth, window.innerHeight]
+  // A full-width row would otherwise lose its round end off screen.
+  const [hl, ht, hw, hh] = holeAround(boxes[current]!)
+  const [l, tp, r, b] = [Math.max(hl, 2), Math.max(ht, 2), Math.min(hl + hw, vw - 2), Math.min(ht + hh, vh - 2)]
+  const big = Math.min(r - l, b - tp) > THIN + PAD * 2
+  const radius = big ? 24 : Math.min(r - l, b - tp) / 2
+  const below = vh - b >= tp
+  const cx = (l + r) / 2
+  const width = Math.min(CARD, vw - MARGIN * 2)
+  // Off-centre from the target, toward the middle of the screen.
+  const left = clamp(cx + (cx < vw / 2 ? 1 : -1) * width * 0.45 - width / 2, MARGIN, vw - MARGIN - width)
+  const edge = below ? b : tp
+  const dir = below ? 1 : -1
+  const offset = Math.min((below ? edge : vh - edge) + GAP, vh - MARGIN - MIN_CARD)
+  // One cubic from the card to the target; the last handle is straight above or below the tip.
+  const shape = ARROWS[nth % ARROWS.length]!
+  const [fx, fy, tx, ty] = [left + width / 2, edge + dir * GAP, cx, edge + dir * PAD]
+  const [dx, dy] = [tx - fx, ty - fy]
+  const arrow = `M${fx} ${fy}C${clamp(fx + dx * shape.x, 8, vw - 8)} ${fy + dy * shape.y} ${tx} ${ty - dy * shape.tip} ${tx} ${ty}M${tx - 8} ${ty + dir * 8}L${tx} ${ty}L${tx + 8} ${ty + dir * 8}`
+  // The shade is everything but the rounded hole.
+  const round = `M${l + radius} ${tp}H${r - radius}A${radius} ${radius} 0 0 1 ${r} ${tp + radius}V${b - radius}A${radius} ${radius} 0 0 1 ${r - radius} ${b}H${l + radius}A${radius} ${radius} 0 0 1 ${l} ${b - radius}V${tp + radius}A${radius} ${radius} 0 0 1 ${l + radius} ${tp}Z`
 
   return (
     <dialog
@@ -124,24 +174,28 @@ export function Tutorial({ screen }: { screen: Tour }) {
       }}
     >
       {/* No animation, so reduced motion needs no rule of its own. */}
-      <div className="tour-shade" style={{ clipPath: `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${l}px ${tp}px, ${r}px ${tp}px, ${r}px ${b}px, ${l}px ${b}px, ${l}px ${tp}px)` }} />
-      <div className="tour-hole" aria-hidden="true" style={{ left: l, top: tp, width: r - l, height: b - tp }} />
-      <div className={below ? 'tour-card is-below' : 'tour-card is-above'} style={{ '--tour-x': `${x}px`, '--tour-edge': `${below ? b : window.innerHeight - tp}px` } as CSSProperties}>
+      <div className="tour-shade" style={{ clipPath: `path(evenodd, "M0 0H${vw}V${vh}H0Z${round}")` }} />
+      <div className="tour-hole" aria-hidden="true" style={{ left: l, top: tp, width: r - l, height: b - tp, borderRadius: radius }} />
+      <div className="tour-card" style={{ left, width, [below ? 'top' : 'bottom']: offset, maxHeight: vh - offset - MARGIN } as CSSProperties}>
         <p id={textId} aria-live="polite">
-          <span className="sr-only">{`${present.indexOf(current) + 1}/${present.length}, `}</span>
+          <span className="sr-only">{`${count}, `}</span>
           {t(STEPS[screen][current]!.text)}
         </p>
         <div className="tour-actions">
           <button type="button" className="btn" onClick={finish}>
             {t('tour.skip')}
           </button>
-          <button ref={next} type="button" className="btn btn-primary" onClick={last ? finish : () => setStep(current + 1)}>
-            {t(last ? 'tour.done' : 'tour.next')}
+          <button ref={next} type="button" className="tour-next" onClick={last ? finish : () => setStep(current + 1)}>
+            <span>
+              {t(last ? 'tour.done' : 'tour.next')}
+              {/* Read out with the step text above. */}
+              <span aria-hidden="true">{count}</span>
+            </span>
           </button>
         </div>
       </div>
-      <svg className={below ? 'tour-arrow is-below' : 'tour-arrow is-above'} aria-hidden="true" viewBox="0 0 16 48" style={{ left: x - 8, top: below ? b : tp - 48 }}>
-        <path d="M8 48V3M1 11l7-8 7 8" />
+      <svg className="tour-arrow" aria-hidden="true">
+        <path d={arrow} />
       </svg>
     </dialog>
   )

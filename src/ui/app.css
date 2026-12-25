@@ -3315,42 +3315,27 @@ input[type='range'] {
 
 .tour-hole {
   border: 2px solid var(--color-accent);
-  border-radius: var(--rounded-sm);
 }
 
 .tour-arrow {
-  width: var(--spacing-4);
-  height: var(--spacing-7);
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
   fill: none;
   stroke: var(--color-accent);
   stroke-width: 2;
+  stroke-linecap: round;
 }
 
-.tour-arrow.is-above {
-  transform: scaleY(-1);
-}
-
-/* Centered on the target and kept on screen. A target too tall to leave room is partly covered. */
+/* Placed by Tutorial.tsx: off-centre from its target and kept on screen. */
 .tour-card {
-  --tour-width: min(calc(var(--spacing-cover-column-min) * 2), calc(100% - var(--spacing-4) * 2));
-  --tour-offset: min(calc(var(--tour-edge) + var(--spacing-7)), calc(100% - var(--spacing-4) - var(--spacing-hit-min-android) * 3));
-  left: clamp(var(--spacing-4), calc(var(--tour-x) - var(--tour-width) / 2), calc(100% - var(--spacing-4) - var(--tour-width)));
-  width: var(--tour-width);
-  max-height: calc(100% - var(--tour-offset) - var(--spacing-4));
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: var(--components-popover-padding);
-  border-radius: var(--components-popover-rounded);
-  background: var(--components-popover-background);
+  border-radius: var(--rounded-sm);
+  background: color-mix(in srgb, var(--components-popover-background) 70%, transparent);
   box-shadow: var(--components-popover-shadow);
-}
-
-.tour-card.is-below {
-  top: var(--tour-offset);
-}
-
-.tour-card.is-above {
-  bottom: var(--tour-offset);
 }
 
 .tour-card p {
@@ -3360,12 +3345,45 @@ input[type='range'] {
 .tour-actions {
   display: flex;
   justify-content: space-between;
+  align-items: center;
   gap: var(--spacing-2);
 }
 
 .tour-actions .btn {
   min-width: var(--spacing-hit-min-android);
   min-height: var(--spacing-hit-min-android);
+}
+
+/* A small yellow pill inside a full-size touch target. */
+.tour-next {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--spacing-hit-min-android);
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.tour-next > span {
+  display: inline-flex;
+  gap: var(--spacing-2);
+  padding: var(--spacing-1) var(--spacing-3);
+  border-radius: var(--rounded-full);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  white-space: nowrap;
+}
+
+/* The focus ring follows the pill, not the touch target around it. */
+.tour-next:focus-visible {
+  outline: none;
+}
+
+.tour-next:focus-visible > span {
+  outline: 2px solid var(--color-accent-text);
+  outline-offset: 2px;
 }
 
 /* Long English text wraps instead of being cut (Story 10.7). */

@@ -5,7 +5,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { I18nContext, createI18n } from '../src/i18n'
 import { TOURS, resetTours, tourSeen } from '../src/storage/hints'
-import { Tutorial } from '../src/ui/Tutorial'
+import { Tutorial, holeAround } from '../src/ui/Tutorial'
 
 vi.unmock('../src/ui/Tutorial')
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -48,7 +48,7 @@ const mount = (screen: (typeof TOURS)[number]) => {
 }
 const dialog = () => host.querySelector('dialog')
 const text = () => dialog()!.querySelector('p')!.textContent
-const button = (label: string) => [...host.querySelectorAll('button')].find((b) => b.textContent === label)!
+const button = (label: string) => [...host.querySelectorAll('button')].find((b) => b.textContent!.startsWith(label))!
 const click = (label: string) => act(() => button(label).click())
 const key = (k: string) => act(() => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })))
 
@@ -137,4 +137,14 @@ test('blocked storage: it opens and closes without an error', () => {
   click('완료')
   expect(dialog()).toBeNull()
   expect(() => resetTours()).not.toThrow()
+})
+
+test('the pill shows the step count; a button gets a circle, a bar holds all of itself', () => {
+  targets('new-note', 'search')
+  mount('library')
+  expect(button('다음').textContent).toBe('다음1/3')
+  expect(holeAround([10, 10, 48, 48])).toEqual([6, 6, 56, 56])
+  const [l, , w] = holeAround([100, 100, 400, 48])
+  expect(l).toBeLessThan(96)
+  expect(l + w).toBeGreaterThan(504)
 })
