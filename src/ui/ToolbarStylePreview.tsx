@@ -28,7 +28,9 @@ export function ToolbarStylePreview({ style }: { style: 'slots' | 'split' }) {
           <svg className="icon" viewBox="0 0 24 24">
             <ToolIconShapes id="eraser" />
           </svg>
-          <ToolGlyph id="lasso" />
+          <svg className="icon" viewBox="0 0 24 24">
+            <ToolGlyph id="lasso" />
+          </svg>
         </>
       ) : (
         <>
