@@ -6,6 +6,7 @@ import { fmt, useI18n, type Choice, type Key } from '../i18n'
 import type { Auth } from '../drive/auth'
 import { clearSessionHistories } from '../ops/sessionHistories'
 import { deleteNoteDatabase } from '../storage/noteDb'
+import { sharedToolbarOptions } from '../storage/toolbarOptions'
 import { VISIBLE_TOOLS_MAX, VISIBLE_TOOLS_MIN, sharedVisibleTools } from '../storage/toolbarVisibleTools'
 import { getStraighten, setStraighten, subscribeStraighten } from '../storage/straighten'
 import { setPuck } from '../storage/puckPosition'
@@ -14,7 +15,7 @@ import { getLeftHanded, setLeftHanded, subscribeLeftHanded } from '../storage/le
 import { THEMES, getTheme, setTheme, subscribeTheme } from '../storage/theme'
 import { Help } from './Help'
 import { PenPaletteEditor } from './PenPaletteEditor'
-import { ToolVisibilityEditor } from './ToolVisibilityEditor'
+import { ToolAreaChoice, ToolVisibilityEditor } from './ToolVisibilityEditor'
 import { UserIconsEditor } from './UserIconsEditor'
 import { ArtVisibilityEditor } from './ArtVisibilityEditor'
 import { SMOOTH_MAX } from '../model/smooth'
@@ -125,6 +126,7 @@ export function Settings({
   const [dwell, setDwell] = useState(getPuckDwell)
   const [iconsOpen, setIconsOpen] = useState(false) // the icons are read only when asked for
   const [visible, setVisible] = useState(() => sharedVisibleTools().read())
+  const [toolbarOpts, setToolbarOpts] = useState(() => sharedToolbarOptions().read())
   const [exportFailed, setExportFailed] = useState(false)
   const exporting = useRef(false) // a second press while one runs is ignored
   async function exportSyncLog() {
@@ -220,6 +222,8 @@ export function Settings({
     oneFingerScroll: `${t('gesture.oneFingerScroll')} ${t('gesture.oneFingerScroll.hint')}`,
     ...Object.fromEntries(GESTURE_IDS.map((g) => [g, t(`gesture.${g}`)])),
     gesturesReset: t('gesture.reset'),
+    toolbarStyle: `${t('settings.toolbarStyle')} ${t('settings.toolbarStyleSlots')} ${t('settings.toolbarStyleSplit')}`,
+    toolArea: `${t('settings.toolArea')} ${t('settings.toolAreaInline')} ${t('settings.toolAreaPopup')}`,
     visibleTools: t('settings.visibleTools'),
     penPalette: t('settings.palette'),
     toolVisibility: `${t('settings.toolVisibility')} ${t('icons.title')}`,
@@ -381,6 +385,18 @@ export function Settings({
         </button>
       </div>
     ),
+    toolbarStyle: (
+      <fieldset className="settings-group settings-choices">
+        <legend>{t('settings.toolbarStyle')}</legend>
+        {(['slots', 'split'] as const).map((v) => (
+          <label key={v} className="option">
+            <input type="radio" name="toolbarStyle" value={v} checked={toolbarOpts.style === v} onChange={() => setToolbarOpts(sharedToolbarOptions().write({ ...toolbarOpts, style: v }))} />
+            <span>{t(v === 'slots' ? 'settings.toolbarStyleSlots' : 'settings.toolbarStyleSplit')}</span>
+          </label>
+        ))}
+      </fieldset>
+    ),
+    toolArea: <ToolAreaChoice onChange={setToolbarOpts} />,
     visibleTools: (
       <div className="settings-group settings-line" role="group" aria-labelledby="visible-tools-label">
         <span id="visible-tools-label">{t('settings.visibleTools')}</span>

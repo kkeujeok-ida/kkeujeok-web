@@ -4,6 +4,7 @@ import 'fake-indexeddb/auto'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, test } from 'vitest'
+import ko from '../src/i18n/ko.json'
 import { I18nContext, createI18n } from '../src/i18n'
 import { defaultPen, defaultPenSlots } from '../src/model/pen'
 import { createNote } from '../src/ops/ops'
@@ -90,6 +91,15 @@ test('editor: hidden slots and tools, selection fix, digits, added slot, restore
   await settle()
   await settle()
   const canvas = q<HTMLCanvasElement>('canvas.editor-canvas')!
+
+  // The ⋯ panel sets the tool area; the toolbar follows at once.
+  act(() => q('[aria-label="더 보기"]')!.click())
+  act(() => [...host.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((e) => e.textContent === ko['settings.toolVisibility'])!.click())
+  act(() => q('.tool-panel input[value="popup"]')!.click())
+  expect(q('[data-tool="lasso"]')).toBeNull()
+  act(() => q('.tool-panel input[value="inline"]')!.click())
+  expect(q('[data-tool="lasso"]')).not.toBeNull()
+  press(q('.tool-panel')!, 'Escape')
 
   act(() => setToolsOff(['pen', 'lasso']))
   expect(slotKinds()).toEqual([2]) // the real index

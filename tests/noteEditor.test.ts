@@ -2988,3 +2988,17 @@ describe('⋯ menu (Story 15.12)', () => {
     expect(labels).not.toContain('다음 노트')
   })
 })
+
+test('split toolbar: a width changed by [ ] is in the width cell at once', async () => {
+  const { sharedToolbarOptions } = await import('../src/storage/toolbarOptions')
+  const before = sharedToolbarOptions().read()
+  sharedToolbarOptions().write({ ...before, style: 'split' })
+  try {
+    await mountEditor({})
+    await flush()
+    act(() => void q('.editor-canvas')!.dispatchEvent(new KeyboardEvent('keydown', { key: ']', bubbles: true })))
+    expect(q('.split-width[aria-pressed="true"]')!.getAttribute('aria-label')).not.toContain(' 2.0 ')
+  } finally {
+    sharedToolbarOptions().write(before)
+  }
+})

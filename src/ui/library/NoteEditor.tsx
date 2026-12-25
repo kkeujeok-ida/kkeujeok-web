@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useReducer, useRef, useState, useSyn
 import { newId } from '../../model/ids'
 import { SNACKBAR_MS } from '../snackbar'
 import { fmt, useI18n, type Key } from '../../i18n'
-import { PEN_TOOLS, PEN_WIDTH, defaultPen, snapWidth, switchKind, type Pen, type PenTool } from '../../model/pen'
+import { PEN_TOOLS, PEN_WIDTH, defaultPen, snapWidth, switchKind, type Pen, type PenTool, paletteFamily } from '../../model/pen'
 import { patchBrush } from '../../model/brush'
 import { ERASER_RANGE, TEXT_RANGE, getToolSizes, setToolSizes } from '../../storage/gestures'
 import { stepValue, type PuckItemId } from '../../model/puck'
@@ -24,7 +24,7 @@ import { acquireNoteLock } from '../../storage/noteLock'
 import { sharedPenSlots, type PenSlotsStore } from '../../storage/penSlots'
 import { sharedShapePen } from '../../storage/shapePen'
 import { getToolsOff, subscribeToolsOff } from '../../storage/toolsOff'
-import { ToolVisibilityEditor } from '../ToolVisibilityEditor'
+import { ToolAreaChoice, ToolVisibilityEditor } from '../ToolVisibilityEditor'
 import { toolSlots } from '../../model/toolVisibility'
 import { sharedFillColor } from '../../storage/fillColor'
 import { toolStep } from '../../model/toolRules'
@@ -50,6 +50,9 @@ import { ShapePopover } from './ShapePopover'
 import { FillPopover } from './FillPopover'
 import { sharedEraserSettings, type EraserSettingsStore } from '../../storage/eraserSettings'
 import { PenToolbar } from './PenToolbar'
+import { sharedSplitPens } from '../../storage/splitPens'
+import { sharedToolbarOptions } from '../../storage/toolbarOptions'
+import { PENS_MAX, newSplitPen, splitApply, splitPatch, type SplitOp, type SplitPen, type SplitState } from '../../model/penSplit'
 import { DrawingPuck } from './DrawingPuck'
 import { sharedToolbarPosition, type ToolbarPositionStore } from '../../storage/toolbarPosition'
 import { effectiveView, sharedViewMode, type PageViewMode, type ViewModeStore } from '../../storage/viewMode'
@@ -206,6 +209,8 @@ export function NoteEditor({
   const [linkEdit, setLinkEdit] = useState<{ link: LinkTo | undefined } | null>(null)
   const [linkBack, setLinkBack] = useState<{ pageId: string } | null>(null)
   const [pens, setPens] = useState<Pen[]>(() => penStore.read())
+  // Where the pen list lives: the slots, or the split toolbar's pens (chosen when the note opens; a canvas has no toolbar and keeps the slots).
+  const listStore = useRef(penStore)
   const [recent, setRecent] = useState<string[]>(() => recentStore.read())
   const [popover, setPopover] = useState<number | null>(null)
   // One-line hint beside the toolbar (Story 10.6): shown until the pen popover has been opened once on this device.
@@ -274,6 +279,8 @@ export function NoteEditor({
   const [viewMode, setViewMode] = useState<PageViewMode>(() => viewModeStore.read())
   const [viewOpen, setViewOpen] = useState(false)
   const [toolsPanel, setToolsPanel] = useState(false)
+  // The toolbar reads the options while rendering: a change here draws the editor again.
+  const [, toolAreaChanged] = useReducer((n: number) => n + 1, 0)
   const toolsPop = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!toolsPanel) return
@@ -370,13 +377,19 @@ export function NoteEditor({
           if (!note || typeof title !== 'string' || !Array.isArray(note.pages) || note.pages.length === 0) {
             goToLibrary()
           } else {
+            if (sharedToolbarOptions().read().style === 'split' && canvasMode(note as never) !== 'canvas') {
+              const s = sharedSplitPens()
+              listStore.current = s.slots
+              setPens(s.slots.read())
+              setSelected(s.read().selected)
+            } else listStore.current = penStore
             const make = (n: typeof note, st: typeof store): Writer => {
               const w = new Writer(
                 sessionHistory(n),
                 st,
                 // Read at each stroke, so a toggle applies from the next one.
                 () => {
-                  const l = penStore.read()
+                  const l = listStore.current.read()
                   return l[selectedRef.current] ?? l[0]!
                 },
                 (key) => live && setMessage((p) => ({ key, n: (p?.n ?? 0) + 1 })),
@@ -399,7 +412,7 @@ export function NoteEditor({
                   sharedFillColor().write(hex)
                   setFillColor(hex)
                 } else {
-                  const l = penStore.read()
+                  const l = listStore.current.read()
                   const i = selectedRef.current
                   if (!l[i]) return
                   commitSlots(l.map((p, j) => (j === i ? { ...p, color: hex } : p)))
@@ -791,12 +804,15 @@ export function NoteEditor({
     const s = toolSlots(pens.map((p) => p.tool), off, selected)
     if (popover !== null && pens[popover] && !s.visible.includes(popover)) setPopover(null)
     if (s.add) {
-      const next = [...pens, switchKind(defaultPen, s.add)]
-      penStore.write(next) // not commitSlots: a pending delete undo stays
+      const isSplit = listStore.current !== penStore
+      const added = isSplit ? newSplitPen(s.add, sharedSplitPens().read().colors[paletteFamily(s.add)][0]!) : switchKind(defaultPen, s.add)
+      // The split list holds 12: with all of them hidden, the last one is replaced.
+      const next = [...(isSplit ? pens.slice(0, PENS_MAX - 1) : pens), added]
+      listStore.current.write(next) // not commitSlots: a pending delete undo stays
       setPens(next)
       setSelected(next.length - 1)
     } else if (s.selected !== selected) setSelected(s.selected!)
-  }, [off, pens, selected, popover, penStore])
+  }, [off, pens, selected, popover])
   // F6 / Shift+F6 cycle corner -> toolbar -> canvas; 1 picks the first slot.
   useEffect(() => {
     if (!ready) return
@@ -885,8 +901,21 @@ export function NoteEditor({
 
   // Slot list changes. Each one writes the device setting and drops a pending delete undo.
   const commitSlots = (next: Pen[]) => {
-    penStore.write(next)
-    setPens(next)
+    listStore.current.write(next)
+    setPens(listStore.current.read()) // the split store moves a changed width into its width cell
+    setDeleted(null)
+  }
+  const split = listStore.current !== penStore
+  useEffect(() => {
+    if (split) sharedSplitPens().write({ ...sharedSplitPens().read(), selected })
+  }, [split, selected])
+  /** A change of the split toolbar's state, from the current pens and `at` as the selected one. */
+  const commitSplit = (change: (s: SplitState) => SplitState, at = selected) => {
+    if (readOnly) return
+    const next = change({ ...sharedSplitPens().read(), pens: pens as SplitPen[], selected: at })
+    sharedSplitPens().write(next)
+    setPens(next.pens)
+    setSelected(next.selected)
     setDeleted(null)
   }
   gestureRef.current = (v, final) => {
@@ -901,7 +930,7 @@ export function NoteEditor({
     if (v.target === 'eraser') setToolSizes({ eraser: v.value })
     else if (v.target === 'text') setToolSizes({ text: v.value })
     else {
-      const l = penStore.read()
+      const l = listStore.current.read()
       const i = selectedRef.current
       const cur = l[i]
       if (cur) {
@@ -982,7 +1011,7 @@ export function NoteEditor({
       ? { value: Math.round(brushResolve(puckPen.tool, puckPen.brush).opacity * 100), lo: 0, hi: 100, step: 1 }
       : null
   const writePuck = (kind: PuckKind, v: number) => {
-    const l = penStore.read()
+    const l = listStore.current.read()
     const cur = l[selectedRef.current]
     const patch = (p: Pen): Pen => {
       if (kind === 'size') return { ...p, width: snapWidth(v, p.tool) }
@@ -1821,11 +1850,12 @@ export function NoteEditor({
                   setTool('pen')
                 }}
                 onAdd={addPenSlot}
+                {...(split && { split: { colors: sharedSplitPens().read().colors, onOp: (op: SplitOp) => commitSplit((s) => splitApply(s, op)) } })}
                 onMove={movePenSlot}
                 onEdit={(i) => {
                   if (readOnly || loaded.writer.busy()) return
                   setTool('pen')
-                  setPens(penStore.read()) // another tab may have changed it
+                  setPens(listStore.current.read()) // another tab may have changed it
                   setRecent(recentStore.read())
                   markHint('penEdit')
                   setPenHint(false)
@@ -1952,6 +1982,7 @@ export function NoteEditor({
                     more.current?.focus()
                   }}
                 >
+                  <ToolAreaChoice onChange={toolAreaChanged} />
                   <ToolVisibilityEditor />
                 </div>
               )}
@@ -2451,6 +2482,7 @@ export function NoteEditor({
           {popover !== null && !readOnly && pens[popover] && (
             <PenPopover
               pen={pens[popover]}
+              split={split}
               anchor={toolbar.current ?? puckAnchor}
               tool={`[data-slot="${popover}"]`}
               canDelete={pens.length > 1}
@@ -2463,7 +2495,8 @@ export function NoteEditor({
                 const { tool: to, ...rest } = patch // a preset sets the kind and then the rest
                 const next = to !== undefined ? { ...switchKind(cur, to), ...rest } : { ...cur, ...patch }
                 if (patch.tool !== undefined && !patch.market) setAnnounce(t(`editor.tool.${patch.tool}`))
-                commitSlots(pens.map((p, i) => (i === popover ? next : p)))
+                if (split) commitSplit((s) => splitPatch(s, patch), popover)
+                else commitSlots(pens.map((p, i) => (i === popover ? next : p)))
               }}
               onClose={() => {
                 setPopover(null)

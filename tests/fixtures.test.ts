@@ -37,6 +37,8 @@ import { type Ctx, type Op, applyOp, createCanvas, createNote } from '../src/ops
 import { canvasExportSize, canvasMode, canvasPresetLabel, canvasSize } from '../src/model/canvasRules'
 import { pageOutOfBounds } from '../src/model/pageBounds'
 import { selectLasso, selectRect, selectTap, type El, type P } from '../src/model/select'
+import { splitApply, splitRead, type SplitOp, type SplitState } from '../src/model/penSplit'
+import { toolbarOptions } from '../src/storage/toolbarOptions'
 import { dockAtPointer } from '../src/ui/library/toolbarDock'
 import { placeBubble } from '../src/ui/library/bubblePlace'
 import { driveAssetsFolderRule, driveTrashbinFolderRule } from '../src/drive/duplicates'
@@ -150,6 +152,12 @@ const runners: Record<string, (c: Case) => void | Promise<void>> = {
     expect(Object.is(out, -0), 'output is negative zero').toBe(false)
     expect(out).toBe(expected)
   },
+  'pen.splitRead': ({ input, expected }) => expect(splitRead(input as Parameters<typeof splitRead>[0])).toEqual(expected),
+  'pen.splitOps': ({ input, expected }) => {
+    const i = input as { state: SplitState; op: SplitOp }
+    expect({ state: splitApply(i.state, i.op) }).toEqual(expected)
+  },
+  'toolbar.options': ({ input, expected }) => expect(toolbarOptions(input as { stored?: unknown })).toEqual(expected),
   'pageview.layout': ({ input, expected }) => {
     const i = input as { sizes: { w: number; h: number }[]; pagination: PageViewMode['pagination']; direction: PageViewMode['direction']; pages: 1 | 2; screen?: { w: number; h: number } }
     const m = effectiveView({ pagination: i.pagination, direction: i.direction, pages: i.pages }, i.screen)

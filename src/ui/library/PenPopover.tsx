@@ -93,13 +93,15 @@ function previewPath(pen: Pen): string {
  * Modal: the scrim takes the pointer, Tab cycles the stops inside, Esc and a press outside close it.
  * The owner puts focus back on the slot in onClose. Every change is passed on at once.
  */
-export function PenPopover({ pen, anchor, tool, recent, canDelete, onChange, onRecent, onDelete, onClose, shapeRow, onImport, files }: {
+export function PenPopover({ pen, anchor, tool, recent, canDelete, onChange, onRecent, onDelete, onClose, shapeRow, onImport, files, split = false }: {
   /** Stores a picked tip or texture image; absent: the image buttons are left out. */
   onImport?: (file: Blob) => Promise<{ hash: string } | { error: string }>
   /** Brush file export and import (the presets). */
   files?: BrushFiles
   /** The shape tool's popover (spec/shape.md): this row replaces the kind row, and the kind switch, texture, pressure, line drawing, advanced, presets and delete are left out. */
   shapeRow?: ReactNode
+  /** The split toolbar's pen settings: color, width and opacity are on the toolbar. */
+  split?: boolean
   pen: Pen
   anchor: HTMLElement | null
   tool: string
@@ -309,6 +311,7 @@ export function PenPopover({ pen, anchor, tool, recent, canDelete, onChange, onR
             {t('editor.brush.library')}
           </button>
         )}
+        {!split && <>
         <SliderRow
           label={t('editor.strokeWidth')}
           text={pen.width.toFixed(1)}
@@ -356,6 +359,7 @@ export function PenPopover({ pen, anchor, tool, recent, canDelete, onChange, onR
             </button>
           ))}
         </div>
+        </>}
         {!shapeRow && pen.tool !== 'highlighter' && pen.tool !== 'tape' && (
           <button
             type="button"
@@ -392,7 +396,7 @@ export function PenPopover({ pen, anchor, tool, recent, canDelete, onChange, onR
           className="pen-popover-delete"
           onClick={() => canDelete && onDelete()}
         >
-          {t('editor.deleteSlot')}
+          {t(split ? 'editor.deletePen' : 'editor.deleteSlot')}
         </button>}
           </>
         )}

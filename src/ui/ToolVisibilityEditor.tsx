@@ -2,6 +2,7 @@ import { Fragment, useId, useSyncExternalStore } from 'react'
 import { useI18n, type Key } from '../i18n'
 import { PEN_TOOLS } from '../model/pen'
 import { canDisable } from '../model/toolVisibility'
+import { sharedToolbarOptions, type ToolbarOptions } from '../storage/toolbarOptions'
 import { getToolsOff, subscribeToolsOff, turnTool } from '../storage/toolsOff'
 import { ToolGlyph } from './library/ToolIconShapes'
 import { ReceivedBrushIcon, receivedBrushes, useLibraryRecords } from './library/received'
@@ -9,6 +10,29 @@ import { ReceivedBrushIcon, receivedBrushes, useLibraryRecords } from './library
 const OTHERS = ['eraser', 'lasso', 'text', 'image', 'shape', 'fill', 'pick', 'laser', 'sticky']
 const isPen = (id: string) => (PEN_TOOLS as readonly string[]).includes(id)
 const nameKey = (id: string) => (isPen(id) ? `editor.tool.${id}` : id === 'pick' ? 'editor.eyedropper' : `editor.${id}`) as Key
+
+/** The current toolbar style's tool area: in settings and in the editor's tool panel. */
+export function ToolAreaChoice({ onChange }: { onChange: (next: ToolbarOptions) => void }) {
+  const { t } = useI18n()
+  const options = sharedToolbarOptions().read()
+  return (
+    <fieldset className="settings-group settings-choices">
+      <legend>{t('settings.toolArea')}</legend>
+      {(['inline', 'popup'] as const).map((v) => (
+        <label key={v} className="option">
+          <input
+            type="radio"
+            name="toolArea"
+            value={v}
+            checked={options.toolArea[options.style] === v}
+            onChange={() => onChange(sharedToolbarOptions().write({ ...options, toolArea: { ...options.toolArea, [options.style]: v } }))}
+          />
+          <span>{t(v === 'inline' ? 'settings.toolAreaInline' : 'settings.toolAreaPopup')}</span>
+        </label>
+      ))}
+    </fieldset>
+  )
+}
 
 /** Settings: turn each pen kind and tool on or off (spec/tool-visibility.md). */
 export function ToolVisibilityEditor() {
