@@ -1255,6 +1255,48 @@ h1 {
   --shapes-face: var(--color-accent-soft);
 }
 
+.toolbar-action.toolbar-tools.is-active {
+  background: var(--color-accent-soft);
+  --shapes-face: var(--color-accent-soft);
+}
+
+/* Tool bubble (tool area "open on tap"): one row, one column beside a vertical bar; scrolls when the window is small. */
+.pen-popover.tools-popover {
+  width: max-content;
+  max-width: calc(100vw - var(--spacing-3) * 2);
+  overflow: auto;
+  padding: var(--spacing-2);
+}
+
+.tools-list {
+  display: flex;
+  gap: var(--spacing-1);
+}
+
+.tools-list.is-vertical {
+  flex-direction: column;
+}
+
+.tools-list .toolbar-action {
+  min-width: var(--spacing-hit-min-web);
+  min-height: var(--spacing-hit-min-web);
+  --shapes-face: var(--components-popover-background);
+}
+
+.tools-list .toolbar-action[aria-pressed='true'] {
+  --shapes-face: var(--color-accent-soft);
+}
+
+.tools-list .toolbar-action[aria-disabled='true'] {
+  color: var(--color-ink-disabled);
+  cursor: default;
+}
+
+.tools-list .icon {
+  width: 20px;
+  height: 20px;
+}
+
 .toolbar-action-disabled {
   color: var(--color-ink-disabled);
   cursor: default;
