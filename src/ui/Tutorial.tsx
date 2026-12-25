@@ -24,6 +24,9 @@ const STEPS: Record<Tour, readonly { targets: readonly string[]; text: Key }[]> 
   ],
 }
 
+// A dialog that is not the tutorial itself.
+const otherDialog = (own: Element | null) => [...document.querySelectorAll<HTMLElement>('[role="dialog"], [role="alertdialog"], [aria-modal="true"]')].find((d) => d !== own)
+
 type Box = [left: number, top: number, width: number, height: number]
 
 function boxOf(target: string): Box | null {
@@ -45,8 +48,15 @@ export function Tutorial({ screen }: { screen: Tour }) {
   useEffect(() => {
     if (done) return
     const measure = () => {
-      // It never opens over another dialog.
-      if (!dialog.current && document.querySelector('[role="dialog"], [role="alertdialog"], [aria-modal="true"]')) return
+      // Another dialog goes first: close (not seen) until it is gone. Ours is modal, so theirs is inert and could not take focus.
+      const other = otherDialog(dialog.current)
+      if (other) {
+        if (dialog.current?.open) {
+          dialog.current.close()
+          if (!other.contains(document.activeElement)) other.querySelector<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')?.focus()
+        }
+        return setMeasured('[]')
+      }
       setMeasured(JSON.stringify(STEPS[screen].map((s) => s.targets.map(boxOf).find(Boolean) ?? null)))
     }
     measure()
@@ -69,11 +79,20 @@ export function Tutorial({ screen }: { screen: Tour }) {
   useLayoutEffect(() => {
     if (!open) return
     const opener = document.activeElement as HTMLElement | null
-    dialog.current!.showModal()
+    const own = dialog.current!
+    own.showModal()
     next.current!.focus()
+    // Nothing behind scrolls or zooms: a target that moved away would drop its step. A card with large text still scrolls.
+    const block = (e: Event) => {
+      const card = (e.target as Element).closest('.tour-card')
+      if (card && card.scrollHeight > card.clientHeight) return
+      e.preventDefault()
+      e.stopPropagation()
+    }
+    for (const type of ['wheel', 'touchmove']) own.addEventListener(type, block, { passive: false })
     return () => {
-      dialog.current?.close()
-      if (opener?.isConnected) opener.focus()
+      own.close()
+      if (opener?.isConnected && !otherDialog(own)) opener.focus()
     }
   }, [open])
 
@@ -98,6 +117,7 @@ export function Tutorial({ screen }: { screen: Tour }) {
       onCancel={(e) => (e.preventDefault(), finish())}
       onKeyDown={(e) => {
         e.stopPropagation() // the screen's shortcuts stay out
+        if (/^(Arrow|Page|Home$|End$)/.test(e.key)) e.preventDefault() // no scrolling by key either
         if (e.key !== 'Escape') return
         e.preventDefault()
         finish()

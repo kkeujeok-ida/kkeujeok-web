@@ -3338,6 +3338,7 @@ input[type='range'] {
   width: var(--tour-width);
   max-height: calc(100% - var(--tour-offset) - var(--spacing-4));
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: var(--components-popover-padding);
   border-radius: var(--components-popover-rounded);
   background: var(--components-popover-background);

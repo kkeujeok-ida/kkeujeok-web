@@ -103,6 +103,30 @@ test('the last step is Done; no target or another dialog keeps it closed', async
   expect(tourSeen('editor')).toBe(true)
 })
 
+test('a dialog that appears later takes over; the screen stays unseen', async () => {
+  targets('more')
+  mount('editor')
+  const other = document.createElement('div')
+  other.setAttribute('role', 'alertdialog')
+  const ok = other.appendChild(document.createElement('button'))
+  await act(async () => void document.body.append(other))
+  expect(dialog()).toBeNull()
+  expect(document.activeElement).toBe(ok)
+  expect(tourSeen('editor')).toBe(false)
+  await act(async () => other.remove())
+  expect(dialog()?.open).toBe(true)
+})
+
+test('nothing behind scrolls while open', () => {
+  targets('more')
+  mount('editor')
+  for (const type of ['wheel', 'touchmove']) {
+    const e = new Event(type, { bubbles: true, cancelable: true })
+    dialog()!.dispatchEvent(e)
+    expect(e.defaultPrevented).toBe(true)
+  }
+})
+
 test('blocked storage: it opens and closes without an error', () => {
   const blocked = () => {
     throw new Error('blocked')
