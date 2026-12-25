@@ -15,6 +15,7 @@ import { getLeftHanded, setLeftHanded, subscribeLeftHanded } from '../storage/le
 import { THEMES, getTheme, setTheme, subscribeTheme } from '../storage/theme'
 import { Help } from './Help'
 import { PenPaletteEditor } from './PenPaletteEditor'
+import { ToolbarStylePreview } from './ToolbarStylePreview'
 import { ToolAreaChoice, ToolVisibilityEditor } from './ToolVisibilityEditor'
 import { UserIconsEditor } from './UserIconsEditor'
 import { ArtVisibilityEditor } from './ArtVisibilityEditor'
@@ -386,12 +387,13 @@ export function Settings({
       </div>
     ),
     toolbarStyle: (
-      <fieldset className="settings-group settings-choices">
+      <fieldset className="settings-group style-cards">
         <legend>{t('settings.toolbarStyle')}</legend>
         {(['slots', 'split'] as const).map((v) => (
-          <label key={v} className="option">
+          <label key={v} className="style-card">
             <input type="radio" name="toolbarStyle" value={v} checked={toolbarOpts.style === v} onChange={() => setToolbarOpts(sharedToolbarOptions().write({ ...toolbarOpts, style: v }))} />
             <span>{t(v === 'slots' ? 'settings.toolbarStyleSlots' : 'settings.toolbarStyleSplit')}</span>
+            <ToolbarStylePreview style={v} />
           </label>
         ))}
       </fieldset>
