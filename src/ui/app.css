@@ -3354,6 +3354,21 @@ input[type='range'] {
   min-height: var(--spacing-hit-min-android);
 }
 
+.tour-label {
+  position: absolute;
+  top: var(--spacing-4);
+  left: var(--spacing-4);
+  pointer-events: none;
+  color: #fff; /* on the scrim in both themes */
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.tour-label.is-low {
+  top: auto;
+  bottom: var(--spacing-4);
+}
+
 /* A small yellow pill inside a full-size touch target. */
 .tour-next {
   display: inline-flex;

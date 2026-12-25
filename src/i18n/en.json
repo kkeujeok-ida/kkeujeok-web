@@ -699,6 +699,7 @@
   "help.p.middle": "Drag to move the view",
   "help.p.oneFinger": "Moves the view once a stylus has been seen",
   "help.p.twoFingers": "Move or zoom the view",
+  "tour.label": "Tutorial",
   "tour.skip": "Skip",
   "tour.next": "Next",
   "tour.done": "Done",

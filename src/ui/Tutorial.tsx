@@ -194,6 +194,8 @@ export function Tutorial({ screen }: { screen: Tour }) {
           </button>
         </div>
       </div>
+      {/* The corner label moves down when the target is in its corner. */}
+      <div className={l < MARGIN + 120 && tp < MARGIN + 32 ? 'tour-label is-low' : 'tour-label'}>{t('tour.label')}</div>
       <svg className="tour-arrow" aria-hidden="true">
         <path d={arrow} />
       </svg>

@@ -148,3 +148,13 @@ test('the pill shows the step count; a button gets a circle, a bar holds all of 
   expect(l).toBeLessThan(96)
   expect(l + w).toBeGreaterThan(504)
 })
+
+test('the corner label steps down when the target is in the corner', () => {
+  targets('more') // the mocked target sits at 10,10
+  mount('editor')
+  expect(host.querySelector('.tour-label')!.textContent).toBe('튜토리얼')
+  expect(host.querySelector('.tour-label')!.classList.contains('is-low')).toBe(true)
+  vi.mocked(HTMLElement.prototype.getBoundingClientRect).mockReturnValue(new DOMRect(500, 300, 40, 40))
+  mount('editor')
+  expect(host.querySelector('.tour-label')!.classList.contains('is-low')).toBe(false)
+})
