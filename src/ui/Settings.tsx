@@ -15,7 +15,7 @@ import { getLeftHanded, setLeftHanded, subscribeLeftHanded } from '../storage/le
 import { THEMES, getTheme, setTheme, subscribeTheme } from '../storage/theme'
 import { Help } from './Help'
 import { PenPaletteEditor } from './PenPaletteEditor'
-import { ToolVisibilityEditor } from './ToolVisibilityEditor'
+import { ToolAreaChoice, ToolVisibilityEditor } from './ToolVisibilityEditor'
 import { UserIconsEditor } from './UserIconsEditor'
 import { ArtVisibilityEditor } from './ArtVisibilityEditor'
 import { SMOOTH_MAX } from '../model/smooth'
@@ -396,23 +396,7 @@ export function Settings({
         ))}
       </fieldset>
     ),
-    toolArea: (
-      <fieldset className="settings-group settings-choices">
-        <legend>{t('settings.toolArea')}</legend>
-        {(['inline', 'popup'] as const).map((v) => (
-          <label key={v} className="option">
-            <input
-              type="radio"
-              name="toolArea"
-              value={v}
-              checked={toolbarOpts.toolArea[toolbarOpts.style] === v}
-              onChange={() => setToolbarOpts(sharedToolbarOptions().write({ ...toolbarOpts, toolArea: { ...toolbarOpts.toolArea, [toolbarOpts.style]: v } }))}
-            />
-            <span>{t(v === 'inline' ? 'settings.toolAreaInline' : 'settings.toolAreaPopup')}</span>
-          </label>
-        ))}
-      </fieldset>
-    ),
+    toolArea: <ToolAreaChoice onChange={setToolbarOpts} />,
     visibleTools: (
       <div className="settings-group settings-line" role="group" aria-labelledby="visible-tools-label">
         <span id="visible-tools-label">{t('settings.visibleTools')}</span>

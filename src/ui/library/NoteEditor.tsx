@@ -24,7 +24,7 @@ import { acquireNoteLock } from '../../storage/noteLock'
 import { sharedPenSlots, type PenSlotsStore } from '../../storage/penSlots'
 import { sharedShapePen } from '../../storage/shapePen'
 import { getToolsOff, subscribeToolsOff } from '../../storage/toolsOff'
-import { ToolVisibilityEditor } from '../ToolVisibilityEditor'
+import { ToolAreaChoice, ToolVisibilityEditor } from '../ToolVisibilityEditor'
 import { toolSlots } from '../../model/toolVisibility'
 import { sharedFillColor } from '../../storage/fillColor'
 import { toolStep } from '../../model/toolRules'
@@ -279,6 +279,8 @@ export function NoteEditor({
   const [viewMode, setViewMode] = useState<PageViewMode>(() => viewModeStore.read())
   const [viewOpen, setViewOpen] = useState(false)
   const [toolsPanel, setToolsPanel] = useState(false)
+  // The toolbar reads the options while rendering: a change here draws the editor again.
+  const [, toolAreaChanged] = useReducer((n: number) => n + 1, 0)
   const toolsPop = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!toolsPanel) return
@@ -1980,6 +1982,7 @@ export function NoteEditor({
                     more.current?.focus()
                   }}
                 >
+                  <ToolAreaChoice onChange={toolAreaChanged} />
                   <ToolVisibilityEditor />
                 </div>
               )}
