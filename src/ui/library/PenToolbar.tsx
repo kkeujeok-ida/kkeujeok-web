@@ -232,6 +232,7 @@ export function PenToolbar({ onShapeEdit, onFillEdit, onLaserEdit, pens, selecte
       <div
         ref={ref}
         role="toolbar"
+        data-tour="tools"
         aria-label={t('editor.toolbar')}
         aria-orientation={vertical ? 'vertical' : 'horizontal'}
         className={'pen-toolbar' + (vertical ? ' is-vertical' : '') + (vertical && (dock.pos.dock === 'right' || (dock.pos.dock === 'float' && dock.pos.x > 0.5)) ? ' from-right' : '') + (dock.floating ? ' is-floating' : '') + (dock.dragging ? ' is-dragging' : '') + (split ? ' is-split' : '')}
@@ -351,6 +352,7 @@ export function PenToolbar({ onShapeEdit, onFillEdit, onLaserEdit, pens, selecte
         {popup && (
           <button
             ref={toolsButton}
+            data-tour="tool-button"
             type="button"
             aria-label={t('editor.tools')}
             // The selected tool: the tooltip and the screen reader's description.

@@ -149,6 +149,7 @@ export function DrawingPuck({ tool, pen, size, opacity, isDrawing, api, anchorRe
       ref={self}
       type="button"
       aria-haspopup="menu"
+      data-tour="tools"
       aria-expanded={menu !== null}
       className={`drawing-puck${drag ? ' is-moving' : ''}${menu ? ' is-open' : ''}`}
       style={{ left: c.x - 28, top: c.y - 28, color: inkOn(color, opacity) }}

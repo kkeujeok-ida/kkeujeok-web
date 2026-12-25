@@ -3279,13 +3279,92 @@ input[type='range'] {
   font-weight: var(--typography-caption-font-weight);
 }
 
-/* Beside the toolbar; the pointer passes through it. */
-.one-line-hint-pen {
+/* First-use tutorial (epic 84): a modal dialog over the whole window; only the highlighted target stays sharp. */
+.tour {
   position: fixed;
-  max-width: min(320px, calc(100vw - 24px));
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
   margin: 0;
-  pointer-events: none;
-  z-index: 2;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  background: transparent;
+  color: var(--color-ink-primary);
+}
+
+.tour::backdrop {
+  background: transparent;
+}
+
+.tour-shade,
+.tour-hole,
+.tour-card,
+.tour-arrow {
+  position: absolute;
+  box-sizing: border-box;
+}
+
+.tour-shade {
+  inset: 0;
+  background: var(--color-scrim);
+  backdrop-filter: blur(var(--spacing-1));
+}
+
+.tour-hole {
+  border: 2px solid var(--color-accent);
+  border-radius: var(--rounded-sm);
+}
+
+.tour-arrow {
+  width: var(--spacing-4);
+  height: var(--spacing-7);
+  fill: none;
+  stroke: var(--color-accent);
+  stroke-width: 2;
+}
+
+.tour-arrow.is-above {
+  transform: scaleY(-1);
+}
+
+/* Centered on the target and kept on screen. A target too tall to leave room is partly covered. */
+.tour-card {
+  --tour-width: min(calc(var(--spacing-cover-column-min) * 2), calc(100% - var(--spacing-4) * 2));
+  --tour-offset: min(calc(var(--tour-edge) + var(--spacing-7)), calc(100% - var(--spacing-4) - var(--spacing-hit-min-android) * 3));
+  left: clamp(var(--spacing-4), calc(var(--tour-x) - var(--tour-width) / 2), calc(100% - var(--spacing-4) - var(--tour-width)));
+  width: var(--tour-width);
+  max-height: calc(100% - var(--tour-offset) - var(--spacing-4));
+  overflow-y: auto;
+  padding: var(--components-popover-padding);
+  border-radius: var(--components-popover-rounded);
+  background: var(--components-popover-background);
+  box-shadow: var(--components-popover-shadow);
+}
+
+.tour-card.is-below {
+  top: var(--tour-offset);
+}
+
+.tour-card.is-above {
+  bottom: var(--tour-offset);
+}
+
+.tour-card p {
+  margin: 0 0 var(--spacing-2);
+}
+
+.tour-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--spacing-2);
+}
+
+.tour-actions .btn {
+  min-width: var(--spacing-hit-min-android);
+  min-height: var(--spacing-hit-min-android);
 }
 
 /* Long English text wraps instead of being cut (Story 10.7). */

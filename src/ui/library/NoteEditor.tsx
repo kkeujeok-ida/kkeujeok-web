@@ -14,8 +14,7 @@ import { elementClipboard } from '../../model/elementClipboard'
 import { isBlankText } from '../../model/textLayout'
 import { sessionHistory } from '../../ops/sessionHistories'
 import { auth } from '../../drive/auth'
-import { hintSeen, markHint } from '../../storage/hints'
-import { placeBubble } from './bubblePlace'
+import { Tutorial } from '../Tutorial'
 import { ShortcutSheet } from '../ShortcutSheet'
 import { readLastView, writeLastView } from '../../storage/lastView'
 import { getLeftHanded, subscribeLeftHanded } from '../../storage/leftHanded'
@@ -213,10 +212,6 @@ export function NoteEditor({
   const listStore = useRef(penStore)
   const [recent, setRecent] = useState<string[]>(() => recentStore.read())
   const [popover, setPopover] = useState<number | null>(null)
-  // One-line hint beside the toolbar (Story 10.6): shown until the pen popover has been opened once on this device.
-  const [penHint, setPenHint] = useState(() => !hintSeen('penEdit'))
-  const hintEl = useRef<HTMLParagraphElement>(null)
-  const [hintAt, setHintAt] = useState<{ left: number; top: number }>()
   const popoverOpen = useRef(false)
   const [eraserPop, setEraserPop] = useState(false)
   const [shapePop, setShapePop] = useState(false)
@@ -1081,15 +1076,6 @@ export function NoteEditor({
     return () => document.removeEventListener('keydown', onKey, true)
   }, [loaded])
 
-  // Follows the toolbar: re-measured after every render (a dock change, a drag or a resize all re-render).
-  useLayoutEffect(() => {
-    const bar = toolbar.current?.getBoundingClientRect()
-    const h = hintEl.current
-    if (!penHint || !bar || !h) return
-    const p = placeBubble(bar, bar, { w: h.offsetWidth, h: h.offsetHeight }, { w: window.innerWidth, h: window.innerHeight })
-    setHintAt((o) => (o && o.left === p.left && o.top === p.top ? o : { left: p.left, top: p.top }))
-  })
-
   // '?' on the canvas or the toolbar opens the shortcut sheet (not while typing or under a dialog).
   const [sheet, setSheet] = useState(false)
   useEffect(() => {
@@ -1809,6 +1795,7 @@ export function NoteEditor({
                 <button
                   key={name}
                   type="button"
+                  data-tour={name === 'undo' ? 'undo' : undefined}
                   // aria-disabled, not disabled: focus stays on the button.
                   aria-disabled={!enabled}
                   aria-label={t(`editor.${name}`)}
@@ -1857,8 +1844,6 @@ export function NoteEditor({
                   setTool('pen')
                   setPens(listStore.current.read()) // another tab may have changed it
                   setRecent(recentStore.read())
-                  markHint('penEdit')
-                  setPenHint(false)
                   setPopover(i)
                 }}
                 tool={tool}
@@ -1898,6 +1883,7 @@ export function NoteEditor({
                 <button
                   ref={more}
                   type="button"
+                  data-tour="more"
                   className="btn editor-back"
                   aria-label={t('editor.more')}
                   aria-haspopup="menu"
@@ -1941,6 +1927,7 @@ export function NoteEditor({
                 {!isCanvas && <button
                   ref={pageBtn}
                   type="button"
+                  data-tour="pages"
                   className="btn editor-back"
                   aria-label={t('page.overview')}
                   title={t('page.overview')}
@@ -2306,11 +2293,7 @@ export function NoteEditor({
           <div role="status" className="snackbar">
             {message ? t(MESSAGE_KEY[message.key]) : ''}
           </div>
-          {penHint && !readOnly && (
-            <p ref={hintEl} className="one-line-hint one-line-hint-pen" style={hintAt ?? { visibility: 'hidden' }}>
-              {t('hint.penEdit')}
-            </p>
-          )}
+          <Tutorial screen="editor" />
           {gestureText && (
             <div className="snackbar gesture-value" aria-hidden="true" style={{ top: gestureText.top, bottom: 'auto' }}>
               {gestureText.text}

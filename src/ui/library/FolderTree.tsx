@@ -196,6 +196,7 @@ export function FolderTree({
         onFocus={(e) => e.target === e.currentTarget && setFocusId(id)}
       >
         <div
+          data-tour={plain ? undefined : 'folder-row'}
           className={`tree-row${current === id ? ' is-current' : ''}${over === id ? ' is-over' : ''}`}
           style={{ paddingInlineStart: `calc(var(--spacing-2) + ${depth - 1} * var(--spacing-4))` }}
           draggable={!plain}

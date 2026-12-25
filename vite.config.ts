@@ -40,5 +40,5 @@ export default defineConfig({
   plugins: [react(), devPaths],
   // The OAuth authorized origin includes the port, so never fall back to another one.
   server: { port: 5173, strictPort: true },
-  test: { include: ['tests/**/*.test.ts'] },
+  test: { include: ['tests/**/*.test.ts'], setupFiles: ['tests/setup.ts'] },
 })

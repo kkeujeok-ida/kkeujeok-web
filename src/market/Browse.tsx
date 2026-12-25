@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { fmt, useI18n } from '../i18n'
 import type { LibraryRecord } from '../model/marketRecord'
+import { Tutorial } from '../ui/Tutorial'
 import { Comments } from './Comments'
 import { Counts } from './Counts'
 import type { MarketIdentity } from './identity'
@@ -150,6 +151,7 @@ function Results({ api, identity, nickname, onNickname, blocked, heading, notify
       <button
         type="button"
         className="market-card"
+        data-tour="market-card"
         aria-label={[c.title, t(`market.upload.kind.${c.kind}`), c.uploader].join(', ')}
         onClick={(e) => {
           from.current = e.currentTarget
@@ -196,7 +198,7 @@ function Results({ api, identity, nickname, onNickname, blocked, heading, notify
         </>
       )}
       {list && list.items.length === 0 && !list.nextCursor && <p className="market-state">{t(q === null ? 'market.browse.empty' : 'market.noResults')}</p>}
-      {list && list.items.length > 0 && <ul className="market-grid">{list.items.map(card)}</ul>}
+      {list && list.items.length > 0 && <ul className="market-grid" data-tour="market-list">{list.items.map(card)}</ul>}
       {main &&
         (
           [
@@ -212,6 +214,7 @@ function Results({ api, identity, nickname, onNickname, blocked, heading, notify
             {cards.map(card)}
           </Row>
         ))}
+      {(main || list) && <Tutorial screen="market" />}
       {failed?.more && <p role="alert">{failedText}</p>}
       {list?.nextCursor && (
         <button type="button" className="btn btn-outlined market-more" aria-disabled={busy} onClick={() => !busy && void load(list.nextCursor!)}>
@@ -254,7 +257,7 @@ function Row({ title, empty, onMore, children }: { title: string; empty: boolean
     </button>
   )
   return (
-    <section aria-label={title}>
+    <section aria-label={title} data-tour="market-list">
       <div className="market-row-head">
         <h2 className="dialog-title">{title}</h2>
         {!empty && arrow(-1, 'market.row.prev')}

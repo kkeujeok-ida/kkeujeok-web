@@ -189,6 +189,7 @@ export function MarketScreen({ onBack, api = marketApi, identity = marketIdentit
             ref={plus}
             type="button"
             className="btn btn-icon market-upload"
+            data-tour="market-upload"
             aria-label={t('market.upload')}
             aria-disabled={phase.blocked}
             aria-describedby={phase.blocked ? 'market-blocked' : undefined}

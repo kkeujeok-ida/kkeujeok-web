@@ -1,19 +1,28 @@
-// One-line hints (Story 10.6): a per-browser "seen" flag each (localStorage), not in the note and not synced.
-export type Hint = 'firstNote' | 'penEdit'
-const key = (h: Hint) => `kkeujeok.hint.${h}`
+// First-use tutorials (epic 84): a per-browser "seen" flag per screen (localStorage), not in the note and not synced.
+export const TOURS = ['library', 'editor', 'market'] as const
+export type Tour = (typeof TOURS)[number]
+const key = (tour: Tour) => `kkeujeok.tour.${tour}`
 
-export function hintSeen(h: Hint, storage: Pick<Storage, 'getItem'> | undefined = globalThis.localStorage): boolean {
+export function tourSeen(tour: Tour, storage?: Pick<Storage, 'getItem'>): boolean {
   try {
-    return storage?.getItem(key(h)) === '1'
+    return (storage ?? globalThis.localStorage)?.getItem(key(tour)) === '1'
   } catch {
     return false
   }
 }
 
-export function markHint(h: Hint, storage: Pick<Storage, 'setItem'> | undefined = globalThis.localStorage): void {
+export function markTour(tour: Tour, storage?: Pick<Storage, 'setItem'>): void {
   try {
-    storage?.setItem(key(h), '1')
+    ;(storage ?? globalThis.localStorage)?.setItem(key(tour), '1')
   } catch {
-    // blocked storage: the hint shows again next time
+    // blocked storage: the tutorial shows again next time
+  }
+}
+
+export function resetTours(storage?: Pick<Storage, 'removeItem'>): void {
+  try {
+    for (const tour of TOURS) (storage ?? globalThis.localStorage)?.removeItem(key(tour))
+  } catch {
+    // blocked storage: nothing was recorded
   }
 }

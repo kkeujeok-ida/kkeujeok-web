@@ -41,7 +41,7 @@ import { userCoverAsset } from '../../model/customRules'
 import { NameDialog } from './NameDialog'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { FOLDER_COLORS } from '../../library/folderColor'
-import { hintSeen, markHint } from '../../storage/hints'
+import { Tutorial } from '../Tutorial'
 import { librarySearch, librarySelection } from '../../library/libraryRules'
 import { LIBRARY_SORTS, sortBy, useLibrary, type LibraryItem, type LibrarySort } from './useLibrary'
 
@@ -201,7 +201,6 @@ export function Library({ openStore = defaultOpenStore, defaults = sharedDefault
     if (entering.current) return true
     try {
       const noteId = await lib.create({ ...v, folderId: inFolder ? folderId : null })
-      markHint('firstNote')
       if (!mounted.current) return true // the library went away; the note is saved
       entering.current = true
       setSheet(null)
@@ -353,10 +352,6 @@ export function Library({ openStore = defaultOpenStore, defaults = sharedDefault
   }, [folderView, folderId, q, sort, locale])
   const parentId = inFolder && folderView && !q ? (folderView.folder(folderId)?.parentId ?? 'root') : null
   const { status } = lib
-  // The first-note hint goes for good once the library has held a note.
-  useEffect(() => {
-    if (status === 'ready' && items.length > 0) markHint('firstNote')
-  }, [status, items.length])
   const offline = useOffline()
   type Target = { noteId: string; title: string; from: HTMLElement | null }
   const [renaming, setRenaming] = useState<Target | null>(null)
@@ -635,7 +630,7 @@ export function Library({ openStore = defaultOpenStore, defaults = sharedDefault
             </option>
           ))}
         </select>
-        <div className={searchShown ? 'library-search is-open' : 'library-search'} role="search">
+        <div className={searchShown ? 'library-search is-open' : 'library-search'} role="search" data-tour="search">
           {searchShown ? (
             <>
               <input
@@ -763,7 +758,6 @@ export function Library({ openStore = defaultOpenStore, defaults = sharedDefault
               </span>
               <span className="cover-title">{t('library.newNote')}</span>
             </button>
-            {!hintSeen('firstNote') && <p className="one-line-hint">{t('hint.firstNote')}</p>}
           </li>
         )}
         {status === 'ready' && items.length === 0 && noSubfolders && !scanning && inFolder && !q && (
@@ -781,6 +775,7 @@ export function Library({ openStore = defaultOpenStore, defaults = sharedDefault
           return (
           <li key={f.id} className="cover-item">
             <a
+              data-tour="folder-card"
               className={`cover-card folder-card${overFolder === f.id ? ' is-over' : ''}`}
               href={folderHref(f.id)}
               draggable={!!folders}
@@ -844,6 +839,7 @@ export function Library({ openStore = defaultOpenStore, defaults = sharedDefault
           />
         ))}
       </ul>
+      {status === 'ready' && <Tutorial screen="library" />}
       {status === 'ready' && <LibraryFab onNewNote={openSheet} onNewCanvas={openCanvasSheet} onImportPdf={() => pdfInput.current?.click()} {...(folders && { onNewFolder: (from: HTMLElement | null) => setNewFolder(from) })} />}
       {root && asking && (
         <MissingRootDialog onCreate={() => void root.recreate()} onLater={() => setLater(true)} onSignOut={signOut} />

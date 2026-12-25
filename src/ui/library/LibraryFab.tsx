@@ -121,6 +121,7 @@ export function LibraryFab({ onNewNote, onNewCanvas, onNewFolder, onImportPdf }:
           ref={button}
           type="button"
           className="fab-button"
+          data-tour="new-note"
           aria-haspopup="menu"
           aria-expanded={open}
           aria-label={t(open ? 'library.closeMenu' : 'library.addNote')}

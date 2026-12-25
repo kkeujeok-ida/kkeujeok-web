@@ -178,7 +178,7 @@ function Shell({ auth, root: rootProp, uploads: uploadsProp, receiver: receiverP
     setSettingsOpen(false)
   }
   const market = (
-    <button ref={marketButton} type="button" className={marketInTree ? 'btn side-item tree-market' : 'btn side-item'} onClick={openMarket}>
+    <button ref={marketButton} type="button" data-tour="market-entry" className={marketInTree ? 'btn side-item tree-market' : 'btn side-item'} onClick={openMarket}>
       {marketInTree && <span className="tree-toggle" aria-hidden="true" />}
       <svg className="icon" viewBox="0 0 16 16" aria-hidden="true">
         <path d="M3 6h10v7.5H3zM2 6l1.5-3.5h9L14 6M6.5 13.5v-4h3v4" stroke="currentColor" strokeWidth="1.5" fill="none" />

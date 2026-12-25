@@ -5,6 +5,7 @@ import { privacyUrl } from './PrivacyPolicy'
 import { fmt, useI18n, type Choice, type Key } from '../i18n'
 import type { Auth } from '../drive/auth'
 import { clearSessionHistories } from '../ops/sessionHistories'
+import { resetTours } from '../storage/hints'
 import { deleteNoteDatabase } from '../storage/noteDb'
 import { sharedToolbarOptions } from '../storage/toolbarOptions'
 import { VISIBLE_TOOLS_MAX, VISIBLE_TOOLS_MIN, sharedVisibleTools } from '../storage/toolbarVisibleTools'
@@ -232,7 +233,7 @@ export function Settings({
     coverVisibility: t('settings.coverVisibility'),
     puckDwell: t('puck.dwell'),
     puckReset: t('puck.reset'),
-    help: t('settings.help'),
+    help: `${t('settings.help')} ${t('tour.again')}`,
     privacy: t('settings.privacy'),
     exportLog: t('settings.syncLogExport'),
     logOut: t('settings.logout'),
@@ -440,9 +441,15 @@ export function Settings({
       </details>
     ),
     help: (
-      <button ref={helpBtn} type="button" className="btn settings-row" onClick={() => setHelp(true)}>
-        {t('settings.help')}
-      </button>
+      <div className="settings-group">
+        <button ref={helpBtn} type="button" className="btn settings-row" onClick={() => setHelp(true)}>
+          {t('settings.help')}
+        </button>
+        {/* Inside this item: spec/settings.md has no item of its own for the tutorials. */}
+        <button type="button" className="btn settings-row" onClick={() => resetTours()}>
+          {t('tour.again')}
+        </button>
+      </div>
     ),
     privacy: (
       <a className="btn settings-row" href={privacyUrl(locale)} target="_blank" rel="noopener noreferrer">
