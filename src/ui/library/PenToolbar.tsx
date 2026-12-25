@@ -1,10 +1,12 @@
 import { penIcon } from '../../model/penGlyph'
 import { ToolGlyph, ToolIconShapes } from './ToolIconShapes'
 import { useEffect, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent, type PointerEvent, type ReactNode, type Ref, useSyncExternalStore } from 'react'
-import { colorNameKey, type Pen } from '../../model/pen'
+import { colorNameKey, paletteFamily, type Pen } from '../../model/pen'
 import { fmt, useI18n } from '../../i18n'
 import { DockPopover } from './DockPopover'
 import { ToolsPopover } from './ToolsPopover'
+import { AddPenPopover, SplitControls } from './SplitControls'
+import { PENS_MAX, type SplitColors, type SplitOp, type SplitPen } from '../../model/penSplit'
 import { receivedBrushes, slotBrush, useLibraryRecords } from './received'
 import type { EraserMode } from '../../storage/eraserSettings'
 import { sharedVisibleTools } from '../../storage/toolbarVisibleTools'
@@ -29,7 +31,7 @@ type ToolId = (typeof TOOL_IDS)[number]
  * divider | tools (undo/redo live in the editor corner). Slots are one radiogroup; activating the selected one
  * opens the pen popover (onEdit). The slot buttons carry data-slot for the owner.
  */
-export function PenToolbar({ onShapeEdit, onFillEdit, onLaserEdit, pens, selected, onSelect, onEdit, onAdd, onMove, tool, onToolChange, eraserMode, onEraserEdit, onImage, dock = STATIC_DOCK, onDocked, readOnly = false, ref }: {
+export function PenToolbar({ onShapeEdit, onFillEdit, onLaserEdit, pens, selected, onSelect, onEdit, onAdd, onMove, tool, onToolChange, eraserMode, onEraserEdit, onImage, dock = STATIC_DOCK, onDocked, readOnly = false, split, ref }: {
   pens: readonly Pen[]
   selected: number
   onSelect: (i: number) => void
@@ -58,6 +60,8 @@ export function PenToolbar({ onShapeEdit, onFillEdit, onLaserEdit, pens, selecte
   onDocked?: (d: Dock) => void
   /** Another tab is editing: slots and history are shown but off. */
   readOnly?: boolean
+  /** The split toolbar (spec/toolbar-split.md): its color cells and where its ops go. [+] then adds a pen of a picked kind, not a copy. */
+  split?: { colors: SplitColors; onOp: (op: SplitOp) => void }
   ref?: Ref<HTMLDivElement>
 }) {
   const { t } = useI18n()
@@ -70,8 +74,12 @@ export function PenToolbar({ onShapeEdit, onFillEdit, onLaserEdit, pens, selecte
   const visible = toolSlots(pens.map((p) => p.tool), off, selected).visible
   const toolIds = TOOL_IDS.filter(has)
   // Tool area "open on tap": one button instead of the tools (spec/toolbar-split.md).
-  const popup = sharedToolbarOptions().read().toolArea.slots === 'popup' && toolIds.length > 0
-  const keys = ['handle', ...visible.map((i) => `slot-${i}`), 'add', ...(popup ? ['tools'] : toolIds)]
+  const popup = sharedToolbarOptions().read().toolArea[split ? 'split' : 'slots'] === 'popup' && toolIds.length > 0
+  const splitPen = split ? (pens[selected] as SplitPen | undefined) : undefined
+  const cellKeys = splitPen && split ? [...split.colors[paletteFamily(splitPen.tool)].map((_, i) => `color-${i}`), 'addColor', 'width-0', 'width-1', 'width-2', 'opacity'] : []
+  const keys = ['handle', ...visible.map((i) => `slot-${i}`), 'add', ...cellKeys, ...(popup ? ['tools'] : toolIds)]
+  const [adding, setAdding] = useState<HTMLElement | null>(null)
+  const full = !!split && pens.length >= PENS_MAX
   const tabKey = keys.includes(stop) ? stop : `slot-${selected}`
   const rv = (key: string) => ({ 'data-roving': key, tabIndex: key === tabKey ? 0 : -1 })
   const slotsEl = useRef<HTMLDivElement>(null)
@@ -226,7 +234,7 @@ export function PenToolbar({ onShapeEdit, onFillEdit, onLaserEdit, pens, selecte
         role="toolbar"
         aria-label={t('editor.toolbar')}
         aria-orientation={vertical ? 'vertical' : 'horizontal'}
-        className={'pen-toolbar' + (vertical ? ' is-vertical' : '') + (vertical && (dock.pos.dock === 'right' || (dock.pos.dock === 'float' && dock.pos.x > 0.5)) ? ' from-right' : '') + (dock.floating ? ' is-floating' : '') + (dock.dragging ? ' is-dragging' : '')}
+        className={'pen-toolbar' + (vertical ? ' is-vertical' : '') + (vertical && (dock.pos.dock === 'right' || (dock.pos.dock === 'float' && dock.pos.x > 0.5)) ? ' from-right' : '') + (dock.floating ? ' is-floating' : '') + (dock.dragging ? ' is-dragging' : '') + (split ? ' is-split' : '')}
         style={dock.style}
         onKeyDown={onToolbarKey}
         onFocus={(e: FocusEvent<HTMLDivElement>) => {
@@ -256,18 +264,6 @@ export function PenToolbar({ onShapeEdit, onFillEdit, onLaserEdit, pens, selecte
             ))}
           </svg>
         </button>
-        {menu && (
-          <DockPopover
-            current={current}
-            anchor={handle.current}
-            onClose={closeMenu}
-            onPick={(d) => {
-              dock.dockTo(d)
-              onDocked?.(d)
-              closeMenu()
-            }}
-          />
-        )}
         <div ref={slotsEl} role="radiogroup" className="pen-slots" style={{ '--visible-tools': sharedVisibleTools().read() } as CSSProperties}>
           {pens.map((pen, i) => {
             const n = visible.indexOf(i) + 1
@@ -322,7 +318,7 @@ export function PenToolbar({ onShapeEdit, onFillEdit, onLaserEdit, pens, selecte
                     </svg>
                   )
                 })()}
-                <span className="pen-width" aria-hidden="true">{pen.width.toFixed(1)}</span>
+                {!split && <span className="pen-width" aria-hidden="true">{pen.width.toFixed(1)}</span>}
                 {on && (
                   <svg className="pen-caret" viewBox="0 0 8 4" aria-hidden="true">
                     <path d="M0 0H8L4 4Z" fill="currentColor" />
@@ -335,17 +331,21 @@ export function PenToolbar({ onShapeEdit, onFillEdit, onLaserEdit, pens, selecte
         </div>
         <button
           type="button"
-          aria-label={t('editor.addSlot')}
-          title={readOnly ? t('editor.readOnlyTip') : t('editor.addSlotTip')}
-          aria-disabled={readOnly || undefined}
+          aria-label={t(split ? 'editor.addPen' : 'editor.addSlot')}
+          title={readOnly ? t('editor.readOnlyTip') : t(split ? 'editor.addPen' : 'editor.addSlotTip')}
+          aria-haspopup={split ? 'dialog' : undefined}
+          aria-disabled={readOnly || full || undefined}
           className="pen-add"
           {...rv('add')}
-          onClick={() => !readOnly && onAdd()}
+          onClick={(e) => !readOnly && !full && (split ? setAdding(e.currentTarget) : onAdd())}
         >
           <svg className="icon" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z" fill="currentColor" />
           </svg>
         </button>
+        {split && splitPen && (
+          <SplitControls pen={splitPen} colors={split.colors} penTool={tool === 'pen'} readOnly={readOnly} rv={rv} onOp={split.onOp} onPick={() => tool !== 'pen' && onToolChange('pen')} />
+        )}
         <span className="toolbar-divider" aria-hidden="true" />
         {!popup && toolIds.map((id) => toolButton(id, rv(id)))}
         {popup && (
@@ -369,6 +369,30 @@ export function PenToolbar({ onShapeEdit, onFillEdit, onLaserEdit, pens, selecte
           </button>
         )}
       </div>
+      {menu && (
+        <DockPopover
+          current={current}
+          anchor={handle.current}
+          onClose={closeMenu}
+          onPick={(d) => {
+            dock.dockTo(d)
+            onDocked?.(d)
+            closeMenu()
+          }}
+        />
+      )}
+      {split && adding && !readOnly && (
+        <AddPenPopover
+          anchor={adding}
+          onClose={() => (setAdding(null), adding.focus())}
+          onAdd={(k) => {
+            setAdding(null)
+            refocus.current = pens.length // the new pen's slot
+            split.onOp({ type: 'addPen', tool: k })
+            onToolChange('pen')
+          }}
+        />
+      )}
       {/* A sibling of the bar: a floating bar's transform would move the fixed bubble. */}
       {popup && toolsOpen && (
         <ToolsPopover anchor={toolsButton.current} vertical={vertical} onClose={closeTools}>

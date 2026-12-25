@@ -37,6 +37,7 @@ import { type Ctx, type Op, applyOp, createCanvas, createNote } from '../src/ops
 import { canvasExportSize, canvasMode, canvasPresetLabel, canvasSize } from '../src/model/canvasRules'
 import { pageOutOfBounds } from '../src/model/pageBounds'
 import { selectLasso, selectRect, selectTap, type El, type P } from '../src/model/select'
+import { splitApply, splitRead, type SplitOp, type SplitState } from '../src/model/penSplit'
 import { toolbarOptions } from '../src/storage/toolbarOptions'
 import { dockAtPointer } from '../src/ui/library/toolbarDock'
 import { placeBubble } from '../src/ui/library/bubblePlace'
@@ -150,6 +151,11 @@ const runners: Record<string, (c: Case) => void | Promise<void>> = {
     const out = round2(input)
     expect(Object.is(out, -0), 'output is negative zero').toBe(false)
     expect(out).toBe(expected)
+  },
+  'pen.splitRead': ({ input, expected }) => expect(splitRead(input as Parameters<typeof splitRead>[0])).toEqual(expected),
+  'pen.splitOps': ({ input, expected }) => {
+    const i = input as { state: SplitState; op: SplitOp }
+    expect({ state: splitApply(i.state, i.op) }).toEqual(expected)
   },
   'toolbar.options': ({ input, expected }) => expect(toolbarOptions(input as { stored?: unknown })).toEqual(expected),
   'pageview.layout': ({ input, expected }) => {
@@ -826,9 +832,6 @@ const runners: Record<string, (c: Case) => void | Promise<void>> = {
 // each story removes its rule here when it adds the runner.
 // Selection and edit rules (Story 4.1) arrive with the web stories 4.3, 4.5, 4.7.
 const PENDING: string[] = [
-  // Split toolbar (spec/toolbar-split.md): runners arrive with its web stories.
-  'pen.splitRead',
-  'pen.splitOps',
   // Epic 24 pen kinds (Story 24.1): the runners arrive with Story 24.3 (pen.*,
   // note.penKinds, stroke.outline.fountain), 24.5 (pencil), 24.7 (tape).
   // Epic 25/26 (Stories 25.1, 26.1): runners arrive with the 25.x and 26.x web stories.

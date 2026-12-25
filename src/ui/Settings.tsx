@@ -222,6 +222,7 @@ export function Settings({
     oneFingerScroll: `${t('gesture.oneFingerScroll')} ${t('gesture.oneFingerScroll.hint')}`,
     ...Object.fromEntries(GESTURE_IDS.map((g) => [g, t(`gesture.${g}`)])),
     gesturesReset: t('gesture.reset'),
+    toolbarStyle: `${t('settings.toolbarStyle')} ${t('settings.toolbarStyleSlots')} ${t('settings.toolbarStyleSplit')}`,
     toolArea: `${t('settings.toolArea')} ${t('settings.toolAreaInline')} ${t('settings.toolAreaPopup')}`,
     visibleTools: t('settings.visibleTools'),
     penPalette: t('settings.palette'),
@@ -383,6 +384,17 @@ export function Settings({
           {t('puck.reset')}
         </button>
       </div>
+    ),
+    toolbarStyle: (
+      <fieldset className="settings-group settings-choices">
+        <legend>{t('settings.toolbarStyle')}</legend>
+        {(['slots', 'split'] as const).map((v) => (
+          <label key={v} className="option">
+            <input type="radio" name="toolbarStyle" value={v} checked={toolbarOpts.style === v} onChange={() => setToolbarOpts(sharedToolbarOptions().write({ ...toolbarOpts, style: v }))} />
+            <span>{t(v === 'slots' ? 'settings.toolbarStyleSlots' : 'settings.toolbarStyleSplit')}</span>
+          </label>
+        ))}
+      </fieldset>
     ),
     toolArea: (
       <fieldset className="settings-group settings-choices">

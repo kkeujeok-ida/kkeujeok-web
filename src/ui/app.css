@@ -5054,3 +5054,112 @@ input[type='range'] {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* Split toolbar (spec/toolbar-split.md): color cells, width cells, opacity and their popups. */
+.pen-toolbar.is-split {
+  max-width: calc(100vw - var(--spacing-3) * 2);
+  overflow: auto;
+  scrollbar-width: none;
+}
+
+/* The pen list keeps its size; the whole bar scrolls in a small window. */
+.pen-toolbar.is-split .pen-slots {
+  flex-shrink: 0;
+}
+
+.split-cell {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--rounded-sm);
+  background: none;
+  color: var(--color-ink-primary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.split-cell[aria-disabled='true'] {
+  color: var(--color-ink-disabled);
+  cursor: default;
+}
+
+.split-width[aria-pressed='true'] {
+  background: var(--color-accent-soft);
+}
+
+.split-swatch {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--color-border-hairline);
+  border-radius: var(--rounded-full);
+}
+
+.split-color[aria-pressed='true'] .split-swatch {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.split-add-color .split-swatch {
+  border: 1px dashed var(--color-border-control);
+}
+
+.split-line {
+  width: 22px;
+  border-radius: var(--rounded-full);
+  background: currentColor;
+}
+
+.split-popover {
+  max-height: calc(100vh - var(--spacing-3) * 2);
+  overflow: auto;
+}
+
+.split-popover-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+}
+
+.split-palette,
+.split-kinds {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+.split-kinds [role='radio'] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--rounded-sm);
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.split-kinds [role='radio'][aria-checked='true'] {
+  background: var(--color-accent-soft);
+}
+
+.split-popover .pen-name-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.split-opacity-slider {
+  width: 100%;
+  min-height: 44px;
+}
